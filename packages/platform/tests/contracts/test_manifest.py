@@ -17,7 +17,7 @@ CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "contracts"
 MANIFEST_PATH = CONTRACTS_DIR / "manifest.json"
 
 STATUSES = {"PLANNED", "DRAFT", "FROZEN", "VERIFIED"}
-BATCHES = {"M0-B", "M0-D", "M0-E", "M2"}
+BATCHES = {"M0-B", "M0-D", "M0-E", "M2", "M5-A"}
 
 
 @pytest.fixture(scope="module")

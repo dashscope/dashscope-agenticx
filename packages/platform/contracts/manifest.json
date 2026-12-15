@@ -58,6 +58,9 @@
     {"id": "Tenant", "batch": "M2", "status": "DRAFT", "consumers": ["M2", "M4", "M8"], "schema": "schemas/M2/Tenant.schema.json", "fixtures": "fixtures/M2/Tenant"},
     {"id": "Workspace", "batch": "M2", "status": "DRAFT", "consumers": ["M2", "M4", "M8"], "schema": "schemas/M2/Workspace.schema.json", "fixtures": "fixtures/M2/Workspace"},
     {"id": "Identity", "batch": "M2", "status": "DRAFT", "consumers": ["M2", "M3", "M8"], "schema": "schemas/M2/Identity.schema.json", "fixtures": "fixtures/M2/Identity"},
-    {"id": "Membership", "batch": "M2", "status": "DRAFT", "consumers": ["M2", "M3", "M8"], "schema": "schemas/M2/Membership.schema.json", "fixtures": "fixtures/M2/Membership"}
+    {"id": "Membership", "batch": "M2", "status": "DRAFT", "consumers": ["M2", "M3", "M8"], "schema": "schemas/M2/Membership.schema.json", "fixtures": "fixtures/M2/Membership"},
+    {"id": "UsageRecord", "batch": "M5-A", "status": "DRAFT", "consumers": ["M5", "M4", "M8"], "schema": "schemas/M5-A/UsageRecord.schema.json", "fixtures": "fixtures/M5-A/UsageRecord"},
+    {"id": "AuditRecord", "batch": "M5-A", "status": "DRAFT", "consumers": ["M5", "M4", "M8"], "schema": "schemas/M5-A/AuditRecord.schema.json", "fixtures": "fixtures/M5-A/AuditRecord"},
+    {"id": "OutboxMessage", "batch": "M5-A", "status": "DRAFT", "consumers": ["M5", "M4", "M8"], "schema": "schemas/M5-A/OutboxMessage.schema.json", "fixtures": "fixtures/M5-A/OutboxMessage"}
   ]
 }

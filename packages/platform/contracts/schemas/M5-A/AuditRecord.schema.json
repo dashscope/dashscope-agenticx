@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M5-A:AuditRecord:1",
+  "title": "AuditRecord",
+  "description": "Authoritative security audit entry (M5-A U05). The audit record is the authority, not an optional diagnostic Trace: an action whose policy requires audit (audit_required=true) fails closed if the authoritative write cannot commit. detail_ref points at policy-permitted content, never plaintext body/credentials/SQL/URL. Delivery to optional Sinks (SLS etc.) goes through the Outbox and is idempotent; turning off diagnostic Trace never removes metering or security audit. actor_type records human/service/system so a worker/system execution identity never steals the human initiator's attribution.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "AuditRecord"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "audit_id": {"type": "string", "minLength": 1},
+    "idempotency_key": {"type": "string", "minLength": 1, "description": "Dedup key; duplicate audit delivery is idempotent."},
+    "event_type": {"type": "string", "minLength": 1, "description": "e.g. tool_dispatch / approval_decision / model_invoke / egress_block."},
+    "actor_id": {"type": "string", "minLength": 1},
+    "actor_type": {"enum": ["human", "service", "system"]},
+    "task_id": {"type": ["string", "null"]},
+    "run_id": {"type": ["string", "null"]},
+    "action_ref": {"type": ["string", "null"]},
+    "policy_ref": {"type": "string", "minLength": 1},
+    "policy_revision": {"type": "integer", "minimum": 0},
+    "decision": {"enum": ["ALLOW", "DENY", "REQUIRE_APPROVAL"]},
+    "audit_required": {"type": "boolean", "description": "Policy-required audit: the action fails closed if this record cannot commit."},
+    "detail_ref": {"type": ["string", "null"], "description": "Policy-permitted content reference; never plaintext body or secret."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "audit_id", "idempotency_key", "event_type", "actor_id", "actor_type", "task_id", "run_id", "action_ref", "policy_ref", "policy_revision", "decision", "audit_required", "detail_ref", "created_at"],
+  "additionalProperties": false
+}

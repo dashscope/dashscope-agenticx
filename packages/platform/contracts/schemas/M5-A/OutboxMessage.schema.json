@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M5-A:OutboxMessage:1",
+  "title": "OutboxMessage",
+  "description": "Transactional outbox message (M5-A U05/U02). The authoritative record (Audit/Usage) and its outbox message commit in the SAME platform transaction; an optional Sink (SLS etc.) consumes the outbox asynchronously. Delivery is idempotent by idempotency_key: a duplicate delivery or a restart re-read from delivery_cursor never produces a second side effect. state is PENDING until delivered, DELIVERED once acknowledged, FAILED for a definite delivery failure (retryable via a new attempt, never a blind rewrite). payload_ref points at content, never plaintext secret.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "OutboxMessage"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "outbox_id": {"type": "string", "minLength": 1},
+    "idempotency_key": {"type": "string", "minLength": 1, "description": "Dedup key; duplicate delivery is a no-op."},
+    "aggregate_ref": {"type": "string", "minLength": 1, "description": "The authoritative Audit/Usage record this message projects."},
+    "event_type": {"type": "string", "minLength": 1},
+    "payload_ref": {"type": "string", "minLength": 1, "description": "Content reference; never plaintext secret."},
+    "state": {"enum": ["PENDING", "DELIVERED", "FAILED"]},
+    "delivery_cursor": {"type": "integer", "minimum": 0, "description": "Monotonic consumer cursor; restart resumes from here, never re-delivers acknowledged messages."},
+    "attempt_count": {"type": "integer", "minimum": 0},
+    "delivered_at": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}]},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "outbox_id", "idempotency_key", "aggregate_ref", "event_type", "payload_ref", "state", "delivery_cursor", "attempt_count", "delivered_at", "created_at", "updated_at"],
+  "additionalProperties": false
+}
