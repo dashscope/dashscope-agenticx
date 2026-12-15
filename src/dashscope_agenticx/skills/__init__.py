@@ -13,7 +13,11 @@ from dashscope_agenticx.skills.base import (
     render_skill,
     skills_summary_for_llm,
 )
-from dashscope_agenticx.skills.manager import SkillManager, get_skill_manager
+from dashscope_agenticx.skills.manager import (
+    SkillManager,
+    bind_skill_manager,
+    get_skill_manager,
+)
 
 # All skills are now loaded from .agenticx/skills/*.md files via
 # load_skill_files().
@@ -24,6 +28,7 @@ __all__ = [
     "KNOWN_MCP_SERVICES",
     "Skill",
     "SkillManager",
+    "bind_skill_manager",
     "get_skill_manager",
     "list_known_services",
     "list_skills",

@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import builtins
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from dashscope_agenticx.hooks import HookBus
 from dashscope_agenticx.skills import store
@@ -190,7 +192,22 @@ class SkillManager:
 
 # Global manager instance
 _skill_manager = SkillManager()
+_skill_manager_context: ContextVar[SkillManager | None] = ContextVar(
+    "agenticx_skill_manager",
+    default=None,
+)
 
 
 def get_skill_manager() -> SkillManager:
-    return _skill_manager
+    bound = _skill_manager_context.get()
+    return bound if bound is not None else _skill_manager
+
+
+@contextmanager
+def bind_skill_manager(manager: SkillManager) -> Iterator[SkillManager]:
+    """Scope an isolated skill manager to the current context (M1)."""
+    token = _skill_manager_context.set(manager)
+    try:
+        yield manager
+    finally:
+        _skill_manager_context.reset(token)

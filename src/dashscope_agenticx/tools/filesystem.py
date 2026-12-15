@@ -329,8 +329,10 @@ def delete_directory(path: str) -> str:
     if not os.path.isdir(path):
         return f"Error: directory not found - {path}"
     # Prevent deleting cwd itself
+    from dashscope_agenticx.workspace import effective_tool_root
+
     abs_path = os.path.abspath(path)
-    cwd = os.path.abspath(".")
+    cwd = os.path.abspath(effective_tool_root())
     if abs_path == cwd:
         return "Error: cannot delete the current working directory"
     # Checkpoint so /undo can restore the tree; oversized trees are recorded
@@ -362,7 +364,11 @@ def _pattern_names_hidden_dir(pattern: str) -> bool:
     permission=PermissionLevel.AUTO,
 )
 def search_files(pattern: str, path: str | None = None) -> str:
-    search_root = os.path.expanduser(path) if path else os.getcwd()
+    from dashscope_agenticx.workspace import effective_tool_root
+
+    search_root = (
+        os.path.expanduser(path) if path else str(effective_tool_root())
+    )
     try:
         search_root = validate_path(search_root)
     except ValueError as e:

@@ -22,10 +22,12 @@ the audit trail remains useful for compliance.
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from dashscope_agenticx.config import WORKSPACE_DIR
 
@@ -229,15 +231,30 @@ class AuditLogger:
 # ── Global instance ────────────────────────────────────────────────────
 
 _logger = AuditLogger()
+_audit_context: ContextVar[AuditLogger | None] = ContextVar(
+    "agenticx_audit_logger",
+    default=None,
+)
 
 
 def get_audit_logger() -> AuditLogger:
-    return _logger
+    bound = _audit_context.get()
+    return bound if bound is not None else _logger
 
 
 def set_audit_logger(logger: AuditLogger) -> None:
     global _logger
     _logger = logger
+
+
+@contextmanager
+def bind_audit_logger(logger: AuditLogger) -> Iterator[AuditLogger]:
+    """Scope an isolated audit logger to the current context (M1)."""
+    token = _audit_context.set(logger)
+    try:
+        yield logger
+    finally:
+        _audit_context.reset(token)
 
 
 def configure_audit_logger(config) -> AuditLogger:

@@ -73,10 +73,24 @@ class RuntimeContext:
     mcp_clients: dict = field(default_factory=dict)
     permission_policy: object | None = None
     extensions: object | None = None
+    workspace_paths: object | None = None
+    audit_logger: object | None = None
+    secret_backend: object | None = None
 
     @classmethod
-    def create(cls, config: Config) -> "RuntimeContext":
-        """Create an isolated context from the imported built-in baseline."""
+    def create(
+        cls,
+        config: Config,
+        *,
+        workspace_paths=None,
+        secret_backend=None,
+    ) -> "RuntimeContext":
+        """Create an isolated context from the imported built-in baseline.
+
+        When ``workspace_paths`` is given (M1), session/hook/audit locations
+        are derived from it instead of the imported module defaults, so two
+        explicit contexts in one process never share directories.
+        """
         del config  # reserved for later policy/session factories
         import_builtin_tools()
 
@@ -91,17 +105,32 @@ class RuntimeContext:
         from dashscope_agenticx.extensions import current
 
         tool_registry = registry.clone()
+        if workspace_paths is not None:
+            from dashscope_agenticx.audit import AuditLogger
+
+            session_manager = SessionManager(
+                workspace_dir=workspace_paths.root,
+            )
+            hook_bus = create_hook_bus(hooks_file=workspace_paths.hooks_file)
+            audit_logger = AuditLogger(path=workspace_paths.audit_file)
+        else:
+            session_manager = SessionManager()
+            hook_bus = create_hook_bus()
+            audit_logger = None
         return cls(
             runtime_id=uuid.uuid4().hex,
             tool_registry=tool_registry,
             skill_manager=SkillManager(tool_registry=tool_registry),
-            hook_bus=create_hook_bus(),
-            session_manager=SessionManager(),
+            hook_bus=hook_bus,
+            session_manager=session_manager,
             capability_tools={},
             permission_policy=load_permission_policy(
                 copy.deepcopy(get_permission_policy()),
             ),
             extensions=copy.deepcopy(current()),
+            workspace_paths=workspace_paths,
+            audit_logger=audit_logger,
+            secret_backend=secret_backend,
         )
 
 
@@ -144,6 +173,10 @@ class Runtime:
         from dashscope_agenticx.permission import bind_permission_policy
         from dashscope_agenticx.extensions import bind_extensions
         from dashscope_agenticx.cli.handlers_profile import bind_memory_client
+        from dashscope_agenticx.skills.manager import bind_skill_manager
+        from dashscope_agenticx.audit import bind_audit_logger
+        from dashscope_agenticx.utils.secret_store import bind_secret_backend
+        from dashscope_agenticx.workspace import bind_workspace_paths
 
         with ExitStack() as stack:
             stack.enter_context(
@@ -167,6 +200,21 @@ class Runtime:
             stack.enter_context(
                 bind_memory_client(self.memory, self._set_memory_client),
             )
+            if self.context.workspace_paths is not None:
+                stack.enter_context(
+                    bind_workspace_paths(self.context.workspace_paths),
+                )
+                stack.enter_context(
+                    bind_skill_manager(self.context.skill_manager),
+                )
+            if self.context.audit_logger is not None:
+                stack.enter_context(
+                    bind_audit_logger(self.context.audit_logger),
+                )
+            if self.context.secret_backend is not None:
+                stack.enter_context(
+                    bind_secret_backend(self.context.secret_backend),
+                )
             yield self
 
     async def aclose(self) -> None:
@@ -279,28 +327,45 @@ class RuntimeBuilder:
         config: Config,
         *,
         extensions_prepared: bool = False,
+        workspace_paths=None,
+        secret_backend=None,
     ):
         self.config = config
         self.extensions_prepared = extensions_prepared
+        self.workspace_paths = workspace_paths
+        self.secret_backend = secret_backend
 
     def build(self) -> Runtime:
         """Prepare extensions, provider, executor, memory, and context."""
+        from contextlib import nullcontext
+
         from dashscope_agenticx.executor import Executor
         from dashscope_agenticx.providers import get_provider_chain
+        from dashscope_agenticx.workspace import bind_workspace_paths
 
-        if not self.extensions_prepared:
-            prepare_extensions(self.config)
-        context = RuntimeContext.create(self.config)
-        return Runtime(
-            config=self.config,
-            provider=get_provider_chain(self.config),
-            executor=Executor(
-                auto_approve=self.config.auto_approve,
-                confirm_mode=self.config.confirm_mode,
-            ),
-            context=context,
-            memory=create_runtime_memory(self.config),
+        scope = (
+            bind_workspace_paths(self.workspace_paths)
+            if self.workspace_paths is not None
+            else nullcontext()
         )
+        with scope:
+            if not self.extensions_prepared:
+                prepare_extensions(self.config)
+            context = RuntimeContext.create(
+                self.config,
+                workspace_paths=self.workspace_paths,
+                secret_backend=self.secret_backend,
+            )
+            return Runtime(
+                config=self.config,
+                provider=get_provider_chain(self.config),
+                executor=Executor(
+                    auto_approve=self.config.auto_approve,
+                    confirm_mode=self.config.confirm_mode,
+                ),
+                context=context,
+                memory=create_runtime_memory(self.config),
+            )
 
 
 def wire_child_tools(parent: Agent, child: Agent) -> None:

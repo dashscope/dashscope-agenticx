@@ -31,7 +31,15 @@ from dashscope_agenticx.utils.paths import atomic_write_text
 
 
 def _workspace_memory_dir() -> Path:
-    """Return workspace .agenticx/memory/ directory."""
+    """Return workspace .agenticx/memory/ directory.
+
+    Honors an explicitly bound workspace (M1); otherwise the legacy default.
+    """
+    from dashscope_agenticx.workspace import bound_workspace_paths
+
+    bound = bound_workspace_paths()
+    if bound is not None:
+        return bound.memory_dir
     from dashscope_agenticx.config import WORKSPACE_DIR
 
     return WORKSPACE_DIR / "memory"
@@ -40,12 +48,18 @@ def _workspace_memory_dir() -> Path:
 class LocalMemoryClient:
     """File-based memory provider. Implements MemoryProvider Protocol."""
 
-    def __init__(self, user_id: str = "default", memory_library_id: str = ""):
+    def __init__(
+        self,
+        user_id: str = "default",
+        memory_library_id: str = "",
+        *,
+        memory_dir: Path | None = None,
+    ):
         if not re.fullmatch(r"[A-Za-z0-9._-]+", user_id) or ".." in user_id:
             raise ValueError(f"invalid memory user_id: {user_id}")
         self.user_id = user_id
         self.memory_library_id = memory_library_id  # accepted but unused
-        self._dir = _workspace_memory_dir()
+        self._dir = memory_dir if memory_dir is not None else _workspace_memory_dir()
         self._dir.mkdir(parents=True, exist_ok=True)
         self._file = self._dir / f"{user_id}.json"
 

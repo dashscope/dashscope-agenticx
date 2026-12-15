@@ -47,11 +47,21 @@ def validate_path(path: str) -> str:
     """Resolve and validate a filesystem path.
 
     Returns the expanded path. Raises ValueError for sensitive paths.
+    When an explicit workspace is bound (M1), relative paths resolve against
+    its execution tool root and an absolute path is returned; the unbound
+    legacy behavior (return the expanded path as given) is unchanged.
     """
     path = os.path.expanduser(path)
-    # realpath resolves symlinks, so a symlink inside the workspace that
-    # points at a sensitive dir (e.g. ~/.ssh) is still caught.
-    abs_path = os.path.realpath(path)
+    from dashscope_agenticx.workspace import bound_workspace_paths
+
+    bound = bound_workspace_paths()
+    relative_to_root = bound is not None and not os.path.isabs(path)
+    if relative_to_root:
+        abs_path = os.path.realpath(os.path.join(str(bound.tool_root), path))
+    else:
+        # realpath resolves symlinks, so a symlink inside the workspace that
+        # points at a sensitive dir (e.g. ~/.ssh) is still caught.
+        abs_path = os.path.realpath(path)
     parts = set(os.path.normpath(abs_path).split(os.sep))
     hit = parts & SENSITIVE_NAMES
     if hit:
@@ -59,6 +69,8 @@ def validate_path(path: str) -> str:
             f"Path '{path}' contains sensitive component {hit}, "
             "operation denied (safety guard)",
         )
+    if relative_to_root:
+        return abs_path
     return path
 
 
@@ -106,7 +118,9 @@ def validate_write_path(path: str) -> str:
     # Resolve both sides with realpath: abspath doesn't follow symlinks, so
     # a symlink inside cwd pointing outside would otherwise pass the check.
     abs_path = os.path.realpath(path)
-    roots = (os.path.realpath("."),) + _temp_write_roots()
+    from dashscope_agenticx.workspace import effective_tool_root
+
+    roots = (os.path.realpath(effective_tool_root()),) + _temp_write_roots()
     inside = any(
         abs_path == root or abs_path.startswith(root + os.sep)
         for root in roots
