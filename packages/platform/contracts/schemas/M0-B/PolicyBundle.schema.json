@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:PolicyBundle:1",
+  "title": "PolicyBundle",
+  "description": "Version-pinned policy bundle for reproducibility (security spec §6/§7). The current revocation_epoch and hard deny rules must be re-verified at every new action, model input and output release — a pinned bundle never exempts freshness checks. Decision caches are keyed by tenant/actor/resource/purpose plus policy_revision/revocation_epoch and authorization-evidence validity; stale allows are never used. When freshness cannot be confirmed within the declared window the system fails closed. If the source is revoked, rebuild an authorized context or stop the run; never keep sending old history to the model.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "PolicyBundle"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "policy_ref": {"type": "string", "minLength": 1},
+    "policy_revision": {"type": "integer", "minimum": 0, "description": "Pinned revision; changing rules publishes a new revision, never mutates this bundle."},
+    "revocation_epoch": {"type": "integer", "minimum": 0, "description": "Epoch observed at publication; consumers still re-verify the CURRENT epoch at use time."},
+    "rules": {
+      "type": "array",
+      "description": "Empty bundle grants nothing (fail-closed default deny).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule_id": {"type": "string", "minLength": 1},
+          "subject": {"type": "string", "minLength": 1, "description": "Actor/role selector; never a raw credential."},
+          "resource": {"type": "string", "minLength": 1},
+          "action": {"type": "string", "minLength": 1},
+          "purpose": {"type": "string", "minLength": 1, "description": "Purpose is part of the cache key and of every re-verification."},
+          "effect": {"enum": ["allow", "deny"], "description": "Hard deny wins over any allow and is re-checked at action/model-input/output-release."},
+          "obligations": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Obligation identifiers (e.g. audit_log, mask_pii) enforced by the trusted executor, not by the sandbox."},
+          "expiry": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}], "description": "Rule-level expiry; null means bounded only by bundle revision/epoch."}
+        },
+        "required": ["rule_id", "subject", "resource", "action", "purpose", "effect", "obligations", "expiry"],
+        "additionalProperties": false
+      }
+    },
+    "content_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"},
+    "published_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "policy_ref", "policy_revision", "revocation_epoch", "rules", "content_digest", "published_at"],
+  "additionalProperties": false
+}

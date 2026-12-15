@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "contract_id": "SecurityDecision",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "decision_id": "dec-0002",
+  "policy_ref": "policy://t-1/base",
+  "policy_revision": 3,
+  "revocation_epoch": 2,
+  "subject": "role:analyst",
+  "resource": "tool://crm/delete_customer",
+  "action": "invoke",
+  "purpose": "business_execution",
+  "effect": "deny",
+  "reason": "hard deny rule-0002: destructive domain write outside whitelist",
+  "obligations": ["audit_log"],
+  "evidence_ref": {"ref": "obj://policy-evidence/dec-0002", "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"},
+  "expires_at": "2026-12-15T08:05:00Z",
+  "decided_at": "2026-12-15T08:00:00Z"
+}

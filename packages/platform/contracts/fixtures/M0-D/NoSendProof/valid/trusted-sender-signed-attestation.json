@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract_id": "NoSendProof",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "proof_id": "nsp-0004",
+  "attempt_id": "att-0007-2",
+  "action_id": "act-0007",
+  "claim_ref": "claim-0007",
+  "run_id": "run-0002",
+  "proof_basis": "trusted_sender_signed_attestation",
+  "scope_of_proof": "this_attempt_only",
+  "negates_other_claims": false,
+  "proves_internal_business_absent": false,
+  "issued_by": "svc://trusted-sender-2",
+  "sender_binding": "mtls://spiffe/dep-1/ns/platform/sa/trusted-sender-2",
+  "fencing_token": 5,
+  "deployment_recovery_generation": 3,
+  "observed_at": "2026-12-15T09:05:00Z",
+  "evidence_ref": {"ref": "obj://proof/nsp-0004", "digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
+  "evidence_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+  "issued_at": "2026-12-15T09:05:01Z"
+}

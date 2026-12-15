@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "contract_id": "BackendExecutionProfile",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "profile_id": "bep-bad-04",
+  "revision": 1,
+  "execution_mode": "isolated_sandbox",
+  "isolation_verified": true,
+  "generated_code_gateway": "read_only",
+  "stable_step_keys_required": true,
+  "parent_action_binding_required": true,
+  "confirmed_step_result_reuse": true,
+  "dynamic_inner_approval_policy": "WAITING_APPROVAL",
+  "workspace_restore_supported": false,
+  "live_reattach_supported": false,
+  "step_replay_supported": false,
+  "gateway_grant_required": true,
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-15T08:00:00Z"
+}

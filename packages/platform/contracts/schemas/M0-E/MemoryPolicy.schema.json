@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:MemoryPolicy:1",
+  "title": "MemoryPolicy",
+  "description": "Memory retrieval/trimming/curation policy (development plan §4.7 memory; skills spec §5.2/§6.2). Defaults are LIGHTWEIGHT: mode=METADATA, small total/per-item budgets, a short time_budget_ms and a relevance_threshold, so a normal run pays only a bounded metadata lookup and never a full body scan. Ranking and budget trimming are DETERMINISTIC (stable ordering by scope/kind/relevance/confidence/source_revision, then trim to total_budget and per_item_budget) so the same inputs and revision always produce the same injected set and the same audit digest. Necessary-fact retention: records flagged as necessary for the current task (constraints, user-confirmed corrections, Oracle-verified facts pinned by the task) are retained before optional context and are never dropped by trimming; when they cannot fit, the run degrades explicitly (states the omission) instead of silently truncating. HARD LIMITS not expressible in JSON Schema: (1) permissions, grants and mandatory policy are NOT trimmable memory — they are re-resolved from the policy authority and are never represented as memory rows subject to relevance/budget trimming; (2) per_item_budget <= total_budget and the sum of retained items <= total_budget are enforced by the retrieval SQL; (3) mode=AUTHORIZED_CONTENT and mode=DIAGNOSTIC body reads require a live authorization record and ExecutionDataPolicy (M0-B) read/export grants — METADATA never returns bodies, and DIAGNOSTIC is inspector-only with independent purpose metering, never counted as business task completion; (4) curation_strategy=AUTOMATIC_CANDIDATE only produces Candidate (M0-E) rows for review — it never auto-publishes memory or skills into production; (5) version_filter.pin_digest=true pins content_ref.digest so a silent body swap cannot change what is injected; min_version filters out records older than the given schema/kind version. revision is monotonic and CAS-verified; created_at <= updated_at is enforced by SQL.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "MemoryPolicy"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope", "description": "Policy applies only inside this deployment/tenant/workspace; a remote request cannot widen it by submitting a default tenant string."},
+    "policy_id": {"type": "string", "minLength": 1},
+    "mode": {"enum": ["OFF", "METADATA", "AUTHORIZED_CONTENT", "DIAGNOSTIC"], "description": "OFF=no memory retrieval at all (budgets must be zero); METADATA=lightweight default, identifiers/kinds/relevance only, no bodies; AUTHORIZED_CONTENT=bodies under an explicit authorization + ExecutionDataPolicy grants; DIAGNOSTIC=inspector-only deep read with independent purpose/Reservation metering."},
+    "total_budget": {"type": "integer", "minimum": 0, "description": "Hard cap on total injected memory quantity (tokens/bytes per unit agreed with the metering authority); trimming is deterministic and never exceeds it."},
+    "per_item_budget": {"type": "integer", "minimum": 0, "description": "Hard cap per memory item; must be <= total_budget (SQL-enforced)."},
+    "relevance_threshold": {"type": "number", "minimum": 0, "maximum": 1, "description": "Minimum relevance score for optional context. Necessary facts are retained regardless of this threshold."},
+    "allowed_sources": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Allow-list of memory source namespaces/kinds eligible for retrieval; empty means nothing is retrieved. Never grants permission beyond the caller's authorization."},
+    "time_budget_ms": {"type": "integer", "minimum": 0, "description": "Wall-clock bound for the retrieval step; on timeout the run continues with the already-ranked necessary facts and records the degradation, never blocks the foreground worker."},
+    "version_filter": {
+      "type": "object",
+      "description": "Deterministic version/digest gating of candidate memory records.",
+      "properties": {
+        "min_version": {"type": ["string", "null"], "description": "Minimum accepted memory kind/schema version; null disables the version floor."},
+        "pin_digest": {"type": "boolean", "description": "When true, retrieval verifies content_ref.digest against the pinned digest and rejects silently changed bodies."}
+      },
+      "required": ["min_version", "pin_digest"],
+      "additionalProperties": false
+    },
+    "dedup_policy": {"enum": ["NONE", "FINGERPRINT", "SOURCE_REVISION"], "description": "NONE=no dedup; FINGERPRINT=collapse identical content digests; SOURCE_REVISION=collapse by (source_ref, source_revision) so a re-delivered source never duplicates memory."},
+    "curation_strategy": {"enum": ["MANUAL", "ASSISTED", "AUTOMATIC_CANDIDATE"], "description": "MANUAL=human-authored only; ASSISTED=model proposes, human confirms; AUTOMATIC_CANDIDATE=continuous Candidate generation for review, never an automatic production write."},
+    "revision": {"type": "integer", "minimum": 0, "description": "Monotonic policy revision; every update CAS-verifies the expected revision so a stale worker cannot overwrite a newer policy."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "policy_id", "mode", "total_budget", "per_item_budget", "relevance_threshold", "allowed_sources", "time_budget_ms", "version_filter", "dedup_policy", "curation_strategy", "revision", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"mode": {"const": "OFF"}}, "required": ["mode"]},
+      "then": {"properties": {"total_budget": {"const": 0}, "per_item_budget": {"const": 0}, "time_budget_ms": {"const": 0}, "allowed_sources": {"maxItems": 0}}, "description": "OFF disables retrieval entirely: no budget, no time slice, no admitted sources."}
+    }
+  ]
+}

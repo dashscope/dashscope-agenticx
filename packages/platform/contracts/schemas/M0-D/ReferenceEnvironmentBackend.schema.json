@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:ReferenceEnvironmentBackend:1",
+  "title": "ReferenceEnvironmentBackend",
+  "description": "Minimal J12 environment backend contract (readiness spec §8, plan J12/T10a→J12→T10b). Lifecycle authority stays with EnvironmentManager via the frozen M0-B EnvironmentLease (referenced by URN, never redefined): workers hold usage rights only, worker death never destroys a recoverable workspace, and authoritative state lives in DB, not worker finally blocks. Operations freeze params/returns, content-digest semantics, lease generation checks, capabilities, errors and failure windows. J12 acceptance proves real supervision/recovery of a fixed program with persistent state (reattach/snapshot-rebuild/generation/reference-protected GC/root cancellation/grant revocation); it is NOT T10b production isolation — a reference_minimal backend can never claim t10b_network_attack_verified, and file snapshots restore committed file state only, never an arbitrary program continuation. GC is blocked while active operations or checkpoint refs are unresolved; generation changes revoke gateway grants; root cancellation stops new actions and reconciles sent operations — external business writes are never claimed recalled. Backends lacking declared capabilities reject the corresponding code tools instead of falling back to the host business process.",
+  "type": "object",
+  "$defs": {
+    "BackendFailureWindow": {
+      "type": "object",
+      "properties": {
+        "window": {"type": "string", "minLength": 1, "description": "Failure window name (e.g. manager restart between claim and send, snapshot rebuild racing GC)."},
+        "persisted_facts": {"type": "string", "minLength": 1},
+        "recovery_rule": {"type": "string", "minLength": 1, "description": "Recoverer/trigger and final action; generation/reference protection and failure exit."},
+        "resend_rule": {"type": "string", "minLength": 1, "description": "Whether anything is resent and under which key; UNKNOWN reconciles, never blind redo."},
+        "fixture_ref": {"type": "string", "minLength": 1}
+      },
+      "required": ["window", "persisted_facts", "recovery_rule", "resend_rule", "fixture_ref"],
+      "additionalProperties": false
+    },
+    "Operation": {
+      "type": "object",
+      "description": "One backend operation. params/returns/mode/exceptions/resource_owner/tx_ownership reuse the frozen CoreBackendInterfaces method field definitions by absolute URN; naming operations alone is not a sign-out.",
+      "properties": {
+        "params": {"type": "array", "items": {"$ref": "urn:agenticx:contract:M0-B:CoreBackendInterfaces:1#/properties/interfaces/items/properties/methods/items/properties/params/items"}},
+        "returns": {"type": "string", "minLength": 1},
+        "mode": {"$ref": "urn:agenticx:contract:M0-B:CoreBackendInterfaces:1#/properties/interfaces/items/properties/methods/items/properties/mode"},
+        "deadline_cancellation": {"type": "string", "minLength": 1},
+        "exceptions": {"type": "array", "items": {"$ref": "urn:agenticx:contract:M0-B:CoreBackendInterfaces:1#/properties/interfaces/items/properties/methods/items/properties/exceptions/items"}},
+        "idempotency": {"type": "string", "minLength": 1},
+        "resource_owner": {"$ref": "urn:agenticx:contract:M0-B:CoreBackendInterfaces:1#/properties/interfaces/items/properties/methods/items/properties/resource_owner"},
+        "capability_reject": {"type": "string", "minLength": 1, "description": "Missing declared capability rejects the operation/code tool; never a host-process fallback."},
+        "tx_ownership": {"$ref": "urn:agenticx:contract:M0-B:CoreBackendInterfaces:1#/properties/interfaces/items/properties/methods/items/properties/tx_ownership"},
+        "generation_semantics": {"type": "string", "minLength": 1, "description": "How lease/environment generation and deployment_recovery_generation are checked; stale generations never write or dispatch."},
+        "lease_generation_checked": {"type": "boolean", "description": "Operation re-validates the current EnvironmentLease generation; required true for attach."},
+        "returns_content_digest": {"type": "boolean", "description": "Returns/verifies a common ContentDigest (sha256) for snapshot/restore content; const true for snapshot and restore. Missing/tampered content refuses restore and alerts."},
+        "failure_windows": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/BackendFailureWindow"}}
+      },
+      "required": ["params", "returns", "mode", "deadline_cancellation", "exceptions", "idempotency", "capability_reject", "tx_ownership", "generation_semantics", "returns_content_digest", "failure_windows"],
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ReferenceEnvironmentBackend"},
+    "backend_id": {"type": "string", "minLength": 1},
+    "backend_profile": {"enum": ["reference_minimal", "production_sandbox"], "description": "reference_minimal is the J12 supervision/recovery target (fixed program, persistent state); production_sandbox is the T10b production isolation backend. Reference acceptance never substitutes for production isolation evidence."},
+    "isolation_evidence": {"enum": ["none", "j12_fixed_program", "t10b_network_attack_verified"], "description": "Actual evidence level. j12_fixed_program: real independent-process/persistent-state reattach, snapshot rebuild, generation, reference-protected GC, grant revocation and root cancellation tested. t10b_network_attack_verified only for production backends after network/attack/recovery tests."},
+    "state_restore_scope": {"enum": ["committed_files_only", "fixed_program_persistent_state"], "description": "committed_files_only: file snapshots restore committed file state. fixed_program_persistent_state: J12-style fixed-program persistent-state acceptance; requires actual evidence. Neither is an arbitrary program continuation; file restore, live-process reattach and step replay are separate capabilities."},
+    "environment_lease_contract": {"const": "urn:agenticx:contract:M0-B:EnvironmentLease:1", "description": "Lease lifecycle/state/generation semantics are the frozen M0-B EnvironmentLease, reused by URN and never redefined here."},
+    "image_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest", "description": "Pinned sandbox image content digest."},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration", "description": "Independent recovery authority generation; after DB rollback, environments/grants are re-issued against the current generation, never revived from checkpoint."},
+    "declared_capabilities": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "Capabilities this backend actually declares (e.g. persistent_state, snapshot_rebuild, network_isolation); code tools requiring undeclared capabilities are rejected."},
+    "capability_denials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "capability": {"type": "string", "minLength": 1},
+          "reason": {"type": "string", "minLength": 1}
+        },
+        "required": ["capability", "reason"],
+        "additionalProperties": false
+      },
+      "description": "Explicit denials with reasons (e.g. arbitrary_continuation, dynamic_inner_approval → CONTROL_UNSUPPORTED before dispatch)."
+    },
+    "operations": {
+      "type": "object",
+      "description": "Exactly the seven frozen operations; each states params/returns/digest/generation/capability/errors/failure windows.",
+      "properties": {
+        "allocate": {"$ref": "#/$defs/Operation"},
+        "inspect": {"$ref": "#/$defs/Operation"},
+        "attach": {
+          "allOf": [
+            {"$ref": "#/$defs/Operation"},
+            {"properties": {"lease_generation_checked": {"const": true}}, "required": ["lease_generation_checked"]}
+          ]
+        },
+        "snapshot": {
+          "allOf": [
+            {"$ref": "#/$defs/Operation"},
+            {"properties": {"returns_content_digest": {"const": true}}}
+          ]
+        },
+        "restore": {
+          "allOf": [
+            {"$ref": "#/$defs/Operation"},
+            {"properties": {"returns_content_digest": {"const": true}}}
+          ]
+        },
+        "stop": {"$ref": "#/$defs/Operation"},
+        "gc": {"$ref": "#/$defs/Operation"}
+      },
+      "required": ["allocate", "inspect", "attach", "snapshot", "restore", "stop", "gc"],
+      "additionalProperties": false
+    },
+    "gc_rules": {
+      "type": "object",
+      "description": "Frozen GC/cancellation invariants mirroring EnvironmentLease semantics.",
+      "properties": {
+        "blocked_by_active_operations": {"const": true},
+        "blocked_by_unresolved_checkpoint_refs": {"const": true},
+        "generation_change_revokes_grants": {"const": true},
+        "root_cancellation_stops_new_actions": {"const": true},
+        "external_writes_claimed_recalled": {"const": false, "description": "Sent operations are reconciled; external business writes are never claimed recalled."}
+      },
+      "required": ["blocked_by_active_operations", "blocked_by_unresolved_checkpoint_refs", "generation_change_revokes_grants", "root_cancellation_stops_new_actions", "external_writes_claimed_recalled"],
+      "additionalProperties": false
+    },
+    "lifecycle_failure_windows": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/BackendFailureWindow"}, "description": "Manager/environment restart, snapshot rebuild vs GC race, grant revocation/root cancellation windows (readiness spec §5 row 7)."}
+  },
+  "required": ["schema_version", "contract_id", "backend_id", "backend_profile", "isolation_evidence", "state_restore_scope", "environment_lease_contract", "image_digest", "deployment_recovery_generation", "declared_capabilities", "capability_denials", "operations", "gc_rules", "lifecycle_failure_windows"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"backend_profile": {"const": "reference_minimal"}}, "required": ["backend_profile"]},
+      "then": {"properties": {"isolation_evidence": {"enum": ["none", "j12_fixed_program"]}}, "description": "J12 fixed-program/persistent-state acceptance is never T10b production isolation."}
+    },
+    {
+      "if": {"properties": {"state_restore_scope": {"const": "fixed_program_persistent_state"}}, "required": ["state_restore_scope"]},
+      "then": {"properties": {"isolation_evidence": {"enum": ["j12_fixed_program", "t10b_network_attack_verified"]}}, "description": "Persistent-state restore claims require actual acceptance evidence."}
+    }
+  ]
+}

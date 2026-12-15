@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "contract_id": "PlatformAPIContract",
+  "catalog_id": "api-catalog-bad",
+  "revision": 1,
+  "delivery_wave": "API-B",
+  "interfaces": [
+    {
+      "name": "replan_task_read_only",
+      "wave": "API-B",
+      "path": "/api/v1/tasks/{task_id}/replan",
+      "method": "POST",
+      "interface_kind": "task_retry",
+      "request_schema_ref": "openapi://M0-D/tasks/replan-request:1",
+      "response_schema_ref": "openapi://M0-D/tasks/task-response:1",
+      "error_model_ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel",
+      "errors": [{"code": "writes_present", "http_status": 409, "retryable": false, "retry_condition": null}],
+      "authorization": {
+        "allowed_subject_types": ["human"],
+        "service_identity_ref": null,
+        "tenant_workspace_enforced": true,
+        "resource": "task",
+        "action": "replan",
+        "purposes": ["business"],
+        "approval_separation": {"approver_cannot_be_requester": true, "approval_binds_payload_digest": true, "approval_expands_acl": false},
+        "independent_capabilities": [],
+        "denial_policy": {"non_sensitive_message": true, "cross_tenant_details": false, "body_content_in_message": false, "details_ref_separately_authorized": true, "existence_oracle": "uniform_denial"}
+      },
+      "pagination": null,
+      "event_cursor": null,
+      "attachment_flow": null,
+      "idempotency": null,
+      "retry": {"retry_mode": "READ_ONLY_REPLAN", "original_batch_ref_required": true, "action_lineage_ref_required": true, "blanket_5xx_retryable": false, "partial_write_auto_retry": false, "identity_disaster_auto_retry": false, "no_writes_verified": false},
+      "returns_safe_refs_only": false
+    }
+  ]
+}

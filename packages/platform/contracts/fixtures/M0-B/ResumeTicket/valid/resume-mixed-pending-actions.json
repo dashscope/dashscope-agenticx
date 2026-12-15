@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "contract_id": "ResumeTicket",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "suspension_ref": "susp-0004",
+  "batch_ref": "batch-0002",
+  "pending_action_refs": ["act-0002", "act-0003"],
+  "approval_refs": ["appr-0002"],
+  "target_revisions": {"customer/42": "v7", "order/9": "v3"},
+  "active_fencing_token": 7,
+  "issued_by": "worker-0007",
+  "issued_at": "2026-12-15T08:10:00Z",
+  "expires_at": "2026-12-15T09:10:00Z"
+}

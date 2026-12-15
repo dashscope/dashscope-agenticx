@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "contract_id": "ExpertDefinition",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "expert_id": "expert-0002",
+  "expert_version": "1.0.0",
+  "expert_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "execution_ref": {
+    "schema_version": 1,
+    "contract_id": "ExpertExecutionRef",
+    "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+    "expert_id": "expert-0002",
+    "expert_version": "1.0.0",
+    "expert_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "artifact_ref": {"ref": "obj://artifacts/expert-0002-1.0.0", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+    "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+    "build_ref": "build://plans/bp-0004",
+    "seed": false,
+    "status": "RESOLVED"
+  },
+  "task_scope": {"ref": "obj://task-scope/expert-0002"},
+  "inputs_ref": {"ref": "obj://schemas/expert-0002-inputs"},
+  "outputs_ref": {"ref": "obj://schemas/expert-0002-outputs"},
+  "tool_requirements": ["tool://finance/read_invoice"],
+  "connection_requirements": ["conn://finance/read"],
+  "skill_refs": [
+    {"skill_id": "skill-0002", "skill_version": "2.1.0", "skill_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"}
+  ],
+  "memory_policy_ref": "mempol://t-1/finance",
+  "acceptance_ref": {"ref": "obj://acceptance/expert-0002"},
+  "owner": {"actor_id": "user-3", "actor_type": "human", "execution_identity": null},
+  "maintenance": {"requirements": "Human review of permission diff before approval.", "review_owner": {"actor_id": "user-4", "actor_type": "human", "execution_identity": null}},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "build_ref": "build://plans/bp-0004",
+  "seed": false,
+  "status": "REVIEW"
+}

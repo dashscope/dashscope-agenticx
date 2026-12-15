@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:ProducerManifest:1",
+  "title": "ProducerManifest",
+  "description": "Versioned manifest of every platform model producer (plan §13.1, security spec §9). All platform model construction/dispatch goes through the controlled factory and ModelGateway; calls without identity/attribution/Binding/reservation are rejected and never fall back to a default local client. Framework completion and actual path coverage are two kinds of evidence: M5-B may only claim existing_producers_verified for producers actually implemented and tested; M6/M7 update this same manifest per new producer and run the same parameterized contract tests — unimplemented entries can never be marked verified, and future producers can never be claimed covered. Failure-window matrix (readiness spec §5): before send, NoSendProof distinguishes not-sent from UNKNOWN; after send before response the attempt is UNKNOWN and enters reconciliation, never blind retry; after response before ledger the persisted response/usage is replayed into the ledger. Duplicate attempts are fully metered; late actuals replace provisional usage by (call_id, attempt_id, revision) delta and are never double-charged; missing usage follows the UNKNOWN protocol and is never recorded as zero. Outbox rows commit in the same DB transaction as the business facts; event_id is unique, ordering is per-stream/per-scope only — there is deliberately NO global total-order promise. SSE reconnect uses snapshot+cursor, re-authorizes, returns error+fresh snapshot on expired cursors, never replays revoked bodies and never skips unprocessed events; late events are correlated, not dropped.",
+  "type": "object",
+  "$defs": {
+    "Producer": {
+      "type": "object",
+      "properties": {
+        "producer_id": {"type": "string", "minLength": 1},
+        "kind": {"$ref": "urn:agenticx:contract:M0-B:TaskKind:1#/properties/kind", "description": "Trusted TaskKind of the producing task; set only by trusted service identity, never client/model-supplied."},
+        "purpose": {"type": "string", "minLength": 1, "description": "Unified purpose string (e.g. security_analysis); part of attribution, budget and every re-verification."},
+        "code_entry_ref": {"type": "string", "minLength": 1, "description": "Code entry point reference (controlled factory call site)."},
+        "test_entry_ref": {"type": "string", "minLength": 1, "description": "Parameterized contract test entry for this producer."},
+        "identity_source_ref": {"type": "string", "minLength": 1, "description": "Trusted service-identity source; execution_identity is recorded separately and never steals initiator actor attribution."},
+        "model_binding_ref": {"type": "string", "minLength": 1, "description": "ModelBinding id used by this producer."},
+        "data_policy_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/PolicyRef"},
+        "usage_adapter_ref": {"type": "string", "minLength": 1, "description": "UsageSink/metering adapter reference."},
+        "budget": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/BudgetRef", "description": "Quota authority and reservation; security_analysis uses an independent Reservation and never counts toward business task completion."},
+        "evidence_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Per-producer acceptance evidence references; empty for unimplemented/unverified entries."},
+        "verification_status": {"enum": ["unverified", "verified"], "description": "verified only after the producer's actual path passed the parameterized contract tests; unimplemented entries stay unverified."}
+      },
+      "required": ["producer_id", "kind", "purpose", "code_entry_ref", "test_entry_ref", "identity_source_ref", "model_binding_ref", "data_policy_ref", "usage_adapter_ref", "budget", "evidence_refs", "verification_status"],
+      "additionalProperties": false
+    },
+    "FailureWindow": {
+      "type": "object",
+      "description": "One crash/failure window row: persisted facts, recoverer/trigger, resend rule and key, final action/metering state, alert/manual exit and test location (readiness spec §5).",
+      "properties": {
+        "persisted_facts": {"type": "string", "minLength": 1},
+        "recovery_actor": {"type": "string", "minLength": 1, "description": "Trusted recoverer and trigger."},
+        "resend_policy": {"type": "string", "minLength": 1, "description": "Whether/what may be resent and under which key; constrained per window by the parent schema."},
+        "metering_rule": {"type": "string", "minLength": 1, "description": "Final metering state for this window; duplicate attempts fully metered, late deltas never double-charged."},
+        "alert_exit": {"type": "string", "minLength": 1, "description": "Alert/manual exit when automatic recovery is not allowed."},
+        "fixture_ref": {"type": "string", "minLength": 1, "description": "Executable minimal fixture location for this window."}
+      },
+      "required": ["persisted_facts", "recovery_actor", "resend_policy", "metering_rule", "alert_exit", "fixture_ref"],
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ProducerManifest"},
+    "manifest_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0, "description": "Manifest revision; every new producer bumps the same versioned manifest."},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "coverage_claim": {"enum": ["framework_only", "existing_producers_verified", "all_stage_producers_verified"], "description": "framework_only: common entry exists, no coverage claim. existing_producers_verified: M5-B-style claim over actually implemented producers. all_stage_producers_verified: every producer of the claimed stage verified. Claims never cover not-yet-implemented paths."},
+    "outbox_ordering": {"enum": ["per_stream_fifo", "per_scope_fifo"], "description": "Ordering guarantee actually promised: FIFO within one stream, or within one tenant/workspace scope. No global total order across the platform is ever promised."},
+    "producers": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/Producer"}},
+    "failure_windows": {
+      "type": "object",
+      "description": "Exactly the three model failure windows of readiness spec §5; each row's resend policy is frozen by conditional below.",
+      "properties": {
+        "model_before_send": {
+          "allOf": [
+            {"$ref": "#/$defs/FailureWindow"},
+            {"properties": {"resend_policy": {"const": "no_send_proof_required_before_resend", "description": "Not-sent is proven by a trusted Sender NoSendProof for the attempt; resend reuses the same logical call key. Missing logs/expired lease never prove not-sent."}}}
+          ]
+        },
+        "model_after_send_before_response": {
+          "allOf": [
+            {"$ref": "#/$defs/FailureWindow"},
+            {"properties": {"resend_policy": {"const": "unknown_reconcile_never_blind_retry", "description": "Attempt is UNKNOWN: trusted query/reconciliation or explicit manual confirmation only; a new attempt is separately and fully metered."}}}
+          ]
+        },
+        "model_after_response_before_ledger": {
+          "allOf": [
+            {"$ref": "#/$defs/FailureWindow"},
+            {"properties": {"resend_policy": {"const": "ledger_replay_from_persisted_response", "description": "Response/usage already persisted: replay into the ledger by (call_id, attempt_id, revision); never re-invoke the model to 'recover' the ledger row."}}}
+          ]
+        }
+      },
+      "required": ["model_before_send", "model_after_send_before_response", "model_after_response_before_ledger"],
+      "additionalProperties": false
+    },
+    "metering_policy": {
+      "type": "object",
+      "description": "Frozen metering invariants; violations are schema-rejected.",
+      "properties": {
+        "duplicate_attempt_full_metering": {"const": true, "description": "Every duplicate attempt is fully metered; attempts are separately metered under the logical call_id."},
+        "late_delta_double_charge": {"const": false, "description": "Late actuals replace provisional usage by call/action+revision delta; never double-charged."},
+        "late_delta_rule": {"const": "replace_provisional_by_call_action_revision_delta"},
+        "missing_usage_as_zero": {"const": false, "description": "Missing usage follows the UNKNOWN protocol; never omitted as 'recovery' and never recorded as zero."},
+        "dedup_key": {"const": "(call_id, attempt_id, revision)", "description": "Unique metering key; duplicates never re-debit."}
+      },
+      "required": ["duplicate_attempt_full_metering", "late_delta_double_charge", "late_delta_rule", "missing_usage_as_zero", "dedup_key"],
+      "additionalProperties": false
+    },
+    "outbox": {
+      "type": "object",
+      "description": "Outbox/SSE protocol facts (readiness spec §5). Outbox rows share the business DB transaction; there is no legal 'checkpoint committed but outbox row not committed' window.",
+      "properties": {
+        "event_id_unique": {"const": true},
+        "stream_scope": {"type": "string", "minLength": 1, "description": "Stream identity and tenant/workspace scope the ordering/dedup/cursor guarantees apply to."},
+        "global_total_order_promised": {"const": false, "description": "Deliberately no platform-wide total order."},
+        "consumer_dedup_by_event_id": {"const": true, "description": "Reliable redelivery; consumers dedup by unique event_id, late events correlated not dropped."},
+        "cursor": {
+          "type": "object",
+          "properties": {
+            "protocol": {"const": "snapshot_plus_cursor"},
+            "expired_cursor_behavior": {"const": "error_plus_fresh_snapshot", "description": "Expired cursor/gap returns an error plus a fresh snapshot; never silently skips."},
+            "reconnect_reauthorizes": {"const": true},
+            "replay_revoked_bodies": {"const": false},
+            "skip_unprocessed_events": {"const": false, "description": "Cursor never advances past unprocessed events."},
+            "late_events": {"const": "correlate_not_drop"}
+          },
+          "required": ["protocol", "expired_cursor_behavior", "reconnect_reauthorizes", "replay_revoked_bodies", "skip_unprocessed_events", "late_events"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["event_id_unique", "stream_scope", "global_total_order_promised", "consumer_dedup_by_event_id", "cursor"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["schema_version", "contract_id", "manifest_id", "revision", "updated_at", "coverage_claim", "outbox_ordering", "producers", "failure_windows", "metering_policy", "outbox"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"coverage_claim": {"enum": ["existing_producers_verified", "all_stage_producers_verified"]}}, "required": ["coverage_claim"]},
+      "then": {"properties": {"producers": {"items": {"properties": {"verification_status": {"const": "verified"}}}}}, "description": "A verification coverage claim requires every listed producer to be actually verified; unimplemented entries can never be marked passed."}
+    }
+  ]
+}

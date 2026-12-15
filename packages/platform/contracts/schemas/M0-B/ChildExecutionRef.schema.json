@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:ChildExecutionRef:1",
+  "title": "ChildExecutionRef",
+  "description": "Persistent child execution reference for a parent delegation (plan §4.3.5). Unique key (parent_run_id, delegation_action_id, child_slot), enforced by a DB unique constraint — a parent restart must never re-spawn the same child slot. The parent checkpoint stores only these stable refs, never live coroutines, closures or provider clients. Each child Run owns its model history, BatchRecords, Ledger, SuspensionRecords and environment lease under the same ExecutionDataPolicy. Child admission is bound by the root task's concurrency, depth, cumulative count, budget and deadline; nested delegation cannot mint a fresh budget. Root cancellation/revocation/deadline propagates to children; a valid child lease never bypasses root cancellation. UNKNOWN enters reconciliation, never automatic re-spawn.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ChildExecutionRef"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "parent_run_id": {"type": "string", "minLength": 1},
+    "delegation_action_id": {"type": "string", "minLength": 1, "description": "The persistent parent ToolAction that delegates this child."},
+    "child_slot": {"type": "integer", "minimum": 0, "description": "Stable slot within the delegation; results are reassembled by original slot."},
+    "child_task_id": {"type": "string", "minLength": 1},
+    "child_run_id": {"type": "string", "minLength": 1, "description": "Current child run attempt; a new attempt links to the same logical child execution."},
+    "checkpoint_ref": {
+      "oneOf": [
+        {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"},
+        {"type": "null"}
+      ],
+      "description": "Stable child checkpoint reference; null before the child's first committed checkpoint."
+    },
+    "environment_ref": {"type": ["string", "null"], "description": "Child environment lease reference; null when the child needs no environment."},
+    "state": {"enum": ["ADMITTED", "RUNNING", "WAITING_EXTERNAL", "SUCCEEDED", "FAILED", "CANCELLED", "UNKNOWN"]},
+    "root_task_id": {"type": "string", "minLength": 1, "description": "Root task whose concurrency/depth/budget/deadline constraints bind this child."},
+    "depth": {"type": "integer", "minimum": 1, "description": "Delegation depth from the root run; admission enforces the root task's max depth."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "parent_run_id", "delegation_action_id", "child_slot", "child_task_id", "child_run_id", "checkpoint_ref", "environment_ref", "state", "root_task_id", "depth", "created_at"],
+  "additionalProperties": false
+}

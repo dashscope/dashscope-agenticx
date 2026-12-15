@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "contract_id": "ToolAction",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "action_id": "act-bad-05",
+  "task_id": "task-0001",
+  "run_id": "run-0001",
+  "tool_ref": "tool://crm/update_customer",
+  "tool_version": "1.2.0",
+  "effect": "write",
+  "arguments_ref": {"ref": "obj://args/act-bad-05"},
+  "arguments_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "idempotency": {"key": "op-bad-05", "domain": "crm", "payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "state": "DISPATCHED",
+  "fencing_token": 3,
+  "output_state": "pending",
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-15T08:00:00Z"
+}

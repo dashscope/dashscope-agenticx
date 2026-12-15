@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "contract_id": "SecurityDecision",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "decision_id": "dec-0001",
+  "policy_ref": "policy://t-1/base",
+  "policy_revision": 3,
+  "revocation_epoch": 2,
+  "subject": "role:analyst",
+  "resource": "tool://crm/query_customer",
+  "action": "invoke",
+  "purpose": "business_execution",
+  "effect": "allow",
+  "reason": "rule-0001 matched; epoch and evidence freshness verified",
+  "obligations": ["audit_log"],
+  "evidence_ref": {"ref": "obj://policy-evidence/dec-0001", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "expires_at": "2026-12-15T08:05:00Z",
+  "decided_at": "2026-12-15T08:00:00Z"
+}

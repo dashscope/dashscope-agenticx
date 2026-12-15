@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:RecoveryManifest:1",
+  "title": "RecoveryManifest",
+  "description": "Independent disaster-recovery authority manifest (plan §4.3.8, security spec §6, T09 scenario §6.1, failure-window matrix 'platform DB rollback, business DB not rolled back'). The deployment_recovery_generation and signing trust material come from an INDEPENDENT recovery authority (recovery_authority_ref) and are NEVER restored from a rolled-back DB. At startup/new admission the platform compares the independent authority generation and verifies the rotated signature; missing/inconsistent => RECOVERY_LOCKED, old Grants/Sessions/service credentials/environments cannot revive. Lifecycle: RECOVERY_LOCKED -> INVENTORY_IN_PROGRESS (query business Ledger by authorized execution_ref/time window for minimal status/digest/version to recover original operations) -> RESYNC_IN_PROGRESS (re-reconcile current authorization/budget/cursors) -> admin signs out NORMAL. NORMAL REQUIRES startup_verification.verified, admin sign-out, budget/cursor + authorization reconciliation and scheduling_open; auto_cross_domain_resume is fixed false (no automatic cross-domain resume by default; a customer system that cannot support inventory yields a GapReport and stays locked). db_recovery_point pins DB point/object version/digest/retention consistent with protected object_store_refs; external_receipt_inventory records FOUND/MISSING/UNKNOWN per original operation, and a MISSING/UNKNOWN receipt or unrecoverable original key exits via original_operation_missing_exit (BLOCKED_BY_AUTH / MANUAL_RECONCILIATION / GAP_REPORT) to a responsible human, never erased by minting a new operation. Numeric ordering previous_generation < deployment_recovery_generation and retention-window consistency are enforced by the recovery SQL, not expressible in JSON Schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "RecoveryManifest"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "manifest_id": {"type": "string", "minLength": 1},
+    "recovery_authority_ref": {"type": "string", "minLength": 1, "description": "Independent recovery signature/generation authority; never the rolled-back platform DB."},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration", "description": "NEW active generation issued by the independent authority after rollback."},
+    "previous_generation": {"type": ["integer", "null"], "minimum": 0, "description": "Generation before rollback; null for first activation. Must be < deployment_recovery_generation (enforced by SQL)."},
+    "recovery_signature_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Reference to rotated signing trust material; only a safe reference is returned, never the secret key."},
+    "trust_material_rotation_ref": {"type": "string", "minLength": 1, "description": "Rotation record ref; admin rotates/re-issues trust material and activates the new generation."},
+    "state": {"enum": ["RECOVERY_LOCKED", "INVENTORY_IN_PROGRESS", "RESYNC_IN_PROGRESS", "NORMAL", "RECOVERY_FAILED"], "description": "RECOVERY_LOCKED=startup mismatch, scheduling closed; INVENTORY/RESYNC=recovery steps; NORMAL=admin signed out, scheduling open; RECOVERY_FAILED=explicit failure exit with responsible human."},
+    "startup_verification": {
+      "type": "object",
+      "description": "Startup/new-admission check against the independent authority.",
+      "properties": {
+        "verified": {"type": "boolean"},
+        "generation_match": {"type": "boolean"},
+        "signature_verified": {"type": "boolean"},
+        "verified_at": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}]}
+      },
+      "required": ["verified", "generation_match", "signature_verified", "verified_at"],
+      "additionalProperties": false
+    },
+    "db_recovery_point": {
+      "type": "object",
+      "description": "DB point/object version/digest/retention; consistent with protected object refs.",
+      "properties": {
+        "db_point_ref": {"type": "string", "minLength": 1},
+        "object_version": {"type": "integer", "minimum": 0},
+        "content_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"},
+        "retention_ref": {"type": "string", "minLength": 1},
+        "captured_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+      },
+      "required": ["db_point_ref", "object_version", "content_digest", "retention_ref", "captured_at"],
+      "additionalProperties": false
+    },
+    "object_store_refs": {"type": "array", "items": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, "description": "Protected objects retained for recovery; GC cannot claim refs declared here."},
+    "retention_policy_ref": {"type": "string", "minLength": 1},
+    "external_receipt_inventory": {
+      "type": "array",
+      "description": "Minimal-status inventory of original business operations/receipts queried by authorized execution_ref/time window; never a full-body DB copy as a platform checkpoint.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "operation_id": {"type": "string", "minLength": 1},
+          "original_operation_ref": {"type": ["string", "null"]},
+          "receipt_ref": {"type": ["string", "null"]},
+          "receipt_status": {"enum": ["FOUND", "MISSING", "UNKNOWN"]},
+          "execution_ref": {"type": "string", "minLength": 1}
+        },
+        "required": ["operation_id", "original_operation_ref", "receipt_ref", "receipt_status", "execution_ref"],
+        "additionalProperties": false
+      }
+    },
+    "original_operation_missing_exit": {"enum": ["BLOCKED_BY_AUTH", "MANUAL_RECONCILIATION", "GAP_REPORT"], "description": "Exit when an external receipt/original operation is missing or the minimal reconciliation identity is unavailable; routes to a responsible human, never auto-erased by a new operation."},
+    "reconciliation_identity_ref": {"type": "string", "minLength": 1, "description": "Separate minimal-authorization identity for inventory/receipt-query; does not widen business body visibility."},
+    "auto_cross_domain_resume": {"const": false, "description": "Fixed false: no automatic cross-domain resume by default; missing adapter capability keeps scheduling closed."},
+    "authorization_resynced": {"type": "boolean", "description": "Current authorization/epoch re-reconciled after rollback."},
+    "budget_cursor_reconciled": {"type": "boolean", "description": "Budget/quota and consumer cursors re-reconciled before scheduling opens."},
+    "scheduling_open": {"type": "boolean", "description": "True only after admin sign-out to NORMAL; false while locked/in-progress/failed."},
+    "admin_signout": {
+      "type": "object",
+      "description": "Admin sign-out NORMAL after inventory/re-sync; never automatic.",
+      "properties": {
+        "signed_out": {"type": "boolean"},
+        "admin_actor_ref": {"type": ["string", "null"]},
+        "signout_ref": {"type": ["string", "null"]},
+        "signed_out_at": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}]}
+      },
+      "required": ["signed_out", "admin_actor_ref", "signout_ref", "signed_out_at"],
+      "additionalProperties": false
+    },
+    "gap_report_ref": {"type": ["string", "null"], "description": "GapReport ref when the customer system cannot support inventory/re-sync; records recovery window, unknown business impact and human responsibility."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "manifest_id", "recovery_authority_ref", "deployment_recovery_generation", "previous_generation", "recovery_signature_ref", "trust_material_rotation_ref", "state", "startup_verification", "db_recovery_point", "object_store_refs", "retention_policy_ref", "external_receipt_inventory", "original_operation_missing_exit", "reconciliation_identity_ref", "auto_cross_domain_resume", "authorization_resynced", "budget_cursor_reconciled", "scheduling_open", "admin_signout", "gap_report_ref", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"const": "NORMAL"}}, "required": ["state"]},
+      "then": {
+        "properties": {
+          "startup_verification": {"properties": {"verified": {"const": true}, "generation_match": {"const": true}, "signature_verified": {"const": true}}},
+          "admin_signout": {"properties": {"signed_out": {"const": true}, "admin_actor_ref": {"type": "string", "minLength": 1}, "signout_ref": {"type": "string", "minLength": 1}, "signed_out_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}}},
+          "authorization_resynced": {"const": true},
+          "budget_cursor_reconciled": {"const": true},
+          "scheduling_open": {"const": true}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"state": {"enum": ["RECOVERY_LOCKED", "INVENTORY_IN_PROGRESS", "RESYNC_IN_PROGRESS", "RECOVERY_FAILED"]}}, "required": ["state"]},
+      "then": {"properties": {"scheduling_open": {"const": false}, "admin_signout": {"properties": {"signed_out": {"const": false}}}}}
+    },
+    {
+      "if": {"properties": {"startup_verification": {"properties": {"verified": {"const": false}}, "required": ["verified"]}}, "required": ["startup_verification"]},
+      "then": {"properties": {"state": {"enum": ["RECOVERY_LOCKED", "INVENTORY_IN_PROGRESS", "RESYNC_IN_PROGRESS", "RECOVERY_FAILED"]}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "RECOVERY_FAILED"}}, "required": ["state"]},
+      "then": {"required": ["gap_report_ref"], "properties": {"gap_report_ref": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

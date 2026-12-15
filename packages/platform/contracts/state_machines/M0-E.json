@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskRunStateMachine",
+  "batch": "M0-E",
+  "plan_ref": "md/agenticx-1.1.0-development-plan.md#4.7",
+  "entities": {
+    "LearningJob": {
+      "states": {
+        "PENDING": {"terminal": false, "description": "Queued after dedup/admission; low-priority independent queue."},
+        "RUNNING": {"terminal": false, "description": "Deterministic extraction then optional model generation."},
+        "COMPLETED": {"terminal": true, "description": "Candidate produced; source attribution preserved."},
+        "FAILED": {"terminal": true, "description": "Definite failure; verifiable path, never fabricated."},
+        "REJECTED": {"terminal": true, "description": "INSUFFICIENT_EVIDENCE or SKIPPED_BY_POLICY."},
+        "CANCELLED": {"terminal": true},
+        "UNKNOWN": {"terminal": false, "description": "Post-send generation uncertainty; reconcile, never auto-replay."}
+      },
+      "transitions": [
+        {"from": "PENDING", "to": "RUNNING", "trigger": "admission_grant", "actor": "learning-service", "preconditions": ["dedup_key_unique", "auto_source_admitted", "budget_reserved", "cooldown_elapsed"], "cas": "job_revision", "tx_writes": ["LearningJob", "Reservation"], "side_effects": [], "recovery": "unique key binds scope+source_snapshot_digest+base_skill_digest+policy_revision+candidate_type"},
+        {"from": "RUNNING", "to": "COMPLETED", "trigger": "candidate_generated", "actor": "learning-service", "preconditions": ["evidence_sufficient", "candidate_ref_present"], "cas": "job_revision", "tx_writes": ["LearningJob", "Candidate:DRAFT"], "side_effects": [], "recovery": "idempotent per dedup_key"},
+        {"from": "RUNNING", "to": "REJECTED", "trigger": "insufficient_evidence", "actor": "learning-service", "preconditions": ["reason_present"], "cas": "job_revision", "tx_writes": ["LearningJob"], "side_effects": [], "recovery": "terminal; no fabricated example"},
+        {"from": "RUNNING", "to": "FAILED", "trigger": "generation_failed", "actor": "learning-service", "preconditions": ["before_send_or_definite_error"], "cas": "job_revision", "tx_writes": ["LearningJob"], "side_effects": [], "recovery": "terminal"},
+        {"from": "RUNNING", "to": "UNKNOWN", "trigger": "response_lost", "actor": "system", "preconditions": ["post_send"], "cas": "job_revision", "tx_writes": ["LearningJob", "Outbox:reconcile"], "side_effects": [], "recovery": "trusted receipt query; no auto-replay"},
+        {"from": "UNKNOWN", "to": "COMPLETED", "trigger": "reconciliation_found", "actor": "reconciliation-service", "preconditions": ["authoritative_receipt"], "cas": "job_revision", "tx_writes": ["LearningJob"], "side_effects": [], "recovery": "manual or trusted query only"},
+        {"from": "PENDING", "to": "CANCELLED", "trigger": "cancel", "actor": "trusted-controller", "preconditions": ["before_send"], "cas": "job_revision", "tx_writes": ["LearningJob", "Reservation:RELEASED"], "side_effects": [], "recovery": "terminal"}
+      ],
+      "forbidden": [
+        {"from": "UNKNOWN", "to": "RUNNING", "reason": "UNKNOWN never auto-replays generation"},
+        {"from": "COMPLETED", "to": "RUNNING", "reason": "terminal job is not re-run; a new source snapshot creates a new job"}
+      ]
+    },
+    "Candidate": {
+      "states": {
+        "DRAFT": {"terminal": false},
+        "VALIDATING": {"terminal": false, "description": "Deterministic checks + independent holdout evaluation."},
+        "REVIEW": {"terminal": false, "description": "Human review; permission diff inspected."},
+        "APPROVED": {"terminal": false, "description": "Approved; publication still requires release authority."},
+        "REJECTED": {"terminal": true, "description": "Rejection reason recorded."},
+        "PUBLISHED": {"terminal": false, "description": "New version published; never overwrites production artifact; may still be revoked."},
+        "REVOKED": {"terminal": true, "description": "Source revocation/withdrawal invalidates candidate."}
+      },
+      "transitions": [
+        {"from": "DRAFT", "to": "VALIDATING", "trigger": "submit_validation", "actor": "learning-service", "preconditions": ["content_digest_present", "test_set_ref_present"], "cas": "candidate_revision", "tx_writes": ["Candidate"], "side_effects": [], "recovery": "idempotent per candidate_id+version"},
+        {"from": "VALIDATING", "to": "REVIEW", "trigger": "validation_passed", "actor": "verification-oracle", "preconditions": ["holdout_independent", "no_contamination", "permission_diff_recorded"], "cas": "candidate_revision", "tx_writes": ["Candidate", "VerificationResult"], "side_effects": [], "recovery": "schema/dependency pass is not business quality pass"},
+        {"from": "VALIDATING", "to": "REJECTED", "trigger": "validation_failed", "actor": "verification-oracle", "preconditions": ["rejection_reason_present"], "cas": "candidate_revision", "tx_writes": ["Candidate"], "side_effects": [], "recovery": "terminal"},
+        {"from": "REVIEW", "to": "APPROVED", "trigger": "human_approve", "actor": "human-reviewer", "preconditions": ["review_owner_authorized", "executable_tests_passed"], "cas": "candidate_revision", "tx_writes": ["Candidate", "Audit"], "side_effects": [], "recovery": "human review does not replace executable tests"},
+        {"from": "REVIEW", "to": "REJECTED", "trigger": "human_reject", "actor": "human-reviewer", "preconditions": ["rejection_reason_present"], "cas": "candidate_revision", "tx_writes": ["Candidate"], "side_effects": [], "recovery": "terminal"},
+        {"from": "APPROVED", "to": "PUBLISHED", "trigger": "publish", "actor": "release-authority", "preconditions": ["new_version", "gray_binding", "rollback_available"], "cas": "candidate_revision", "tx_writes": ["Candidate", "SkillDefinition:new_version", "Audit"], "side_effects": [], "recovery": "new version, never overwrites production; failure never silently returns to higher-privilege old version"},
+        {"from": "APPROVED", "to": "REVOKED", "trigger": "source_revoked", "actor": "policy-authority", "preconditions": ["source_revocation_fact"], "cas": "candidate_revision", "tx_writes": ["Candidate", "Audit"], "side_effects": [], "recovery": "derived memory/skill enters invalidation review"},
+        {"from": "PUBLISHED", "to": "REVOKED", "trigger": "revoke", "actor": "release-authority", "preconditions": ["revocation_reason_present"], "cas": "candidate_revision", "tx_writes": ["Candidate", "Audit"], "side_effects": [], "recovery": "terminal"}
+      ],
+      "forbidden": [
+        {"from": "DRAFT", "to": "PUBLISHED", "reason": "must validate and review before publish; no auto-promotion by default"},
+        {"from": "REJECTED", "to": "APPROVED", "reason": "terminal rejection cannot be silently reversed; new candidate version required"},
+        {"from": "REVOKED", "to": "PUBLISHED", "reason": "revoked candidate is never republished"}
+      ]
+    },
+    "Verification": {
+      "states": {
+        "PENDING": {"terminal": false},
+        "RUNNING": {"terminal": false, "description": "Trusted isolated execution of deterministic/command Oracle."},
+        "PASSED": {"terminal": true, "description": "Evidence-backed PASS; model text never counts as evidence."},
+        "FAILED": {"terminal": true},
+        "UNVERIFIED": {"terminal": false, "description": "Timeout/error/insufficient evidence; never counted as accepted throughput."}
+      },
+      "transitions": [
+        {"from": "PENDING", "to": "RUNNING", "trigger": "start", "actor": "verification-oracle", "preconditions": ["oracle_authorized", "isolated_execution"], "cas": "verification_revision", "tx_writes": ["Verification"], "side_effects": [], "recovery": "command Oracle only authorized trusted tests"},
+        {"from": "RUNNING", "to": "PASSED", "trigger": "checks_passed", "actor": "verification-oracle", "preconditions": ["evidence_refs_present", "deterministic_checks_passed"], "cas": "verification_revision", "tx_writes": ["Verification", "VerificationResult:PASS"], "side_effects": [], "recovery": "idempotent per subject+check digest"},
+        {"from": "RUNNING", "to": "FAILED", "trigger": "checks_failed", "actor": "verification-oracle", "preconditions": ["evidence_refs_present"], "cas": "verification_revision", "tx_writes": ["Verification", "VerificationResult:FAIL"], "side_effects": [], "recovery": "terminal"},
+        {"from": "RUNNING", "to": "UNVERIFIED", "trigger": "timeout_or_error", "actor": "system", "preconditions": ["unverified_reason_present"], "cas": "verification_revision", "tx_writes": ["Verification", "VerificationResult:UNVERIFIED"], "side_effects": [], "recovery": "re-run or manual; never assumed passed"}
+      ],
+      "forbidden": [
+        {"from": "UNVERIFIED", "to": "PASSED", "reason": "UNVERIFIED never auto-promotes to PASS without evidence-backed re-verification"}
+      ]
+    }
+  },
+  "cross_layer_map": [
+    {"from": "LearningTrigger:EXCLUDED", "to": "LearningJob:no_spawn", "rule": "non-business kinds and all child runs (including business child runs) never auto-trigger; single TaskKind schema is the fact source"},
+    {"from": "Candidate:PUBLISHED", "to": "SkillDefinition:new_version", "rule": "publication creates a new pinned version; never overwrites the production artifact; gray binding + rollback"},
+    {"from": "Verification:UNVERIFIED", "to": "Candidate:hold", "rule": "UNVERIFIED/partial/queued never counted as accepted throughput or business quality pass"},
+    {"from": "Candidate:REVOKED", "to": "MemoryRecord:invalidation_review", "rule": "source revocation/deletion invalidates derived memory/candidate; derived skill cannot restore forbidden data"},
+    {"from": "InspectorAnalyzer:proposal", "to": "SecurityEventCase:human_review", "rule": "model proposal never directly freezes/unfreezes/compensates; auto-containment only via pre-approved deterministic rules"},
+    {"from": "LearningJob:UNKNOWN", "to": "Reservation:reconcile", "rule": "post-send generation uncertainty reconciles via trusted receipt; security_analysis/learning purpose never counts toward business completion"}
+  ],
+  "failure_windows": [
+    {"window": "generation_send_before_receipt", "boundary": "post-send UNKNOWN", "durable_facts": ["LearningJob", "Reservation", "ProducerManifest"], "recoverer": "reconciliation-service", "resend_key": "dedup_key", "verify_nodes": ["M0-E", "M7"]},
+    {"window": "candidate_review_before_publish", "boundary": "publication authority", "durable_facts": ["Candidate", "Audit", "SkillDefinition"], "recoverer": "release-authority", "resend_key": "candidate_id+version", "verify_nodes": ["M6", "M7"]},
+    {"window": "holdout_answer_access", "boundary": "anti-contamination", "durable_facts": ["VerificationResult", "HoldoutSet"], "recoverer": "verification-oracle", "resend_key": "holdout_set_digest", "verify_nodes": ["M0-E", "M7"]},
+    {"window": "source_revocation_after_derivation", "boundary": "derived invalidation", "durable_facts": ["MemoryRecord", "Candidate", "Audit"], "recoverer": "policy-authority", "resend_key": "source_ref+source_revision", "verify_nodes": ["M7", "M8"]},
+    {"window": "inspector_analysis_before_confirmation", "boundary": "security_analysis UNKNOWN", "durable_facts": ["AnalysisRecord", "SecurityEventCase", "Reservation"], "recoverer": "security-operator", "resend_key": "case_ref+binding_revision", "verify_nodes": ["M7", "M8"]}
+  ]
+}

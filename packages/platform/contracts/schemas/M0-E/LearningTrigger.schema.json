@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:LearningTrigger:1",
+  "title": "LearningTrigger",
+  "description": "SINGLE SOURCE OF TRUTH for auto-learning source admission (development plan §4.7; skills spec §5.2/§5.2.1; aligned with the frozen TaskKind enum in M0-B). source_task_kind is a $ref to urn:agenticx:contract:M0-B:TaskKind:1#/properties/kind — this contract never re-declares the kind list. ADMISSION RULE: admission=AUTO_ALLOWED is possible ONLY when source_task_kind=business AND is_root_task=true AND is_child_run=false (all three enforced below). Every other frozen kind (expert_evaluation, skill_learning, diagnostic, maintenance, security_analysis) and EVERY child run — including business child runs — is EXCLUDED from auto-learning, or REQUIRES_AUTHORIZATION when a human explicitly selects that source through the separate manual authorization path. Learning output is never a learning source (no self-feeding loop), evaluation/diagnostic/inspector output never auto-trains skills or memory, and maintenance reconcile/compensate output is governance evidence, not learning material. Manual selection (REQUIRES_AUTHORIZATION) NEVER relaxes the auto rule: it requires an authenticated authorization record cited by source_origin and is audited separately; it cannot turn a child run or a non-business kind into AUTO_ALLOWED. source_origin must be a trusted origin record (root task admission or authorized user correction) verifiable against the admission ledger — unknown kinds, forged origins, mismatched scope or a snapshot digest that does not match the frozen terminal snapshot are rejected at trigger admission. source_snapshot_digest pins the frozen terminal snapshot so re-delivery, late events or a rolled-back DB cannot re-trigger on mutable state; dedup_key binds scope + source_snapshot_digest + base_skill_digest + learning_policy_revision + candidate_type and is UNIQUE in the trigger table (idempotent re-delivery creates no second job). cooldown_seconds and min_trigger_interval_seconds bound storms, window_budget_ref is admission control against an independent learning quota (purpose-metered, never the business task budget), and max_jobs caps concurrent learning jobs on the LOW-priority independent queue so learning never fills foreground workers. learning_policy_revision pins the LearningPolicy revision that admitted this trigger; a policy change creates a new dedup_key rather than mutating an admitted trigger. Cross-field time ordering and the uniqueness/CAS checks are SQL-enforced, not expressible in JSON Schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "LearningTrigger"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope", "description": "Isolation scope; must equal the scope of the source task snapshot and of the LearningPolicy revision."},
+    "trigger_id": {"type": "string", "minLength": 1, "description": "Unique trigger identity; dedup_key collisions reuse the existing trigger instead of creating a new job."},
+    "source_task_kind": {"$ref": "urn:agenticx:contract:M0-B:TaskKind:1#/properties/kind", "description": "Frozen TaskKind classification of the source task, set only by a trusted service identity. Referenced, never redefined here."},
+    "source_origin": {"type": "string", "minLength": 1, "description": "Trusted origin record ref (root task admission record or authorized user-correction record). Forged/unknown origins are rejected at admission."},
+    "is_root_task": {"type": "boolean", "description": "True only for the root task of the lineage; auto-learning requires true."},
+    "is_child_run": {"type": "boolean", "description": "True for any child run (including business child runs). Child runs never auto-trigger learning."},
+    "source_snapshot_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest", "description": "Digest of the FROZEN terminal source snapshot; the trigger is rejected if the live snapshot no longer matches."},
+    "base_skill_digest": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}, {"type": "null"}], "description": "Target skill baseline the candidate would diff against; null for a brand-new skill or non-skill candidate. Part of dedup_key."},
+    "learning_policy_revision": {"type": "integer", "minimum": 0, "description": "LearningPolicy revision that admitted this trigger; pinned so a later policy edit cannot retroactively change admission. Part of dedup_key."},
+    "candidate_type": {"enum": ["SKILL", "MEMORY", "EXPERT_CONFIG"], "description": "Artifact class this trigger would propose; matches Candidate.candidate_type. Part of dedup_key."},
+    "dedup_key": {"type": "string", "minLength": 1, "description": "Deterministic key binding scope + source_snapshot_digest + base_skill_digest + learning_policy_revision + candidate_type; UNIQUE per deployment so re-delivery is idempotent."},
+    "admission": {"enum": ["AUTO_ALLOWED", "REQUIRES_AUTHORIZATION", "EXCLUDED"], "description": "AUTO_ALLOWED=root business task only, queued on the independent LOW-priority learning queue; REQUIRES_AUTHORIZATION=manual selection path, needs an explicit authorization record before any job is created; EXCLUDED=never auto-learned (non-business kind, child run, revoked source, policy disabled)."},
+    "exclusion_reason": {"type": ["string", "null"], "description": "Mandatory non-sensitive reason when admission=EXCLUDED (e.g. child_run, non_business_kind, learning_output_not_source, policy_disabled); null otherwise."},
+    "cooldown_seconds": {"type": "integer", "minimum": 0, "description": "Quiet period after a terminal snapshot before a trigger may fire; bounds duplicate/storm triggering."},
+    "min_trigger_interval_seconds": {"type": "integer", "minimum": 0, "description": "Minimum spacing between admitted triggers for the same scope/source lineage."},
+    "window_budget_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/BudgetRef", "description": "Independent learning quota/reservation for the trigger window; purpose-metered admission control, never the business task budget and never a vendor billing cap."},
+    "max_jobs": {"type": "integer", "minimum": 1, "description": "Cap on concurrent learning jobs admitted by this trigger; the learning queue is independent and LOW priority so foreground workers are never filled."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "trigger_id", "source_task_kind", "source_origin", "is_root_task", "is_child_run", "source_snapshot_digest", "base_skill_digest", "learning_policy_revision", "candidate_type", "dedup_key", "admission", "exclusion_reason", "cooldown_seconds", "min_trigger_interval_seconds", "window_budget_ref", "max_jobs", "created_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"admission": {"const": "AUTO_ALLOWED"}}, "required": ["admission"]},
+      "then": {"properties": {"source_task_kind": {"const": "business"}, "is_root_task": {"const": true}, "is_child_run": {"const": false}}, "description": "AUTO_ALLOWED is reachable only from a ROOT BUSINESS task that is not a child run."}
+    },
+    {
+      "if": {"properties": {"is_child_run": {"const": true}}, "required": ["is_child_run"]},
+      "then": {"properties": {"admission": {"enum": ["REQUIRES_AUTHORIZATION", "EXCLUDED"]}}, "description": "Every child run, including business child runs, is barred from AUTO_ALLOWED."}
+    },
+    {
+      "if": {"properties": {"source_task_kind": {"not": {"const": "business"}}}, "required": ["source_task_kind"]},
+      "then": {"properties": {"admission": {"enum": ["REQUIRES_AUTHORIZATION", "EXCLUDED"]}}, "description": "Any non-business frozen kind (expert_evaluation, skill_learning, diagnostic, maintenance, security_analysis) is never AUTO_ALLOWED; the kind list itself stays single-sourced in M0-B TaskKind."}
+    },
+    {
+      "if": {"properties": {"is_root_task": {"const": false}}, "required": ["is_root_task"]},
+      "then": {"properties": {"admission": {"enum": ["REQUIRES_AUTHORIZATION", "EXCLUDED"]}}, "description": "Non-root tasks never auto-trigger learning."}
+    },
+    {
+      "if": {"properties": {"admission": {"const": "EXCLUDED"}}, "required": ["admission"]},
+      "then": {"properties": {"exclusion_reason": {"type": "string", "minLength": 1}}, "description": "An excluded trigger must state a non-sensitive exclusion reason for audit."}
+    },
+    {
+      "if": {"properties": {"admission": {"const": "AUTO_ALLOWED"}}, "required": ["admission"]},
+      "then": {"properties": {"exclusion_reason": {"type": "null"}}, "description": "An auto-allowed trigger carries no exclusion reason."}
+    }
+  ]
+}

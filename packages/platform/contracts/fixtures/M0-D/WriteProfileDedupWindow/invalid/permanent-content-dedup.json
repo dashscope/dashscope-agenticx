@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "WriteProfileDedupWindow",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "profile_id": "wpd-bad-04",
+  "write_profile_ref": "bep-0003",
+  "tool_ref": "tool://billing/issue_refund",
+  "dedup_key_domain": "billing:t-1",
+  "dedup_key_components": ["operation_id", "normalized_payload_digest"],
+  "operation_id_generator": "platform",
+  "dedup_window_ttl_seconds": 1800,
+  "receipt_window_ttl_seconds": 7200,
+  "receipt_window_state": "OPEN",
+  "on_same_key_different_payload": "conflict_reject",
+  "on_unknown": "reconcile_no_auto_replay",
+  "permanent_content_dedup": true,
+  "receipt_query_authorization": "separate_minimal_identity",
+  "receipt_query_ref": "op://billing/receipt_query",
+  "closed_reason": null,
+  "error_model": {"code": "idempotency_conflict", "http_status": 409, "message": "conflict", "retryable": false, "correlation_id": "corr-bad-04"},
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-15T08:00:00Z"
+}

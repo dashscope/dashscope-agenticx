@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:ExecutionDataPolicy:1",
+  "title": "ExecutionDataPolicy",
+  "description": "Independent policy for the four persistent data classes (plan §4.6.2). Rules: trace=off/metadata only closes or reduces diagnostic_content — it never removes execution_state, required governance audit or metering. Before creating a recovery-capable platform task the policy is stated and verified; if recovery-required content is refused persistence, task creation is rejected or the user explicitly selects a supported non-recovery mode (local SDK keeps its original behavior). Secrets are never persisted as plaintext history: recovery re-resolves scoped credentials via CredentialResolver; inputs containing secrets that cannot be safely referenced block the corresponding state persistence. Deleting active recovery content requires the task to be cancelled/terminal first, with impact stated. Old-data migration never gains learning permission as a side effect. execution_state.encryption_required is const true; learning_material.learning_opt_in defaults to false and is never auto-granted.",
+  "type": "object",
+  "$defs": {
+    "DataClassPolicy": {
+      "type": "object",
+      "properties": {
+        "read_roles": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Minimal read scope; empty array means no role may read this class."},
+        "export_allowed": {"type": "boolean"},
+        "encryption_required": {"type": "boolean"},
+        "ttl_seconds": {"type": "integer", "minimum": 0, "description": "Retention bound; 0 means no retention beyond immediate use."},
+        "deletion_requires_task_terminal": {"type": "boolean", "description": "When true, deleting this content requires the owning task to be cancelled/terminal first."},
+        "learning_opt_in": {"type": "boolean", "description": "Explicit learning authorization; never inferred from the other classes and never granted by migration."}
+      },
+      "required": ["read_roles", "export_allowed", "encryption_required", "ttl_seconds", "deletion_requires_task_terminal", "learning_opt_in"],
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ExecutionDataPolicy"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "policy_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "classes": {
+      "type": "object",
+      "description": "Exactly the four data classes; no additional class may be introduced here.",
+      "properties": {
+        "execution_state": {
+          "allOf": [
+            {"$ref": "#/$defs/DataClassPolicy"},
+            {"properties": {"encryption_required": {"const": true, "description": "Recovery inputs/history/tool results/workspace snapshots must be encrypted at rest."}}}
+          ]
+        },
+        "governance_records": {"$ref": "#/$defs/DataClassPolicy"},
+        "diagnostic_content": {"$ref": "#/$defs/DataClassPolicy"},
+        "learning_material": {
+          "allOf": [
+            {"$ref": "#/$defs/DataClassPolicy"},
+            {"properties": {"learning_opt_in": {"default": false, "description": "Opt-in only, with explicit provenance; does not auto-read the other three classes."}}}
+          ]
+        }
+      },
+      "required": ["execution_state", "governance_records", "diagnostic_content", "learning_material"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["schema_version", "contract_id", "scope", "policy_id", "revision", "classes"],
+  "additionalProperties": false
+}

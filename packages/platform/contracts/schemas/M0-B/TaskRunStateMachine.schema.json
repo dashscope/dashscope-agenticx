@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:TaskRunStateMachine:1",
+  "title": "TaskRunStateMachine",
+  "description": "Schema for the machine-readable state transition tables (state_machines/<batch>.json). Every transition row must carry trigger/actor/preconditions/cas/tx_writes/side_effects/recovery per plan §4.0.1. The authoritative M0-B instance lives at state_machines/M0-B.json and is validated against this schema by test_state_machines.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "TaskRunStateMachine"},
+    "batch": {"type": "string", "minLength": 1},
+    "plan_ref": {"type": "string"},
+    "entities": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "states": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "terminal": {"type": "boolean"},
+                "description": {"type": "string"}
+              },
+              "additionalProperties": false
+            }
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {"type": "string", "minLength": 1},
+                "to": {"type": "string", "minLength": 1},
+                "trigger": {"type": "string", "minLength": 1},
+                "actor": {"type": "string", "minLength": 1},
+                "preconditions": {"type": "array", "items": {"type": "string"}},
+                "cas": {"type": "string", "minLength": 1},
+                "tx_writes": {"type": "array", "items": {"type": "string"}},
+                "side_effects": {"type": "array", "items": {"type": "string"}},
+                "recovery": {"type": "string"}
+              },
+              "required": ["from", "to", "trigger", "actor", "preconditions", "cas", "tx_writes", "side_effects", "recovery"],
+              "additionalProperties": false
+            }
+          },
+          "forbidden": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {"type": "string"},
+                "to": {"type": "string"},
+                "reason": {"type": "string", "minLength": 1}
+              },
+              "required": ["from", "reason"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["states", "transitions"],
+        "additionalProperties": false
+      }
+    },
+    "cross_layer_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {"type": "string"},
+          "to": {"type": "string"},
+          "rule": {"type": "string", "minLength": 1}
+        },
+        "required": ["from", "to", "rule"],
+        "additionalProperties": false
+      }
+    },
+    "failure_windows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "window": {"type": "string"},
+          "boundary": {"type": "string"},
+          "durable_facts": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "recoverer": {"type": "string"},
+          "resend_key": {"type": "string"},
+          "verify_nodes": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+        },
+        "required": ["window", "boundary", "durable_facts", "recoverer", "resend_key", "verify_nodes"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["schema_version", "contract_id", "batch", "entities", "cross_layer_map", "failure_windows"],
+  "additionalProperties": false
+}

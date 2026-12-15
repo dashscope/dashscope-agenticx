@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "contract_id": "ExecutionDataPolicy",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "policy_id": "edp-0004",
+  "revision": 3,
+  "classes": {
+    "execution_state": {
+      "read_roles": ["recovery_service"],
+      "export_allowed": false,
+      "encryption_required": true,
+      "ttl_seconds": 86400,
+      "deletion_requires_task_terminal": true,
+      "learning_opt_in": false
+    },
+    "governance_records": {
+      "read_roles": ["audit_service"],
+      "export_allowed": false,
+      "encryption_required": true,
+      "ttl_seconds": 7776000,
+      "deletion_requires_task_terminal": false,
+      "learning_opt_in": false
+    },
+    "diagnostic_content": {
+      "read_roles": [],
+      "export_allowed": false,
+      "encryption_required": true,
+      "ttl_seconds": 3600,
+      "deletion_requires_task_terminal": false,
+      "learning_opt_in": false
+    },
+    "learning_material": {
+      "read_roles": [],
+      "export_allowed": false,
+      "encryption_required": true,
+      "ttl_seconds": 0,
+      "deletion_requires_task_terminal": false,
+      "learning_opt_in": false
+    }
+  }
+}

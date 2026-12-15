@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:AnalysisRecord:1",
+  "title": "AnalysisRecord",
+  "description": "Inspector analysis output / case proposal (security spec §2.3/§9, m0 spec §9). Attribution and independent review are mandatory: every record carries inspector_binding_ref, root/incident attribution and an INDEPENDENT purpose=security_analysis reservation_ref; counts_toward_business_completion and triggers_learning are frozen false — inspector calls never increase business task completion counts and never auto-trigger skill learning (all non-business kinds and all child runs are excluded; source-snapshot dedup prevents inspector recursion). findings.classification distinguishes RULE_FACT (deterministic rule evidence), MODEL_SPECULATION (inspector LLM inference) and HUMAN_CONCLUSION (authorized human review): inspector summaries/suggestions/confidence are NOT fact proofs and must reference original Decision/Action/business receipts via evidence_refs; pages must render the three classes distinctly. proposal NEVER directly freezes/unfreezes/compensates: requires_human_review is const true and every non-NONE action is a SUGGESTION routed to authorized human review (CASE_OPEN proposes a SecurityEventCase). Auto-containment is only possible through pre-approved deterministic rules with limited actions — a CONTAINMENT_SUGGESTION therefore requires an approved_runbook_ref; the inspector itself never executes containment. Evidence is data only: prompt injection inside evidence cannot grant extra tools or turn a suggestion into an approval. result UNKNOWN (e.g. timeout/worker death with unclear remote state) enters reconciliation via the ReconciliationService under independent minimal authorization — never blind retry, never recorded as zero usage; usage_ref=null on TIMEOUT/UNKNOWN follows the missing-usage UNKNOWN protocol, not 'free'. Cross-field digest/ACL freshness of referenced evidence is re-verified by the security service, not expressible in JSON Schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "AnalysisRecord"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "analysis_id": {"type": "string", "minLength": 1},
+    "inspector_binding_ref": {"type": "string", "minLength": 1, "description": "InspectorBinding id that produced this analysis; attribution is re-verified against the binding's service identity, purpose and budget."},
+    "case_ref": {"type": ["string", "null"], "description": "SecurityEventCase reference when this analysis belongs to a case; null for ad-hoc/on-demand analysis not yet case-bound."},
+    "root_task_ref": {"type": ["string", "null"], "description": "Root business task attribution; inspector output references the original task, never replaces its completion evidence."},
+    "incident_ref": {"type": ["string", "null"], "description": "Incident correlation reference for multi-task/cross-run analysis."},
+    "purpose": {"const": "security_analysis", "description": "Frozen unified purpose; security_analysis cost/task statistics are separate from business."},
+    "reservation_ref": {"type": "string", "minLength": 1, "description": "Independent security_analysis Reservation id funding this analysis; never the business task reservation."},
+    "findings": {
+      "type": "array",
+      "description": "Attributed findings. RULE_FACT/MODEL_SPECULATION/HUMAN_CONCLUSION are never conflated; model speculation with high confidence is still not a fact proof.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "finding_id": {"type": "string", "minLength": 1},
+          "classification": {"enum": ["RULE_FACT", "MODEL_SPECULATION", "HUMAN_CONCLUSION"], "description": "RULE_FACT: deterministic rule/monitor evidence. MODEL_SPECULATION: inspector LLM inference, not proof. HUMAN_CONCLUSION: authorized human review conclusion."},
+          "summary": {"type": "string", "minLength": 1, "description": "Non-sensitive summary; never inlines restricted bodies, credentials or cross-tenant content."},
+          "evidence_refs": {"type": "array", "items": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, "description": "References to original Decision/Action/business receipts and stored evidence; conclusions cite originals, never model prose as proof."},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1, "description": "Inspector confidence is advisory only and never upgrades MODEL_SPECULATION to fact."}
+        },
+        "required": ["finding_id", "classification", "summary", "evidence_refs", "confidence"],
+        "additionalProperties": false
+      }
+    },
+    "proposal": {
+      "type": "object",
+      "description": "Case/disposition proposal. NEVER a direct freeze/unfreeze/compensation: requires_human_review is const true; auto-containment only via pre-approved deterministic rules/limited actions (approved_runbook_ref required for CONTAINMENT_SUGGESTION).",
+      "properties": {
+        "action": {"enum": ["NONE", "RECONCILE_SUGGESTION", "COMPENSATE_SUGGESTION", "CONTAINMENT_SUGGESTION", "CASE_OPEN"], "description": "All non-NONE values are suggestions routed to authorized human review; CASE_OPEN proposes a SecurityEventCase, it does not auto-dispose."},
+        "target_ref": {"type": ["string", "null"], "description": "Decision/Action/task/case the suggestion targets; required non-null for any non-NONE action."},
+        "requires_human_review": {"const": true, "description": "Frozen: the inspector never independently approves or executes disposition; independent human review is mandatory."},
+        "approved_runbook_ref": {"type": ["string", "null"], "description": "Pre-approved deterministic runbook/limited-action policy reference; required non-null for CONTAINMENT_SUGGESTION. Approval is scoped to specific actions/parameters, never a blanket permission."}
+      },
+      "required": ["action", "target_ref", "requires_human_review", "approved_runbook_ref"],
+      "additionalProperties": false
+    },
+    "usage_ref": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "null"}], "description": "security_analysis metering record reference (UsageSink). null on TIMEOUT/UNKNOWN means usage follows the UNKNOWN reconciliation protocol — never recorded as zero."},
+    "result": {"enum": ["COMPLETED", "TIMEOUT", "FAILED", "UNKNOWN"], "description": "Analysis outcome. UNKNOWN (unclear remote state after timeout/worker death) enters reconciliation under independent minimal authorization, never blind retry; inspector failure/timeout/disable never closes mandatory gates."},
+    "counts_toward_business_completion": {"const": false, "description": "Frozen: security_analysis never increases user business task completion counts."},
+    "triggers_learning": {"const": false, "description": "Frozen: inspector output never flows back into skill learning by default; non-business kinds and all child runs cannot independently auto-trigger learning."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "analysis_id", "inspector_binding_ref", "case_ref", "root_task_ref", "incident_ref", "purpose", "reservation_ref", "findings", "proposal", "usage_ref", "result", "counts_toward_business_completion", "triggers_learning", "created_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"proposal": {"properties": {"action": {"enum": ["RECONCILE_SUGGESTION", "COMPENSATE_SUGGESTION", "CONTAINMENT_SUGGESTION", "CASE_OPEN"]}}, "required": ["action"]}}, "required": ["proposal"]},
+      "then": {"properties": {"proposal": {"properties": {"target_ref": {"type": "string", "minLength": 1}}, "required": ["target_ref"]}}},
+      "description": "Every non-NONE suggestion must name its target Decision/Action/task/case; untargeted disposition proposals are rejected."
+    },
+    {
+      "if": {"properties": {"proposal": {"properties": {"action": {"const": "CONTAINMENT_SUGGESTION"}}, "required": ["action"]}}, "required": ["proposal"]},
+      "then": {"properties": {"proposal": {"properties": {"approved_runbook_ref": {"type": "string", "minLength": 1}}, "required": ["approved_runbook_ref"]}}},
+      "description": "Containment may only be suggested against a pre-approved deterministic runbook with limited actions; the inspector never executes containment itself."
+    }
+  ]
+}

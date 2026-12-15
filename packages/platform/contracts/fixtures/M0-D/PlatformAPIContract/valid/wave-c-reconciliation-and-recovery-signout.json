@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "contract_id": "PlatformAPIContract",
+  "catalog_id": "api-catalog-m0d",
+  "revision": 1,
+  "delivery_wave": "API-C",
+  "interfaces": [
+    {
+      "name": "get_reconciliation_status",
+      "description": "Reconciliation read with independent minimal authorization; identity loss marks BLOCKED_BY_AUTH with an owner, never broadens body visibility or lets admins read-and-compensate by default.",
+      "wave": "API-C",
+      "path": "/api/v1/operations/{operation_id}/reconciliation",
+      "method": "GET",
+      "interface_kind": "reconciliation_read",
+      "request_schema_ref": null,
+      "response_schema_ref": "openapi://M0-D/reconciliation/status-response:1",
+      "error_model_ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel",
+      "errors": [
+        {"code": "blocked_by_auth", "http_status": 403, "retryable": false, "retry_condition": null},
+        {"code": "not_found", "http_status": 404, "retryable": false, "retry_condition": null}
+      ],
+      "authorization": {
+        "allowed_subject_types": ["service"],
+        "service_identity_ref": "identity://reconciliation-service",
+        "tenant_workspace_enforced": true,
+        "resource": "operation",
+        "action": "reconcile_read",
+        "purposes": ["maintenance"],
+        "approval_separation": {"approver_cannot_be_requester": true, "approval_binds_payload_digest": true, "approval_expands_acl": false},
+        "independent_capabilities": ["reconciliation_read"],
+        "denial_policy": {"non_sensitive_message": true, "cross_tenant_details": false, "body_content_in_message": false, "details_ref_separately_authorized": true, "existence_oracle": "uniform_denial"}
+      },
+      "pagination": null,
+      "event_cursor": null,
+      "attachment_flow": null,
+      "idempotency": null,
+      "retry": null,
+      "returns_safe_refs_only": true
+    },
+    {
+      "name": "recovery_signout",
+      "description": "Admin sign-out from RECOVERY_LOCKED to NORMAL after inventory/re-sync; independently authorized, RecoveryManifest and rotated credentials return safe references only.",
+      "wave": "API-C",
+      "path": "/api/v1/recovery/signout",
+      "method": "POST",
+      "interface_kind": "recovery_signout",
+      "request_schema_ref": "openapi://M0-D/recovery/signout-request:1",
+      "response_schema_ref": "openapi://M0-D/recovery/recovery-manifest-response:1",
+      "error_model_ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel",
+      "errors": [
+        {"code": "recovery_locked", "http_status": 409, "retryable": false, "retry_condition": null},
+        {"code": "unauthorized", "http_status": 403, "retryable": false, "retry_condition": null}
+      ],
+      "authorization": {
+        "allowed_subject_types": ["human", "service"],
+        "service_identity_ref": "identity://recovery-authority",
+        "tenant_workspace_enforced": true,
+        "resource": "deployment_recovery",
+        "action": "signout",
+        "purposes": ["maintenance"],
+        "approval_separation": {"approver_cannot_be_requester": true, "approval_binds_payload_digest": true, "approval_expands_acl": false},
+        "independent_capabilities": ["recovery_signout", "credential_rotation"],
+        "denial_policy": {"non_sensitive_message": true, "cross_tenant_details": false, "body_content_in_message": false, "details_ref_separately_authorized": true, "existence_oracle": "non_sensitive_reason"}
+      },
+      "pagination": null,
+      "event_cursor": null,
+      "attachment_flow": null,
+      "idempotency": {"key_schema_ref": "urn:agenticx:contract:common:core:1#/$defs/IdempotencyKey", "generated_by": "caller", "domain": "recovery-signout", "ttl_seconds": 3600, "expired_key_behavior": "reject", "same_key_different_payload": "conflict", "concurrent_same_key": "single_winner_replay"},
+      "retry": null,
+      "returns_safe_refs_only": true
+    }
+  ]
+}

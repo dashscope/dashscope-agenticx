@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskKind",
+  "kind": "skill_learning",
+  "origin": "task://admission/learning-0001",
+  "intent_kind": null,
+  "set_by": "svc://learning-controller-0001"
+}

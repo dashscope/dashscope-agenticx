@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "contract_id": "CoreBackendInterfaces",
+  "interfaces": [
+    {
+      "name": "WorkspacePaths",
+      "description": "Resolved workspace/session paths. Isolation never via per-request cwd/env/module-constant mutation.",
+      "methods": [
+        {"name": "workspace_dir", "params": [{"name": "scope", "type": "Scope"}], "returns": "Path", "mode": "sync", "deadline_cancellation": "none (pure resolution)", "exceptions": [{"code": "capability_denied", "retryable": false}], "idempotency": "pure", "resource_owner": "none", "capability_reject": "unconfigured explicit context fails closed, never falls back to developer home", "tx_ownership": "read_snapshot", "local_platform_diff": "local keeps legacy global-config read semantics; platform resolves per-scope store"}
+      ]
+    },
+    {
+      "name": "SessionStore",
+      "description": "Session history persistence. Legacy file adapter keeps old SDK semantics.",
+      "methods": [
+        {"name": "load_history", "params": [{"name": "scope", "type": "Scope"}, {"name": "session_id", "type": "str"}], "returns": "list[dict]", "mode": "async", "deadline_cancellation": "caller deadline; cancellation propagates", "exceptions": [{"code": "not_found", "retryable": false}], "idempotency": "read-only", "resource_owner": "callee", "capability_reject": "platform mode without store backend rejects", "tx_ownership": "read_snapshot", "local_platform_diff": "local: session/default/history.json files; platform: DB-backed"},
+        {"name": "append_history", "params": [{"name": "scope", "type": "Scope"}, {"name": "session_id", "type": "str"}, {"name": "messages", "type": "list[dict]"}], "returns": "None", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "conflict", "retryable": false}], "idempotency": "append-once per message id", "resource_owner": "callee", "capability_reject": "reject when backend missing", "tx_ownership": "caller_tx", "local_platform_diff": "local file append is not multi-repository atomic and never pretends to be"}
+      ]
+    },
+    {
+      "name": "TaskStore",
+      "description": "Task/Run authoritative records.",
+      "methods": [
+        {"name": "create_task", "params": [{"name": "ctx", "type": "RunContext"}, {"name": "kind", "type": "TaskKind"}, {"name": "input_ref", "type": "ObjectRef"}], "returns": "Task", "mode": "async", "deadline_cancellation": "caller deadline; cancel before commit rolls back", "exceptions": [{"code": "quota_exceeded", "retryable": false}, {"code": "policy_denied", "retryable": false}], "idempotency": "task_id unique; same id same payload dedups, different payload conflicts", "resource_owner": "callee", "capability_reject": "recovery-capable task without verified ExecutionDataPolicy rejects", "tx_ownership": "caller_tx", "local_platform_diff": "local SDK has no platform TaskStore; compat mode keeps in-process semantics"},
+        {"name": "get_run", "params": [{"name": "scope", "type": "Scope"}, {"name": "run_id", "type": "str"}], "returns": "Run", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "not_found", "retryable": false}], "idempotency": "read-only", "resource_owner": "callee", "capability_reject": "cross-scope read denied", "tx_ownership": "read_snapshot", "local_platform_diff": "platform only"},
+        {"name": "cas_run_state", "params": [{"name": "scope", "type": "Scope"}, {"name": "run_id", "type": "str"}, {"name": "expected_revision", "type": "int"}, {"name": "fencing_token", "type": "int"}, {"name": "new_state", "type": "str"}], "returns": "Run", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "fencing_conflict", "retryable": false}, {"code": "illegal_transition", "retryable": false}], "idempotency": "CAS: retry with same expected revision is safe, stale fencing never writes", "resource_owner": "callee", "capability_reject": "worker without active lease rejected", "tx_ownership": "caller_tx", "local_platform_diff": "platform only"}
+      ]
+    },
+    {
+      "name": "EventSink",
+      "description": "Run event delivery (SSE snapshot+cursor protocol; reconnect re-authorizes).",
+      "methods": [
+        {"name": "publish", "params": [{"name": "scope", "type": "Scope"}, {"name": "event", "type": "dict"}], "returns": "None", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "backend_unavailable", "retryable": true}], "idempotency": "event_id unique; duplicate delivery deduped by consumers", "resource_owner": "callee", "capability_reject": "no cross-scope publish", "tx_ownership": "caller_tx", "local_platform_diff": "local: in-process queue; platform: Outbox-backed, never a second source of truth"},
+        {"name": "subscribe", "params": [{"name": "scope", "type": "Scope"}, {"name": "run_id", "type": "str"}, {"name": "cursor", "type": "str", "nullable": true}], "returns": "AsyncIterator[dict]", "mode": "async", "deadline_cancellation": "caller cancels iterator; GeneratorExit closes stream", "exceptions": [{"code": "cursor_expired", "retryable": false}, {"code": "unauthorized", "retryable": false}], "idempotency": "snapshot+cursor resume; expired cursor returns error + fresh snapshot, never replays revoked bodies", "resource_owner": "caller", "capability_reject": "reconnect re-authorizes; revoked content never replayed", "tx_ownership": "read_snapshot", "local_platform_diff": "local in-process stream keeps SDK semantics"}
+      ]
+    },
+    {
+      "name": "AuditSink",
+      "description": "Governance audit records; necessary fields only, no avoidable body/credentials.",
+      "methods": [
+        {"name": "record", "params": [{"name": "scope", "type": "Scope"}, {"name": "entry", "type": "dict"}], "returns": "None", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "backend_unavailable", "retryable": true}], "idempotency": "entry id unique", "resource_owner": "callee", "capability_reject": "never silently drops audit; failure rolls back caller tx", "tx_ownership": "caller_tx", "local_platform_diff": "local: keys.log-style file; platform: DB in admission tx"}
+      ]
+    },
+    {
+      "name": "UsageSink",
+      "description": "Metering. Duplicate attempts fully metered; late actuals replace provisional by call/action+revision delta, never double-charge.",
+      "methods": [
+        {"name": "record_usage", "params": [{"name": "scope", "type": "Scope"}, {"name": "call_id", "type": "str"}, {"name": "attempt_id", "type": "str"}, {"name": "usage", "type": "dict"}, {"name": "provisional", "type": "bool"}], "returns": "None", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "backend_unavailable", "retryable": true}], "idempotency": "(call_id, attempt_id, revision) unique; duplicates never re-debit", "resource_owner": "callee", "capability_reject": "missing usage follows UNKNOWN protocol, never omitted as 'recovery'", "tx_ownership": "caller_tx", "local_platform_diff": "local: optional logging; platform: authoritative metering"}
+      ]
+    },
+    {
+      "name": "CredentialResolver",
+      "description": "Resolves scoped short-lived credentials at use time; secrets never persisted in history/checkpoints.",
+      "methods": [
+        {"name": "resolve", "params": [{"name": "scope", "type": "Scope"}, {"name": "credential_ref", "type": "str"}, {"name": "purpose", "type": "str"}], "returns": "CredentialLease", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "unauthorized", "retryable": false}, {"code": "expired", "retryable": false}], "idempotency": "read-only resolution; lease expiry enforced; caller must never log/persist the lease", "resource_owner": "callee", "capability_reject": "no fallback to admin credentials when delegation unsupported", "tx_ownership": "outside_tx_side_effect", "local_platform_diff": "local: file/keyring/interactive defaults; platform: shared credential service"}
+      ]
+    },
+    {
+      "name": "PolicyEvaluator",
+      "description": "Reuses existing policy engine; no second security authorization engine.",
+      "methods": [
+        {"name": "evaluate", "params": [{"name": "ctx", "type": "RunContext"}, {"name": "subject", "type": "str"}, {"name": "resource", "type": "str"}, {"name": "action", "type": "str"}, {"name": "purpose", "type": "str"}], "returns": "SecurityDecision", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "policy_unavailable", "retryable": false}], "idempotency": "pure for pinned policy_revision+epoch", "resource_owner": "none", "capability_reject": "fail-closed when freshness unconfirmable; never uses stale allow", "tx_ownership": "read_snapshot", "local_platform_diff": "local: permissive legacy defaults; platform: mandatory gateway evaluation before AUTO fast path"}
+      ]
+    },
+    {
+      "name": "ToolGateway",
+      "description": "Mandatory admission for every platform tool call; internal DomainOperationPort and HTTP share the same Guard/DispatchClaim path.",
+      "methods": [
+        {"name": "admit", "params": [{"name": "ctx", "type": "RunContext"}, {"name": "action", "type": "ToolAction"}], "returns": "ToolAction", "mode": "async", "deadline_cancellation": "caller deadline; rollback on cancel before commit", "exceptions": [{"code": "policy_denied", "retryable": false}, {"code": "approval_required", "retryable": false}, {"code": "invalid_args", "retryable": false}], "idempotency": "action_id unique; same action+payload digest dedups", "resource_owner": "callee", "capability_reject": "missing capability rejects, never local bypass", "tx_ownership": "caller_tx", "local_platform_diff": "local confirm callback keeps original string/UserSupplement/UserAbortedTurn semantics"},
+        {"name": "dispatch", "params": [{"name": "ctx", "type": "RunContext"}, {"name": "action_id", "type": "str"}, {"name": "fencing_token", "type": "int"}], "returns": "DispatchClaim", "mode": "async", "deadline_cancellation": "short tx; network send after commit, never holds tx waiting remote", "exceptions": [{"code": "fencing_conflict", "retryable": false}, {"code": "revoked", "retryable": false}, {"code": "claim_conflict", "retryable": false}], "idempotency": "unique claim CAS; duplicate delivery/CAS failure never sends", "resource_owner": "callee", "capability_reject": "worker/untrusted code can never call business network directly", "tx_ownership": "own_tx", "local_platform_diff": "platform only; local SDK keeps direct tool execution semantics"}
+      ]
+    },
+    {
+      "name": "ModelGateway",
+      "description": "Model invocation with data-boundary enforcement on input and output release.",
+      "methods": [
+        {"name": "invoke", "params": [{"name": "ctx", "type": "RunContext"}, {"name": "model_call", "type": "ModelCall"}], "returns": "ModelResult", "mode": "async", "deadline_cancellation": "caller deadline; stream interruption may discard unfinished attempt and re-request, never executes truncated tool args", "exceptions": [{"code": "budget_exceeded", "retryable": false}, {"code": "data_boundary_denied", "retryable": false}, {"code": "backend_failed", "retryable": false}], "idempotency": "call_id logical; attempts separately metered", "resource_owner": "callee", "capability_reject": "revoked source rebuilds authorized context or stops run; old history never sent", "tx_ownership": "outside_tx_side_effect", "local_platform_diff": "local: direct provider client; platform: guarded gateway"}
+      ]
+    },
+    {
+      "name": "DataBoundaryGuard",
+      "description": "Model-input data boundary; classification/allowed destinations enforced before content enters model.",
+      "methods": [
+        {"name": "check_input", "params": [{"name": "ctx", "type": "RunContext"}, {"name": "content_ref", "type": "ObjectRef"}, {"name": "destination", "type": "str"}], "returns": "SecurityDecision", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "data_boundary_denied", "retryable": false}], "idempotency": "pure for pinned envelope/policy versions", "resource_owner": "none", "capability_reject": "fail-closed on unknown classification", "tx_ownership": "read_snapshot", "local_platform_diff": "platform only"}
+      ]
+    },
+    {
+      "name": "EgressGuard",
+      "description": "Output/network egress control; output_blocked never rewrites committed business success.",
+      "methods": [
+        {"name": "check_output", "params": [{"name": "ctx", "type": "RunContext"}, {"name": "content_ref", "type": "ObjectRef"}, {"name": "channel", "type": "str"}], "returns": "SecurityDecision", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "egress_denied", "retryable": false}], "idempotency": "pure for pinned versions", "resource_owner": "none", "capability_reject": "deny preserves receipt/original action facts", "tx_ownership": "read_snapshot", "local_platform_diff": "platform only"}
+      ]
+    },
+    {
+      "name": "ObjectStore",
+      "description": "Artifact/recovery content storage under ExecutionDataPolicy; COMMITTED checkpoint protocol per plan §4.3.3.",
+      "methods": [
+        {"name": "put_content", "params": [{"name": "scope", "type": "Scope"}, {"name": "lease_id", "type": "str"}, {"name": "data", "type": "bytes"}], "returns": "ContentDigest", "mode": "async", "deadline_cancellation": "caller deadline; no DB lock held during upload", "exceptions": [{"code": "lease_expired", "retryable": false}, {"code": "gc_claimed", "retryable": false}], "idempotency": "immutable object key; late upload becomes orphan for later GC", "resource_owner": "callee", "capability_reject": "backend without content-confirmation semantics must not publish recovery capability", "tx_ownership": "outside_tx_side_effect", "local_platform_diff": "dev: directory adapter; prod: OSS etc."},
+        {"name": "get_content", "params": [{"name": "scope", "type": "Scope"}, {"name": "object_ref", "type": "ObjectRef"}], "returns": "bytes", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "not_found", "retryable": false}, {"code": "digest_mismatch", "retryable": false}], "idempotency": "read-only; digest verified", "resource_owner": "callee", "capability_reject": "missing/tampered content refuses restore and alerts", "tx_ownership": "read_snapshot", "local_platform_diff": "same protocol, different backend"}
+      ]
+    },
+    {
+      "name": "UnitOfWork",
+      "description": "Trusted application service owns begin/commit/rollback/close; repositories participate, never implicitly commit separately (plan §4.0.1).",
+      "methods": [
+        {"name": "begin", "params": [{"name": "scope", "type": "Scope"}], "returns": "UnitOfWork", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "backend_unavailable", "retryable": true}], "idempotency": "new tx per call", "resource_owner": "caller", "capability_reject": "local file adapter never pretends multi-repository atomicity; missing platform capability rejects", "tx_ownership": "own_tx", "local_platform_diff": "platform only"},
+        {"name": "commit", "params": [], "returns": "None", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "conflict", "retryable": false}, {"code": "backend_unavailable", "retryable": true}], "idempotency": "once; second commit raises", "resource_owner": "caller", "capability_reject": "repositories must not commit on their own", "tx_ownership": "own_tx", "local_platform_diff": "platform only"},
+        {"name": "rollback", "params": [], "returns": "None", "mode": "async", "deadline_cancellation": "best-effort on cancel", "exceptions": [], "idempotency": "idempotent", "resource_owner": "caller", "capability_reject": "none", "tx_ownership": "own_tx", "local_platform_diff": "platform only"},
+        {"name": "close", "params": [], "returns": "None", "mode": "async", "deadline_cancellation": "best-effort", "exceptions": [], "idempotency": "idempotent; uncommitted tx rolls back on close", "resource_owner": "caller", "capability_reject": "none", "tx_ownership": "own_tx", "local_platform_diff": "platform only"}
+      ]
+    },
+    {
+      "name": "ExecutionControlHost",
+      "description": "Worker top-level control: propagates RunSuspendRequest, commits SuspensionRecord+WAITING before releasing resources (plan §4.3.6).",
+      "methods": [
+        {"name": "suspend", "params": [{"name": "ctx", "type": "RunContext"}, {"name": "request", "type": "RunSuspendRequest"}], "returns": "SuspensionRecord", "mode": "async", "deadline_cancellation": "commit must complete before resource release; commit failure never claims safe suspension", "exceptions": [{"code": "persistence_failed", "retryable": true}, {"code": "fencing_conflict", "retryable": false}], "idempotency": "suspension ref/revision unique; F3 same-tx re-check of authoritative facts", "resource_owner": "callee", "capability_reject": "generic Exception must never convert RunSuspendRequest into tool error strings", "tx_ownership": "own_tx", "local_platform_diff": "local TUI callback keeps Future-wait semantics; platform persists and releases worker"},
+        {"name": "resume", "params": [{"name": "ticket", "type": "ResumeTicket"}], "returns": "Run", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "approval_invalid", "retryable": false}, {"code": "fencing_conflict", "retryable": false}, {"code": "revoked", "retryable": false}], "idempotency": "resume unique per suspension ref/revision; unprocessable goes to bounded sweep, never resends original action", "resource_owner": "callee", "capability_reject": "ResumeTicket never skips final Guard; changed args/versions re-approve", "tx_ownership": "own_tx", "local_platform_diff": "platform only"}
+      ]
+    }
+  ]
+}

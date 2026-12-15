@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:SkillBinding:1",
+  "title": "SkillBinding",
+  "description": "Associates a pinned skill version to a tenant/workspace/environment with params, resources and policy (plan §4.5.1, Skills spec §3.2/§4, M0-E). skill_digest is pinned; Binding/activation never follows main/latest and a running binding does not auto-swap versions. A Skill grants NO permissions and carries NO enterprise credentials: connection_binding_ref resolves credentials at use time via M0-D ConnectionBinding (the skill itself carries none). TWO capability sets are deliberately distinct: requested_capabilities is the deduped UNION of all required dependencies' needs (e.g. lookup needs ticket:read, create needs ticket:create -> both declared); effective_capabilities is the constrained INTERSECTION computed per action+subject Grant, platform/tenant/environment policy, Connection and data ACL. NEVER merge skill-author permissions; NEVER intersect each skill's needs directly (that would drop necessary tools, e.g. read∩create=∅); resource conditions are not compared by permission string alone. effective_capabilities is a subset of requested_capabilities (cross-array invariant, not schema-expressible). Activation/loading (activation_state) and execution/acceptance (execution_state) are recorded SEPARATELY: being loaded/recommended is not success, and calling use_skill to fetch text is not 'the skill completed the task'. Cross-field invariants enforced below: INACTIVE => activated_at null and NOT_EXECUTED; ACTIVATED/LOADED => activated_at set; any execution beyond NOT_EXECUTED requires activation_state LOADED. Source ACL/IdP changes are re-verified via AuthorizationFreshnessProfile; revocation stops affected new actions, never silently swaps binding/version to keep running.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "SkillBinding"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "binding_id": {"type": "string", "minLength": 1},
+    "skill_id": {"type": "string", "minLength": 1},
+    "skill_version": {"type": "string", "minLength": 1},
+    "skill_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest", "description": "Pinned skill content digest; never main/latest, no auto-swap mid-run."},
+    "environment_ref": {"type": "string", "minLength": 1, "description": "Target environment reference (dev/integration/production)."},
+    "params_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Reference to parameter bindings; business params only, secrets/identity injected from controlled services."},
+    "resource_refs": {"type": "array", "items": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, "description": "Controlled resource references bound to this skill; row/column/object ACL enforced by connector/source before data reaches the model."},
+    "policy": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/PolicyRef", "description": "Pinned policy authority (ref+revision+revocation_epoch) governing this binding."},
+    "connection_binding_ref": {"type": ["string", "null"], "description": "Reference to an M0-D ConnectionBinding that resolves credentials at use time; the skill itself carries none. Null when no connection is needed."},
+    "requested_capabilities": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Deduped UNION of all required dependencies' capability needs. Declares demand only; grants nothing by itself and never merges author privileges."},
+    "effective_capabilities": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Constrained INTERSECTION per action+subject Grant, platform/tenant/env policy, Connection and data ACL. Subset of requested_capabilities; never the direct intersection of each skill's needs."},
+    "activation_state": {"enum": ["INACTIVE", "ACTIVATED", "LOADED", "SUSPENDED", "REVOKED"], "description": "Activation/loading lifecycle, recorded separately from execution. LOADED means activated within Memory/Prompt budget; SUSPENDED stops new actions; REVOKED additionally handles in-flight per policy."},
+    "execution_state": {"enum": ["NOT_EXECUTED", "EXECUTING", "EXECUTED", "ACCEPTED", "FAILED"], "description": "Execution/acceptance lifecycle, recorded separately from activation. EXECUTED is not ACCEPTED; acceptance is a distinct verification step. Loading/recommendation is never recorded as task success."},
+    "activated_at": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}], "description": "Activation timestamp; null while INACTIVE, set once ACTIVATED/LOADED."},
+    "revision": {"type": "integer", "minimum": 0, "description": "Binding revision pinned at admission and bound into approvals."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "binding_id", "skill_id", "skill_version", "skill_digest", "environment_ref", "params_ref", "resource_refs", "policy", "connection_binding_ref", "requested_capabilities", "effective_capabilities", "activation_state", "execution_state", "activated_at", "revision", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"activation_state": {"const": "INACTIVE"}}, "required": ["activation_state"]},
+      "then": {"properties": {"activated_at": {"type": "null"}, "execution_state": {"const": "NOT_EXECUTED"}}}
+    },
+    {
+      "if": {"properties": {"activation_state": {"enum": ["ACTIVATED", "LOADED"]}}, "required": ["activation_state"]},
+      "then": {"properties": {"activated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}}}
+    },
+    {
+      "if": {"properties": {"execution_state": {"enum": ["EXECUTING", "EXECUTED", "ACCEPTED", "FAILED"]}}, "required": ["execution_state"]},
+      "then": {"properties": {"activation_state": {"const": "LOADED"}}}
+    }
+  ]
+}

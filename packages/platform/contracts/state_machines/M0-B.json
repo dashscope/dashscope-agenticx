@@ -1,0 +1,255 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskRunStateMachine",
+  "batch": "M0-B",
+  "plan_ref": "md/agenticx-1.1.0-development-plan.md#4.3",
+  "entities": {
+    "Task": {
+      "states": {
+        "CREATED": {}, "ACTIVE": {},
+        "ENDED_UNVERIFIED": {"description": "Run ended without verification evidence; never counts as acceptance-complete."},
+        "VERIFIED": {"terminal": true},
+        "VERIFICATION_FAILED": {"terminal": true},
+        "CANCELLED": {"terminal": true}
+      },
+      "transitions": [
+        {"from": "CREATED", "to": "ACTIVE", "trigger": "admit", "actor": "trusted-app-service", "preconditions": ["quota/admission passed", "ExecutionDataPolicy verified for recovery-capable tasks"], "cas": "task state CAS", "tx_writes": ["Task", "Run(QUEUED)", "Audit", "Outbox"], "side_effects": [], "recovery": "idempotent admit by task_id"},
+        {"from": "ACTIVE", "to": "ENDED_UNVERIFIED", "trigger": "run_terminal_without_verification", "actor": "trusted-app-service", "preconditions": ["run terminal", "no accepted verification evidence"], "cas": "task state CAS", "tx_writes": ["Task", "Audit", "Outbox"], "side_effects": [], "recovery": "run failure/retry never increments Task count"},
+        {"from": "ACTIVE", "to": "VERIFIED", "trigger": "verification_accepted", "actor": "trusted-verifier", "preconditions": ["verification evidence accepted (M0-E VerificationResult)"], "cas": "task state CAS", "tx_writes": ["Task", "Audit", "Outbox"], "side_effects": [], "recovery": "tool output strings never auto-verify"},
+        {"from": "ENDED_UNVERIFIED", "to": "VERIFIED", "trigger": "late_verification_accepted", "actor": "trusted-verifier", "preconditions": ["verification evidence accepted"], "cas": "task state CAS", "tx_writes": ["Task", "Audit", "Outbox"], "side_effects": [], "recovery": "UNVERIFIED never counted as accepted until this transition"},
+        {"from": "ACTIVE", "to": "VERIFICATION_FAILED", "trigger": "verification_rejected", "actor": "trusted-verifier", "preconditions": ["verification definitively failed"], "cas": "task state CAS", "tx_writes": ["Task", "Audit", "Outbox"], "side_effects": [], "recovery": "compensation is a new authorized maintenance Task, not state rewind"},
+        {"from": "ACTIVE", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": ["cancel authorized"], "cas": "task state CAS + cancellation_epoch bump", "tx_writes": ["Task", "Run cancel propagation", "Audit", "Outbox"], "side_effects": ["propagate to children/Manager; best-effort stop in-flight, no atomic remote recall"], "recovery": "child lease validity never bypasses root cancel"}
+      ],
+      "forbidden": [
+        {"from": "ENDED_UNVERIFIED", "to": "ACTIVE", "reason": "run end never auto-promotes acceptance; new intent is a new confirmed Task"},
+        {"from": "VERIFIED", "to": "*", "reason": "terminal"}
+      ]
+    },
+    "Run": {
+      "states": {
+        "QUEUED": {}, "RUNNING": {}, "WAITING_APPROVAL": {}, "WAITING_EXTERNAL": {}, "VERIFYING": {},
+        "SUCCEEDED": {"terminal": true}, "FAILED": {"terminal": true}, "CANCELLED": {"terminal": true},
+        "NEEDS_RECONCILIATION": {"description": "Unknown side effects or unrecoverable environment; trusted reconciliation or explicit human confirmation only, never auto-replay writes."}
+      },
+      "transitions": [
+        {"from": "QUEUED", "to": "RUNNING", "trigger": "worker_claim", "actor": "trusted-worker", "preconditions": ["lease acquired", "generation match"], "cas": "lease CAS + new fencing_token", "tx_writes": ["Run", "lease", "Audit"], "side_effects": [], "recovery": "stale fencing token can never write state or dispatch"},
+        {"from": "RUNNING", "to": "WAITING_APPROVAL", "trigger": "RunSuspendRequest(WAIT_APPROVAL)", "actor": "execution-control-host", "preconditions": ["gateway persisted action+approval request first", "F3: same-tx re-check of authoritative approval facts"], "cas": "run state CAS + fencing", "tx_writes": ["SuspensionRecord", "RunCheckpointManifest(COMMITTED)", "Run", "Outbox"], "side_effects": ["release worker lease and provider resources only after durable commit"], "recovery": "commit failure must not claim safe suspension; approval-already-present → skip waiting or WAKE_PENDING"},
+        {"from": "RUNNING", "to": "WAITING_EXTERNAL", "trigger": "RunSuspendRequest(WAIT_CHILDREN|WAIT_EXTERNAL)", "actor": "execution-control-host", "preconditions": ["ChildExecutionRef/cursor persisted", "F3 same-tx re-check of child/external results"], "cas": "run state CAS + fencing", "tx_writes": ["SuspensionRecord", "RunCheckpointManifest(COMMITTED)", "Run", "Outbox"], "side_effects": ["release worker"], "recovery": "child events wake parent via durable pending-wakeup, not 'only wake when WAITING visible'"},
+        {"from": "WAITING_APPROVAL", "to": "RUNNING", "trigger": "resume_ticket_validated", "actor": "trusted-worker", "preconditions": ["approval verified", "policy/resource versions re-checked", "new fencing issued"], "cas": "sension revision CAS + new fencing", "tx_writes": ["Run", "SuspensionRecord(RESUMING)", "Audit"], "side_effects": ["rebuild runtime, RESUME_BATCH into ToolCoordinator; never re-call LLM to regenerate the same tool requests"], "recovery": "changed args/versions require re-approval; resume never skips final Guard"},
+        {"from": "WAITING_EXTERNAL", "to": "RUNNING", "trigger": "pending_wakeup_consumed", "actor": "trusted-worker", "preconditions": ["durable wakeup record exists", "results assembled by original child_slot"], "cas": "suspension revision CAS + new fencing", "tx_writes": ["Run", "SuspensionRecord(RESUMING)", "Audit"], "side_effects": [], "recovery": "parent restart never re-spawns the same child task; bounded sweep for unprocessable wakeups"},
+        {"from": "RUNNING", "to": "VERIFYING", "trigger": "body_complete_verification_required", "actor": "trusted-app-service", "preconditions": ["verification configured"], "cas": "run state CAS", "tx_writes": ["Run", "Outbox"], "side_effects": [], "recovery": "Task acceptance stays separate"},
+        {"from": "VERIFYING", "to": "SUCCEEDED", "trigger": "verification_passed", "actor": "trusted-verifier", "preconditions": ["evidence accepted"], "cas": "run state CAS", "tx_writes": ["Run", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "VERIFYING", "to": "FAILED", "trigger": "verification_failed", "actor": "trusted-verifier", "preconditions": ["definitive failure"], "cas": "run state CAS", "tx_writes": ["Run", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "RUNNING", "to": "SUCCEEDED", "trigger": "body_complete_no_verification", "actor": "trusted-app-service", "preconditions": ["no verification configured", "all required results terminal"], "cas": "run state CAS", "tx_writes": ["Run", "Audit", "Outbox"], "side_effects": [], "recovery": "missing required results can never report success"},
+        {"from": "RUNNING", "to": "FAILED", "trigger": "definite_failure", "actor": "trusted-app-service", "preconditions": ["failure is definite, not post-send unknown"], "cas": "run state CAS", "tx_writes": ["Run", "Audit", "Outbox"], "side_effects": [], "recovery": "missing receipt is never blanket FAILED"},
+        {"from": "RUNNING", "to": "NEEDS_RECONCILIATION", "trigger": "unknown_side_effects|unrecoverable_environment", "actor": "trusted-app-service", "preconditions": ["unknown writes or corrupt/unrestorable snapshot"], "cas": "run state CAS", "tx_writes": ["Run", "Audit", "Outbox", "reconciliation queue"], "side_effects": [], "recovery": "never rebuild history by re-running external writes"},
+        {"from": "WAITING_APPROVAL", "to": "NEEDS_RECONCILIATION", "trigger": "approval_revoked_unrecoverable", "actor": "authorized-controller", "preconditions": ["revocation/expiry with in-flight uncertainty"], "cas": "run state CAS", "tx_writes": ["Run", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "NEEDS_RECONCILIATION", "to": "SUCCEEDED", "trigger": "reconciliation_confirmed_success", "actor": "trusted-reconciliation-service", "preconditions": ["trusted receipt/query confirms committed success"], "cas": "run state CAS", "tx_writes": ["Run", "Audit", "Outbox"], "side_effects": [], "recovery": "minimal reconciliation identity; BLOCKED_BY_AUTH exits to human"},
+        {"from": "NEEDS_RECONCILIATION", "to": "FAILED", "trigger": "reconciliation_confirmed_failure", "actor": "trusted-reconciliation-service", "preconditions": ["definitive failure confirmed"], "cas": "run state CAS", "tx_writes": ["Run", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "QUEUED", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": [], "cas": "run state CAS", "tx_writes": ["Run", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "RUNNING", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": ["bounded drain of started read-only actions"], "cas": "run state CAS + cancellation_epoch", "tx_writes": ["Run", "Audit", "Outbox"], "side_effects": ["revoke grants, stop new dispatch, reconcile sent operations"], "recovery": "never claim already-recalled remote writes"},
+        {"from": "WAITING_APPROVAL", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": [], "cas": "run state CAS", "tx_writes": ["Run", "SuspensionRecord(CANCELLED)", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "WAITING_EXTERNAL", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": ["propagate to children"], "cas": "run state CAS", "tx_writes": ["Run", "SuspensionRecord(CANCELLED)", "Audit", "Outbox"], "side_effects": ["child cancel propagation"], "recovery": ""}
+      ],
+      "forbidden": [
+        {"from": "WAITING_APPROVAL", "to": "RUNNING", "reason": "without validated approval facts and new fencing (ResumeTicket never skips Guard)"},
+        {"from": "NEEDS_RECONCILIATION", "to": "RUNNING", "reason": "no auto-replay of unknown writes; only trusted reconciliation terminal outcomes"},
+        {"from": "*", "to": "QUEUED", "reason": "no backward lifecycle; retry is a new Run with ActionLineageRef"},
+        {"from": "SUCCEEDED", "to": "*", "reason": "terminal"}, {"from": "FAILED", "to": "*", "reason": "terminal"}, {"from": "CANCELLED", "to": "*", "reason": "terminal"}
+      ]
+    },
+    "ToolAction": {
+      "states": {
+        "PROPOSED": {}, "WAITING_APPROVAL": {},
+        "PREPARED": {"description": "Admitted in one DB tx (scope/ownership/approval/target versions + Audit + Reservation + Outbox). No send right."},
+        "DISPATCHED": {"description": "Unique DispatchClaim committed by TrustedSender; local in-flight linearization point, not remote receipt."},
+        "SUCCEEDED": {"terminal": true}, "FAILED": {"terminal": true}, "DENIED": {"terminal": true}, "CANCELLED": {"terminal": true},
+        "UNKNOWN": {"description": "Post-claim uncertainty; reconciliation only, never auto-retry as FAILED."}
+      },
+      "transitions": [
+        {"from": "PROPOSED", "to": "WAITING_APPROVAL", "trigger": "guard_requires_approval", "actor": "tool-gateway", "preconditions": ["platform authorization runs BEFORE AUTO/auto_approve fast path"], "cas": "action state CAS", "tx_writes": ["ToolAction", "ApprovalRequest", "Audit", "Outbox"], "side_effects": ["then raise RunSuspendRequest"], "recovery": "generic Exception must never swallow RunSuspendRequest into tool error strings"},
+        {"from": "PROPOSED", "to": "PREPARED", "trigger": "admit", "actor": "trusted-app-service", "preconditions": ["scope/run ownership/approval/target versions verified in same tx"], "cas": "unique action_id + state CAS", "tx_writes": ["ToolAction(PREPARED)", "Audit", "Reservation", "Outbox"], "side_effects": [], "recovery": "invalid_args fails before send, never calls business body"},
+        {"from": "PROPOSED", "to": "DENIED", "trigger": "policy_deny", "actor": "tool-gateway", "preconditions": ["hard deny or capability missing"], "cas": "action state CAS", "tx_writes": ["ToolAction", "Audit", "Outbox"], "side_effects": [], "recovery": "missing platform capability rejects, never falls back to local bypass"},
+        {"from": "WAITING_APPROVAL", "to": "PREPARED", "trigger": "approval_granted", "actor": "trusted-app-service", "preconditions": ["approval fact committed", "current policy/versions re-verified"], "cas": "action state CAS", "tx_writes": ["ToolAction(PREPARED)", "Audit", "Reservation", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "WAITING_APPROVAL", "to": "DENIED", "trigger": "approval_rejected|expired", "actor": "trusted-app-service", "preconditions": [], "cas": "action state CAS", "tx_writes": ["ToolAction", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "PREPARED", "to": "DISPATCHED", "trigger": "sender_claim", "actor": "trusted-sender", "preconditions": ["short tx re-verifies run/fencing, auth evidence freshness, revocation_epoch, recovery generation, approval, budget"], "cas": "unique DispatchClaim CAS", "tx_writes": ["DispatchClaim", "ToolAction(DISPATCHED)", "Audit", "Outbox"], "side_effects": ["network send only AFTER claim commit; never hold tx waiting for remote"], "recovery": "duplicate delivery/CAS failure must not send; revived old worker never regains send right"},
+        {"from": "PREPARED", "to": "FAILED", "trigger": "invalid_args", "actor": "tool-gateway", "preconditions": ["validation failure before any send"], "cas": "action state CAS", "tx_writes": ["ToolAction", "Audit", "Outbox"], "side_effects": [], "recovery": "no business body call"},
+        {"from": "PREPARED", "to": "CANCELLED", "trigger": "cancel_before_claim", "actor": "authorized-controller", "preconditions": ["no claim ever established"], "cas": "action state CAS", "tx_writes": ["ToolAction", "NoSendProof", "Audit", "Outbox"], "side_effects": [], "recovery": "never-claimed PREPARED can be re-admitted under new ownership"},
+        {"from": "DISPATCHED", "to": "SUCCEEDED", "trigger": "receipt_committed", "actor": "trusted-sender", "preconditions": ["trusted remote receipt"], "cas": "action state CAS", "tx_writes": ["ToolAction", "Ledger", "result ref", "Audit", "Outbox"], "side_effects": [], "recovery": "output_blocked later never re-dispatches committed success"},
+        {"from": "DISPATCHED", "to": "FAILED", "trigger": "definite_backend_failure", "actor": "trusted-sender", "preconditions": ["definite failure (pre-send proof or explicit remote rejection)"], "cas": "action state CAS", "tx_writes": ["ToolAction", "Ledger", "Audit", "Outbox"], "side_effects": [], "recovery": "missing receipt is never blanket FAILED"},
+        {"from": "DISPATCHED", "to": "UNKNOWN", "trigger": "post_send_uncertainty", "actor": "trusted-sender", "preconditions": ["response lost / worker lost after claim"], "cas": "action state CAS", "tx_writes": ["ToolAction", "Ledger", "Audit", "Outbox", "reconciliation queue"], "side_effects": [], "recovery": "takeover never blindly resends; authorized reconciliation or verified upstream same-key idempotent recovery creates a NEW attempt keeping logical action/operation_id"},
+        {"from": "UNKNOWN", "to": "SUCCEEDED", "trigger": "reconciliation_confirmed_committed", "actor": "trusted-reconciliation-service", "preconditions": ["trusted receipt/query"], "cas": "action state CAS", "tx_writes": ["ToolAction", "Ledger", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "UNKNOWN", "to": "FAILED", "trigger": "reconciliation_confirmed_not_committed", "actor": "trusted-reconciliation-service", "preconditions": ["reliable negative within dedup/receipt window (F4)"], "cas": "action state CAS", "tx_writes": ["ToolAction", "Ledger", "Audit", "Outbox"], "side_effects": [], "recovery": "outside trusted window stays UNKNOWN with human exit, never silently replay"},
+        {"from": "PROPOSED", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": [], "cas": "action state CAS", "tx_writes": ["ToolAction", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "WAITING_APPROVAL", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": [], "cas": "action state CAS", "tx_writes": ["ToolAction", "Audit", "Outbox"], "side_effects": [], "recovery": "never close pending-approval tools as Cancelled via local TUI helper path"}
+      ],
+      "forbidden": [
+        {"from": "PREPARED", "to": "SUCCEEDED", "reason": "PREPARED has no send right; success requires committed claim + receipt"},
+        {"from": "UNKNOWN", "to": "DISPATCHED", "reason": "no auto-replay; new attempt only after authorized reconciliation"},
+        {"from": "DISPATCHED", "to": "PREPARED", "reason": "no backward transition; claimed requests are potentially in-flight"},
+        {"from": "DISPATCHED", "to": "CANCELLED", "reason": "no atomic remote recall; best-effort stop then UNKNOWN/reconciliation"},
+        {"from": "SUCCEEDED", "to": "*", "reason": "terminal; output_blocked never rewrites committed success"}
+      ]
+    },
+    "ToolBatchRecord": {
+      "states": {
+        "OPEN": {}, "DRAINING": {}, "WAITING_APPROVAL": {}, "PARTIAL": {},
+        "COMPLETED": {"terminal": true}, "CANCELLED": {"terminal": true}, "FAILED": {"terminal": true}
+      },
+      "transitions": [
+        {"from": "OPEN", "to": "COMPLETED", "trigger": "all_actions_terminal_ordered_pairing", "actor": "tool-coordinator", "preconditions": ["every action terminal", "results paired in original tool_call order", "no dangling tool_call before next model request"], "cas": "batch revision CAS", "tx_writes": ["ToolBatchRecord", "RunCheckpointManifest(COMMITTED)", "Outbox"], "side_effects": [], "recovery": "per-action Ledger commits are separate; no long DB tx waiting for siblings"},
+        {"from": "OPEN", "to": "DRAINING", "trigger": "policy_change_requires_approval", "actor": "tool-coordinator", "preconditions": ["stop new dispatch", "bounded drain/cancel of started read-only actions"], "cas": "batch revision CAS", "tx_writes": ["ToolBatchRecord", "SuspensionRecord", "Outbox"], "side_effects": [], "recovery": "unconfirmable-quiescent actions stay tracked by Supervisor; never fake cancel success or full pairing"},
+        {"from": "DRAINING", "to": "WAITING_APPROVAL", "trigger": "drain_complete", "actor": "tool-coordinator", "preconditions": ["safe cursor persisted"], "cas": "batch revision CAS", "tx_writes": ["ToolBatchRecord", "SuspensionRecord", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "OPEN", "to": "WAITING_APPROVAL", "trigger": "approval_required_serial_batch", "actor": "tool-coordinator", "preconditions": ["write/unknown/mixed batches are serial"], "cas": "batch revision CAS", "tx_writes": ["ToolBatchRecord", "SuspensionRecord", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "WAITING_APPROVAL", "to": "OPEN", "trigger": "resume_batch", "actor": "tool-coordinator", "preconditions": ["ResumeTicket validated", "completed results injected, pending actions re-entered"], "cas": "batch revision CAS + fencing", "tx_writes": ["ToolBatchRecord", "Outbox"], "side_effects": [], "recovery": "rebuild cursor from last_model_checkpoint + BatchRecord; never re-call model to rewrite original batch; unknown writes reconcile first"},
+        {"from": "OPEN", "to": "PARTIAL", "trigger": "interrupted_with_partial_results", "actor": "execution-control-host", "preconditions": ["some results durable, some pending"], "cas": "batch revision CAS", "tx_writes": ["ToolBatchRecord", "Outbox"], "side_effects": [], "recovery": "half-batch history is never next model input; never fill pending-approval slots with Cancelled results"},
+        {"from": "PARTIAL", "to": "OPEN", "trigger": "resume_batch", "actor": "tool-coordinator", "preconditions": ["cursor rebuilt", "confirmed results reused"], "cas": "batch revision CAS + fencing", "tx_writes": ["ToolBatchRecord", "Outbox"], "side_effects": [], "recovery": "only resume ToolCoordinator or wait; unknown writes reconcile, never redo"},
+        {"from": "OPEN", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": [], "cas": "batch revision CAS", "tx_writes": ["ToolBatchRecord", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "PARTIAL", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": [], "cas": "batch revision CAS", "tx_writes": ["ToolBatchRecord", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "OPEN", "to": "FAILED", "trigger": "definite_batch_failure", "actor": "tool-coordinator", "preconditions": ["definite, not unknown"], "cas": "batch revision CAS", "tx_writes": ["ToolBatchRecord", "Audit", "Outbox"], "side_effects": [], "recovery": ""}
+      ],
+      "forbidden": [
+        {"from": "OPEN", "to": "COMPLETED", "reason": "with pending actions or unordered pairing (first sibling done ≠ batch paired)"},
+        {"from": "COMPLETED", "to": "*", "reason": "terminal"}
+      ]
+    },
+    "SuspensionRecord": {
+      "states": {
+        "REGISTERING": {}, "WAITING": {}, "WAKE_PENDING": {}, "RESUMING": {},
+        "RESOLVED": {"terminal": true}, "CANCELLED": {"terminal": true}
+      },
+      "transitions": [
+        {"from": "REGISTERING", "to": "WAITING", "trigger": "wait_registered", "actor": "execution-control-host", "preconditions": ["F3: same-tx re-check of authoritative approval/child facts shows not yet complete"], "cas": "suspension revision CAS", "tx_writes": ["SuspensionRecord", "Run(WAITING_*)", "RunCheckpointManifest(COMMITTED)", "Outbox"], "side_effects": ["release worker after commit"], "recovery": "commit failure never claims safe suspension"},
+        {"from": "REGISTERING", "to": "WAKE_PENDING", "trigger": "facts_already_complete_at_registration", "actor": "execution-control-host", "preconditions": ["F3: approval/child result already present in same tx"], "cas": "suspension revision CAS", "tx_writes": ["SuspensionRecord(WAKE_PENDING)", "Outbox"], "side_effects": [], "recovery": "do not enter WAITING; durable pending-wakeup drives resume"},
+        {"from": "WAITING", "to": "WAKE_PENDING", "trigger": "completion_side_wakeup", "actor": "trusted-completion-service", "preconditions": ["approval committed / child terminal"], "cas": "suspension revision CAS", "tx_writes": ["SuspensionRecord(WAKE_PENDING)", "Outbox"], "side_effects": [], "recovery": "completion side writes durable pending-wakeup; 'wake only when WAITING visible' does not hold"},
+        {"from": "WAITING", "to": "RESUMING", "trigger": "resume_dequeued", "actor": "trusted-worker", "preconditions": ["ResumeTicket from authoritative records", "new fencing"], "cas": "suspension revision CAS", "tx_writes": ["SuspensionRecord", "Run(RUNNING)", "Audit"], "side_effects": [], "recovery": "resume unique per suspension ref/revision; unprocessable → bounded sweep, never resend original action"},
+        {"from": "WAKE_PENDING", "to": "RESUMING", "trigger": "resume_dequeued", "actor": "trusted-worker", "preconditions": ["same as WAITING resume"], "cas": "suspension revision CAS", "tx_writes": ["SuspensionRecord", "Run(RUNNING)", "Audit"], "side_effects": [], "recovery": "revocation still re-verified before resume/send"},
+        {"from": "RESUMING", "to": "RESOLVED", "trigger": "resume_completed", "actor": "trusted-worker", "preconditions": ["cursor consumed"], "cas": "suspension revision CAS", "tx_writes": ["SuspensionRecord", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "REGISTERING", "to": "CANCELLED", "trigger": "root_cancel|revocation", "actor": "authorized-controller", "preconditions": [], "cas": "suspension revision CAS", "tx_writes": ["SuspensionRecord", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "WAITING", "to": "CANCELLED", "trigger": "root_cancel|revocation", "actor": "authorized-controller", "preconditions": [], "cas": "suspension revision CAS", "tx_writes": ["SuspensionRecord", "Audit", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "WAKE_PENDING", "to": "CANCELLED", "trigger": "root_cancel|revocation", "actor": "authorized-controller", "preconditions": [], "cas": "suspension revision CAS", "tx_writes": ["SuspensionRecord", "Audit", "Outbox"], "side_effects": [], "recovery": ""}
+      ],
+      "forbidden": [
+        {"from": "RESOLVED", "to": "*", "reason": "terminal"},
+        {"from": "WAITING", "to": "RESOLVED", "reason": "must pass RESUMING with validated ticket; no direct jump"}
+      ]
+    },
+    "EnvironmentLease": {
+      "states": {
+        "ALLOCATING": {}, "ACTIVE": {}, "SUSPENDED": {}, "RELEASING": {},
+        "RELEASED": {}, "GC_CLAIMED": {"terminal": true}, "FAILED": {"terminal": true}
+      },
+      "transitions": [
+        {"from": "ALLOCATING", "to": "ACTIVE", "trigger": "backend_ready", "actor": "environment-manager", "preconditions": ["backend allocation verified"], "cas": "lease generation CAS", "tx_writes": ["EnvironmentLease", "Outbox"], "side_effects": [], "recovery": "worker death never destroys recoverable workspace"},
+        {"from": "ACTIVE", "to": "SUSPENDED", "trigger": "idle_suspend", "actor": "environment-manager", "preconditions": ["authorized recovery snapshot saved"], "cas": "lease generation CAS", "tx_writes": ["EnvironmentLease", "checkpoint ref", "Outbox"], "side_effects": ["stop idle compute"], "recovery": "approval waits never pin compute indefinitely"},
+        {"from": "SUSPENDED", "to": "ACTIVE", "trigger": "restore", "actor": "environment-manager", "preconditions": ["snapshot digest verified", "generation match"], "cas": "lease generation CAS", "tx_writes": ["EnvironmentLease", "Outbox"], "side_effects": ["rebuild environment, re-issue Grant; never restore expired tokens"], "recovery": ""},
+        {"from": "ACTIVE", "to": "RELEASING", "trigger": "release", "actor": "environment-manager", "preconditions": ["no unresolved active operation/approval/checkpoint refs"], "cas": "lease generation CAS", "tx_writes": ["EnvironmentLease", "Outbox"], "side_effects": [], "recovery": "GC blocked while refs unresolved"},
+        {"from": "SUSPENDED", "to": "RELEASING", "trigger": "release", "actor": "environment-manager", "preconditions": ["same ref checks"], "cas": "lease generation CAS", "tx_writes": ["EnvironmentLease", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "RELEASING", "to": "RELEASED", "trigger": "backend_released", "actor": "environment-manager", "preconditions": [], "cas": "lease generation CAS", "tx_writes": ["EnvironmentLease", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "RELEASED", "to": "GC_CLAIMED", "trigger": "gc_claim", "actor": "supervisor", "preconditions": ["expired", "no active/backup recovery refs"], "cas": "conditional GC claim CAS", "tx_writes": ["EnvironmentLease", "Outbox"], "side_effects": ["delete backend resources"], "recovery": "race with restore: only one side wins the CAS"},
+        {"from": "ALLOCATING", "to": "FAILED", "trigger": "allocation_failed", "actor": "environment-manager", "preconditions": [], "cas": "lease generation CAS", "tx_writes": ["EnvironmentLease", "Audit", "Outbox"], "side_effects": [], "recovery": "new lease required; no implicit retry with stale generation"},
+        {"from": "ACTIVE", "to": "FAILED", "trigger": "backend_lost_unrecoverable", "actor": "supervisor", "preconditions": ["no verified reattach/snapshot"], "cas": "lease generation CAS", "tx_writes": ["EnvironmentLease", "Audit", "Outbox"], "side_effects": [], "recovery": "run goes NEEDS_RECONCILIATION or definite failure, never 'snapshot restores arbitrary code'"}
+      ],
+      "forbidden": [
+        {"from": "GC_CLAIMED", "to": "*", "reason": "terminal; late restores never revive claimed leases"},
+        {"from": "ACTIVE", "to": "GC_CLAIMED", "reason": "GC never claims active leases"}
+      ]
+    },
+    "RunCheckpointManifest": {
+      "states": {
+        "STAGING": {}, "COMMITTED": {}, "SUPERSEDED": {"terminal": true}, "INVALID": {"terminal": true}
+      },
+      "transitions": [
+        {"from": "STAGING", "to": "COMMITTED", "trigger": "publish_tx", "actor": "trusted-app-service", "preconditions": ["frozen lock order", "current generation/run fencing/previous_revision verified", "unexpired READY upload lease"], "cas": "manifest revision CAS + upload lease CAS", "tx_writes": ["RunCheckpointManifest(COMMITTED)", "CheckpointUploadLease(PUBLISHED)", "action state", "Outbox"], "side_effects": [], "recovery": "checkpoint ref and Outbox row in SAME tx; no legal 'checkpoint committed, outbox not' window"},
+        {"from": "COMMITTED", "to": "SUPERSEDED", "trigger": "newer_revision_committed", "actor": "trusted-app-service", "preconditions": ["new revision COMMITTED with previous_revision link"], "cas": "manifest revision CAS", "tx_writes": ["RunCheckpointManifest", "Outbox"], "side_effects": [], "recovery": "retention protects declared RecoveryManifest refs"},
+        {"from": "STAGING", "to": "INVALID", "trigger": "upload_aborted|corrupt", "actor": "trusted-app-service", "preconditions": [], "cas": "manifest revision CAS", "tx_writes": ["RunCheckpointManifest", "Outbox"], "side_effects": [], "recovery": "orphan objects cleaned by later GC"},
+        {"from": "COMMITTED", "to": "INVALID", "trigger": "digest_mismatch_found", "actor": "supervisor", "preconditions": ["content missing/tampered"], "cas": "manifest revision CAS", "tx_writes": ["RunCheckpointManifest", "Audit", "Outbox", "alert"], "side_effects": [], "recovery": "restore refused; never rebuild history by re-running external writes"}
+      ],
+      "forbidden": [
+        {"from": "STAGING", "to": "COMMITTED", "reason": "with expired/GC_CLAIMED/ABORTED upload lease — old uploader can never commit refs"},
+        {"from": "SUPERSEDED", "to": "COMMITTED", "reason": "no resurrection"}
+      ]
+    },
+    "CheckpointUploadLease": {
+      "states": {
+        "UPLOADING": {}, "READY": {}, "PUBLISHED": {"terminal": true}, "GC_CLAIMED": {"terminal": true}, "ABORTED": {}
+      },
+      "transitions": [
+        {"from": "UPLOADING", "to": "READY", "trigger": "upload_verified", "actor": "trusted-uploader", "preconditions": ["upload + readability check complete", "digest computed", "no DB lock held during network upload"], "cas": "lease revision CAS + unexpired", "tx_writes": ["CheckpointUploadLease(READY)"], "side_effects": [], "recovery": ""},
+        {"from": "READY", "to": "PUBLISHED", "trigger": "publish_tx", "actor": "trusted-app-service", "preconditions": ["publish tx verifies generation/fencing/previous_revision/unexpired READY"], "cas": "lease CAS in frozen lock order", "tx_writes": ["CheckpointUploadLease(PUBLISHED)", "RunCheckpointManifest(COMMITTED)", "Outbox"], "side_effects": [], "recovery": "only COMMITTED refs are restorable"},
+        {"from": "UPLOADING", "to": "ABORTED", "trigger": "cancel|expiry", "actor": "environment-manager", "preconditions": [], "cas": "lease CAS", "tx_writes": ["CheckpointUploadLease"], "side_effects": [], "recovery": "late upload becomes orphan object for later GC"},
+        {"from": "READY", "to": "ABORTED", "trigger": "cancel|expiry", "actor": "environment-manager", "preconditions": [], "cas": "lease CAS", "tx_writes": ["CheckpointUploadLease"], "side_effects": [], "recovery": ""},
+        {"from": "UPLOADING", "to": "GC_CLAIMED", "trigger": "gc_claim_expired", "actor": "supervisor", "preconditions": ["expired", "no active upload protection/backup refs"], "cas": "conditional GC claim CAS", "tx_writes": ["CheckpointUploadLease"], "side_effects": ["delete object"], "recovery": "publish vs GC race: exactly one wins"},
+        {"from": "READY", "to": "GC_CLAIMED", "trigger": "gc_claim_expired", "actor": "supervisor", "preconditions": ["expired", "no protection"], "cas": "conditional GC claim CAS", "tx_writes": ["CheckpointUploadLease"], "side_effects": ["delete object"], "recovery": ""},
+        {"from": "ABORTED", "to": "GC_CLAIMED", "trigger": "gc_claim", "actor": "supervisor", "preconditions": [], "cas": "conditional GC claim CAS", "tx_writes": ["CheckpointUploadLease"], "side_effects": ["delete object"], "recovery": ""}
+      ],
+      "forbidden": [
+        {"from": "GC_CLAIMED", "to": "READY", "reason": "claimed leases never revive"},
+        {"from": "PUBLISHED", "to": "*", "reason": "terminal; object protected by committed checkpoint ref"}
+      ]
+    },
+    "DispatchClaim": {
+      "states": {
+        "CLAIMED": {}, "SEND_CONFIRMED": {"terminal": true}, "SEND_FAILED_DEFINITE": {"terminal": true},
+        "UNKNOWN": {}, "NO_SEND_PROVEN": {"terminal": true}
+      },
+      "transitions": [
+        {"from": "CLAIMED", "to": "SEND_CONFIRMED", "trigger": "sender_confirms_send", "actor": "trusted-sender", "preconditions": ["claim committed first"], "cas": "claim CAS", "tx_writes": ["DispatchClaim", "Audit"], "side_effects": ["network send"], "recovery": "claim commit ≠ remote receipt"},
+        {"from": "CLAIMED", "to": "SEND_FAILED_DEFINITE", "trigger": "definite_pre_send_failure", "actor": "trusted-sender", "preconditions": ["definite failure before send"], "cas": "claim CAS", "tx_writes": ["DispatchClaim", "NoSendProof", "Audit"], "side_effects": [], "recovery": ""},
+        {"from": "CLAIMED", "to": "NO_SEND_PROVEN", "trigger": "sender_proves_no_send", "actor": "trusted-sender", "preconditions": ["persistent per-attempt proof"], "cas": "claim CAS", "tx_writes": ["DispatchClaim", "NoSendProof", "Audit"], "side_effects": [], "recovery": "missing trace/worker death/lease expiry is NOT proof"},
+        {"from": "CLAIMED", "to": "UNKNOWN", "trigger": "sender_lost_after_claim", "actor": "supervisor", "preconditions": ["claimed but send unconfirmed"], "cas": "claim CAS", "tx_writes": ["DispatchClaim", "Audit", "reconciliation queue"], "side_effects": [], "recovery": "potentially in-flight; best-effort stop, never atomic recall"},
+        {"from": "UNKNOWN", "to": "SEND_CONFIRMED", "trigger": "reconciliation_confirms_sent", "actor": "trusted-reconciliation-service", "preconditions": ["trusted receipt/query"], "cas": "claim CAS", "tx_writes": ["DispatchClaim", "Audit"], "side_effects": [], "recovery": ""},
+        {"from": "UNKNOWN", "to": "NO_SEND_PROVEN", "trigger": "reconciliation_proves_no_send", "actor": "trusted-reconciliation-service", "preconditions": ["reliable negative within trusted window (F4)"], "cas": "claim CAS", "tx_writes": ["DispatchClaim", "NoSendProof", "Audit"], "side_effects": [], "recovery": "outside window stays UNKNOWN with human exit"}
+      ],
+      "forbidden": [
+        {"from": "NO_SEND_PROVEN", "to": "*", "reason": "terminal per-attempt proof; does not negate other claimed requests"},
+        {"from": "UNKNOWN", "to": "CLAIMED", "reason": "no re-claim of the same attempt; recovery creates a new attempt"}
+      ]
+    },
+    "ChildExecutionRef": {
+      "states": {
+        "ADMITTED": {}, "RUNNING": {}, "WAITING_EXTERNAL": {},
+        "SUCCEEDED": {"terminal": true}, "FAILED": {"terminal": true}, "CANCELLED": {"terminal": true}, "UNKNOWN": {}
+      },
+      "transitions": [
+        {"from": "ADMITTED", "to": "RUNNING", "trigger": "child_run_started", "actor": "trusted-app-service", "preconditions": ["unique (parent_run_id, delegation_action_id, child_slot)", "root concurrency/depth/count/budget/deadline checks"], "cas": "unique key + state CAS", "tx_writes": ["ChildExecutionRef", "child Task/Run", "Outbox"], "side_effects": [], "recovery": "parent restart never re-spawns same child slot"},
+        {"from": "RUNNING", "to": "WAITING_EXTERNAL", "trigger": "child_suspended", "actor": "execution-control-host", "preconditions": ["child SuspensionRecord committed"], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "Outbox"], "side_effects": [], "recovery": "child approval suspends independently"},
+        {"from": "WAITING_EXTERNAL", "to": "RUNNING", "trigger": "child_resumed", "actor": "trusted-worker", "preconditions": ["child resume validated"], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "RUNNING", "to": "SUCCEEDED", "trigger": "child_terminal_success", "actor": "trusted-app-service", "preconditions": ["child run SUCCEEDED"], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "parent pending-wakeup (F3)", "Outbox"], "side_effects": [], "recovery": "completion side writes durable wakeup even if parent not yet WAITING"},
+        {"from": "RUNNING", "to": "FAILED", "trigger": "child_terminal_failure", "actor": "trusted-app-service", "preconditions": ["definite"], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "parent pending-wakeup", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "RUNNING", "to": "UNKNOWN", "trigger": "child_lost", "actor": "supervisor", "preconditions": [], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "Outbox", "reconciliation queue"], "side_effects": [], "recovery": ""},
+        {"from": "UNKNOWN", "to": "SUCCEEDED", "trigger": "reconciled_success", "actor": "trusted-reconciliation-service", "preconditions": ["trusted evidence"], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "parent pending-wakeup", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "UNKNOWN", "to": "FAILED", "trigger": "reconciled_failure", "actor": "trusted-reconciliation-service", "preconditions": ["definite"], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "parent pending-wakeup", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "ADMITTED", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": [], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "Outbox"], "side_effects": [], "recovery": ""},
+        {"from": "RUNNING", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": ["propagate to child run/Manager"], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "Outbox"], "side_effects": [], "recovery": "child lease validity never bypasses root cancel"},
+        {"from": "WAITING_EXTERNAL", "to": "CANCELLED", "trigger": "root_cancel", "actor": "authorized-controller", "preconditions": [], "cas": "state CAS", "tx_writes": ["ChildExecutionRef", "Outbox"], "side_effects": [], "recovery": ""}
+      ],
+      "forbidden": [
+        {"from": "SUCCEEDED", "to": "*", "reason": "terminal"},
+        {"from": "ADMITTED", "to": "SUCCEEDED", "reason": "no skip of execution"}
+      ]
+    }
+  },
+  "cross_layer_map": [
+    {"from": "SuspensionRecord.reason=WAIT_CHILDREN", "to": "Run.WAITING_EXTERNAL", "rule": "WAIT_CHILDREN is a suspension reason + resume cursor, not a separate Run lifecycle; ChildExecutionRef preserved"},
+    {"from": "SuspensionRecord.reason=WAIT_APPROVAL", "to": "Run.WAITING_APPROVAL", "rule": "reason preserved on suspension record"},
+    {"from": "SuspensionRecord.reason=WAIT_EXTERNAL", "to": "Run.WAITING_EXTERNAL", "rule": "reason preserved"},
+    {"from": "ToolAction.UNKNOWN (required result missing)", "to": "Run.NEEDS_RECONCILIATION", "rule": "unknown writes never auto-retried; run never reports success with missing required results"},
+    {"from": "ToolAction.state (side-effect)", "to": "ToolAction.output_state (delivery)", "rule": "separately modeled; output_blocked never rewrites committed success as retryable failure"},
+    {"from": "Run terminal", "to": "Task acceptance", "rule": "run end never auto-promotes Task acceptance; UNVERIFIED is not acceptance-complete"}
+  ],
+  "failure_windows": [
+    {"window": "queue claim before/after, renewal before/after", "boundary": "redelivery/lease/CAS/fencing; no double-owner new dispatch", "durable_facts": ["lease", "fencing_token"], "recoverer": "trusted-worker/supervisor", "resend_key": "none (claim CAS)", "verify_nodes": ["M0-B", "M4-A", "M4-B"]},
+    {"window": "model send before / after-send-before-response / after-response-before-accounting", "boundary": "unsent vs UNKNOWN distinguished; duplicate attempts fully metered; late deltas never double-charged", "durable_facts": ["ModelCall attempt ledger", "Usage"], "recoverer": "trusted-sender/reconciliation", "resend_key": "call_id+attempt_id", "verify_nodes": ["M0-D", "M5-B"]},
+    {"window": "tool admit-after-send-before / send-after-receipt-before / receipt-after-db-commit-before", "boundary": "atomic admission / business idempotency key / query reconciliation; never redo writes on process death", "durable_facts": ["ToolAction", "DispatchClaim", "Ledger", "NoSendProof"], "recoverer": "trusted-sender/reconciliation", "resend_key": "operation_id (new attempt only after authorized reconciliation)", "verify_nodes": ["M0-B", "M0-D", "M3-A", "M4-B"]},
+    {"window": "checkpoint upload before/after, before DB commit", "boundary": "orphan objects are never valid recovery points; only COMMITTED refs restore", "durable_facts": ["CheckpointUploadLease", "RunCheckpointManifest"], "recoverer": "trusted-app-service/supervisor", "resend_key": "lease revision CAS", "verify_nodes": ["M0-B", "M0-C", "M4-B"]},
+    {"window": "DB commit after, Outbox publish before/after, consume before/after ack", "boundary": "Outbox row in same tx; reliable redelivery; consumer dedup; cursor never skips unprocessed events", "durable_facts": ["Outbox", "consumer cursor"], "recoverer": "outbox-relay/consumer", "resend_key": "event_id", "verify_nodes": ["M0-B", "M0-D", "M4", "M5"]},
+    {"window": "parent-child wakeup, approval unwind/reentry (F3)", "boundary": "stable child refs / original batch resume / current authorization; no duplicate spawn or regenerated original requests; completion-before-registration merged via same-tx re-check + durable pending-wakeup", "durable_facts": ["SuspensionRecord", "ChildExecutionRef", "pending-wakeup"], "recoverer": "trusted-worker", "resend_key": "suspension ref/revision (unique)", "verify_nodes": ["M0-B", "M0-C", "M4-B", "J04", "J10", "J11"]},
+    {"window": "Manager/environment restart, snapshot rebuild vs GC race", "boundary": "generation, ref protection, root cancel/grant revocation, failure exits", "durable_facts": ["EnvironmentLease", "generation"], "recoverer": "environment-manager/supervisor", "resend_key": "lease generation CAS", "verify_nodes": ["M0-B", "M0-C", "M0-D", "J12", "M4-B", "T10b", "M3-B"]},
+    {"window": "claim commit before/after, pause/revoke/takeover before actual send", "boundary": "PREPARED no send right; unique claim; potential in-flight + UNKNOWN/NoSendProof; no remote atomic recall promised", "durable_facts": ["DispatchClaim", "NoSendProof"], "recoverer": "trusted-sender/reconciliation", "resend_key": "new attempt after reconciliation only", "verify_nodes": ["M0-B", "M0-D", "T06", "J05", "M4-B"]},
+    {"window": "upload lease register/READY after, publish vs GC concurrent/expired uploader recovery", "boundary": "publish only with protection; GC_CLAIMED/expired old uploads never form legal refs; recovery set retained", "durable_facts": ["CheckpointUploadLease", "RecoveryManifest refs"], "recoverer": "trusted-app-service/supervisor", "resend_key": "lease CAS", "verify_nodes": ["M0-B", "M0-D", "J08", "M4-B", "M9"]},
+    {"window": "IdP/source ACL change, sync lag/interruption, departed employee", "boundary": "staleness window/evidence expiry + historical re-verification; minimal reconciliation identity never widens body access", "durable_facts": ["AuthorizationFreshnessProfile evidence", "revocation_epoch"], "recoverer": "reconciliation-service", "resend_key": "none", "verify_nodes": ["M0-D", "I09", "T08", "M4", "M5", "M9"]},
+    {"window": "cross-run partial success, inner fixed-step success then dynamic approval needed", "boundary": "original action results reused; unmapped partial writes reject auto replan; CONTROL_UNSUPPORTED before dispatch, never claim RPC suspended", "durable_facts": ["ActionLineageRef", "StepManifest", "Ledger"], "recoverer": "trusted-app-service", "resend_key": "operation_id lineage", "verify_nodes": ["M0-B", "M0-D", "J03", "J07", "T10b"]},
+    {"window": "platform DB rollback, business DB not rolled back, newer objects / stale grants coexist", "boundary": "RECOVERY_LOCKED; independent new generation/trust material; original operation inventory; human exit; re-open sign-out", "durable_facts": ["RecoveryManifest", "deployment_recovery_generation (external authority)"], "recoverer": "recovery-admin", "resend_key": "never auto-resume across domains by default", "verify_nodes": ["M0-B", "M0-D", "M9"]}
+  ]
+}

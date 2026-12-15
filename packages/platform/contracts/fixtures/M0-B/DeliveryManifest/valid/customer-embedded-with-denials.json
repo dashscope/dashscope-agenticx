@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "contract_id": "DeliveryManifest",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "delivery_id": "dlv-0003",
+  "profile": "customer_embedded",
+  "required_components": [
+    {"component_ref": "comp://runtime-embedded", "version_range": ">=1.1.0 <2.0.0"},
+    {"component_ref": "comp://host-adapter", "version_range": ">=1.1.0 <2.0.0"}
+  ],
+  "required_services": ["svc://task", "svc://auth", "svc://audit", "svc://recovery"],
+  "required_stores": ["store://host-postgres/metadata", "store://host-oss/artifacts"],
+  "host_replaceable_ports": ["port://sso", "port://domain_api", "port://storage", "port://audit_sink"],
+  "optional_management_web": false,
+  "optional_vendor_dependencies": [],
+  "capability_denials": [
+    {"capability": "cap://management_web", "reason": "host provides its own verified management UI; no second source of truth"}
+  ],
+  "artifact_digests": {
+    "comp://runtime-embedded": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "comp://host-adapter": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "version_marker": "1.1.0"
+}

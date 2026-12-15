@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "contract_id": "ExpertExecutionRef",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "expert_id": "expert-0003",
+  "expert_version": "2.0.0",
+  "expert_digest": "sha256:11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff",
+  "artifact_ref": {"ref": "obj://artifacts/expert-0003-2.0.0", "digest": "sha256:11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff"},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "build_ref": "build://plans/bp-0003",
+  "seed": false,
+  "status": "REJECTED"
+}

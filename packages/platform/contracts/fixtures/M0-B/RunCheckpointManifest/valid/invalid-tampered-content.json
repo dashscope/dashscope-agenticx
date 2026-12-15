@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "RunCheckpointManifest",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "task_id": "task-0001",
+  "run_id": "run-0001",
+  "deployment_recovery_generation": 0,
+  "revision": 3,
+  "previous_revision": 2,
+  "fencing_token": 4,
+  "expert_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "tool_binding_revisions": {"tool://crm/update_customer": "1.2.0"},
+  "policy_revision": 6,
+  "execution_environment_ref": "env-0001",
+  "environment_generation": 3,
+  "workspace_revision": 14,
+  "model_history_ref": {"ref": "obj://model-history/run-0001/step-5", "digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210", "schema_version": 1},
+  "pending_action_refs": ["act-0004"],
+  "completed_result_refs": ["res-0001", "res-0002"],
+  "artifact_manifest_ref": null,
+  "content_digests": ["sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],
+  "state": "INVALID"
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:HostIntegrationContract:1",
+  "title": "HostIntegrationContract",
+  "description": "M0-B freezes BASE host identity/capability references only — NOT full cloud product schemas (concrete reference host/install mode is frozen in M0-D). support_status must not be marked as supported without spike/adapter verification: unverified < spike_verified < adapter_verified, and customer_embedded is only allowed for host/lifecycle/storage combinations actually verified end-to-end. No raw identity tokens are stored; verified_identity_ref points at a verified identity record. On recovery the CURRENT host authorization is re-validated; an old host_context_ref is not a permanent allow.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "HostIntegrationContract"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "host_id": {"type": "string", "minLength": 1},
+    "host_type": {"enum": ["customer_sidecar", "customer_embedded", "reference_full", "local_sdk_compat"], "description": "customer_embedded requires an actually verified host/lifecycle/storage combination (support_status adapter_verified in practice; enforced by signout, not expressible cross-field here)."},
+    "host_adapter_revision": {"type": "string", "minLength": 1, "description": "Pinned HostAdapter revision; Core base protocol consumed by M1."},
+    "verified_identity_ref": {"type": "string", "minLength": 1, "description": "Reference to the verified host identity record; raw identity tokens are never stored in this contract."},
+    "capability_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Base capability references only; full capability/product schemas are out of M0-B scope."},
+    "lifecycle": {
+      "type": "object",
+      "description": "References to install/upgrade/uninstall procedures from delivery artifacts; recovery flows re-validate current host authorization.",
+      "properties": {
+        "install_ref": {"type": "string", "minLength": 1},
+        "upgrade_ref": {"type": "string", "minLength": 1},
+        "uninstall_ref": {"type": "string", "minLength": 1}
+      },
+      "required": ["install_ref", "upgrade_ref", "uninstall_ref"],
+      "additionalProperties": false
+    },
+    "storage_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Verified storage references; host-provided stores are reused only after passing the same contract verification."},
+    "support_status": {"enum": ["unverified", "spike_verified", "adapter_verified"], "description": "未经 spike/适配验证不得标 supported；there is deliberately no 'supported' value in M0-B."}
+  },
+  "required": ["schema_version", "contract_id", "scope", "host_id", "host_type", "host_adapter_revision", "verified_identity_ref", "capability_refs", "lifecycle", "storage_refs", "support_status"],
+  "additionalProperties": false
+}

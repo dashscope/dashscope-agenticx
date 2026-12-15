@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:UnitOfWorkParticipation:1",
+  "title": "UnitOfWorkParticipation",
+  "description": "Transaction ownership protocol (plan §4.0.1): trusted application service creates/commits/rolls back UnitOfWork; repositories participate in the frozen transaction context and never implicitly commit separately. Network sends happen after commit; remote business DB stays an independent transaction domain. Local file adapters never fake multi-repository atomicity; missing platform capability rejects instead of falling back.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "UnitOfWorkParticipation"},
+    "owner": {"const": "trusted-app-service"},
+    "repositories": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "operations": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "implicit_commit": {"const": false},
+          "tx_ownership": {"enum": ["caller_tx", "own_tx", "read_snapshot", "outside_tx_side_effect"]}
+        },
+        "required": ["name", "operations", "implicit_commit", "tx_ownership"],
+        "additionalProperties": false
+      }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule_id": {"type": "string", "minLength": 1},
+          "statement": {"type": "string", "minLength": 1},
+          "enforced_by": {"type": "string", "minLength": 1}
+        },
+        "required": ["rule_id", "statement", "enforced_by"],
+        "additionalProperties": false
+      }
+    },
+    "exit_protocol": {
+      "type": "object",
+      "properties": {
+        "on_exception": {"type": "string", "minLength": 1},
+        "on_cancel": {"type": "string", "minLength": 1},
+        "on_close": {"type": "string", "minLength": 1},
+        "network_send": {"const": "after_commit_only"},
+        "remote_business_db": {"const": "independent_transaction_domain"}
+      },
+      "required": ["on_exception", "on_cancel", "on_close", "network_send", "remote_business_db"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["schema_version", "contract_id", "owner", "repositories", "rules", "exit_protocol"],
+  "additionalProperties": false
+}

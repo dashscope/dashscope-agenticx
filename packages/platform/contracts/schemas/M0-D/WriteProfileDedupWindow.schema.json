@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:WriteProfileDedupWindow:1",
+  "title": "WriteProfileDedupWindow",
+  "description": "Write-profile operation_id dedup/receipt window contract (review F4; T09 scenario §5.1/§6, security spec §5). The stable idempotency key is the business operation_id scoped to dedup_key_domain (at least business system + tenant); the SAME logical action keeps the same operation_id across HTTP retries, worker recovery and duplicate delivery, while a deliberate new user intent uses a NEW operation_id (permanent_content_dedup is fixed false — never dedup by content forever). Same key with a different normalized payload / targets / expected_versions MUST conflict (on_same_key_different_payload is fixed conflict_reject), never silently reuse an old receipt to mask changed parameters. dedup_window_ttl_seconds bounds key dedup; receipt_window_ttl_seconds bounds receipt-query availability and receipt_window_state tracks OPEN/CLOSED/EXPIRED — an expired/closed window returns a non-sensitive window error, never a silent success. UNKNOWN (post-send uncertainty) is reconciled via a separate minimal-authorization receipt-query identity, NEVER auto-replayed (on_unknown is fixed reconcile_no_auto_replay); a definite pre-send failure may safe-retry under the same key. recovery_generation is NOT folded into the logical idempotency domain: a known operation after recovery keeps its original key; an unrecoverable original key exits to human, never guessed or rewritten. Window TTL ordering and 'receipt window >= dedup window' are enforced by the profile SQL, not expressible in JSON Schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "WriteProfileDedupWindow"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "profile_id": {"type": "string", "minLength": 1},
+    "write_profile_ref": {"type": "string", "minLength": 1, "description": "BackendExecutionProfile / write-profile this window governs."},
+    "tool_ref": {"type": "string", "minLength": 1},
+    "dedup_key_domain": {"type": "string", "minLength": 1, "description": "Idempotency domain; at least business system + tenant. recovery_generation is never appended to make an original action a new operation."},
+    "dedup_key_components": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "Fields composing the conflict check, e.g. operation_id, normalized_payload_digest, target_ids, expected_versions."},
+    "operation_id_generator": {"enum": ["caller", "business_service", "platform"], "description": "Who generates the stable operation_id. caller/business_service keep it stable across attempts; platform generates only for a deliberate new intent, never rewrites a recoverable original key."},
+    "dedup_window_ttl_seconds": {"type": "integer", "minimum": 1, "description": "Key dedup TTL; same key same payload dedups within it."},
+    "receipt_window_ttl_seconds": {"type": "integer", "minimum": 1, "description": "Receipt-query availability TTL; must be >= dedup window (enforced by SQL)."},
+    "receipt_window_state": {"enum": ["OPEN", "CLOSED", "EXPIRED"], "description": "OPEN=queryable; CLOSED/EXPIRED=query returns a non-sensitive window error and exits to reconciliation/human, never silent success."},
+    "on_same_key_different_payload": {"const": "conflict_reject", "description": "Fixed: same key with different normalized payload/targets/versions conflicts and is rejected."},
+    "on_unknown": {"const": "reconcile_no_auto_replay", "description": "Fixed: UNKNOWN enters trusted query/reconciliation or explicit human confirm, never auto-replay of the write."},
+    "permanent_content_dedup": {"const": false, "description": "Fixed false: a deliberate new intent uses a new operation_id; never permanent dedup by content."},
+    "receipt_query_authorization": {"const": "separate_minimal_identity", "description": "Fixed: receipt-query/reconciliation uses a separate minimal-authorization identity; original employee de-provisioning does not make the operation forever unknown nor widen body visibility."},
+    "receipt_query_ref": {"type": "string", "minLength": 1, "description": "Reference to the receipt-query operation used for UNKNOWN reconciliation."},
+    "closed_reason": {"type": ["string", "null"], "description": "Non-sensitive reason when receipt_window_state is CLOSED or EXPIRED; required for both."},
+    "error_model": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel", "description": "Standardized conflict / window-expired / blocked-by-auth error envelope (common ErrorModel); retryable is never blanket-true."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "profile_id", "write_profile_ref", "tool_ref", "dedup_key_domain", "dedup_key_components", "operation_id_generator", "dedup_window_ttl_seconds", "receipt_window_ttl_seconds", "receipt_window_state", "on_same_key_different_payload", "on_unknown", "permanent_content_dedup", "receipt_query_authorization", "receipt_query_ref", "closed_reason", "error_model", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"receipt_window_state": {"enum": ["CLOSED", "EXPIRED"]}}, "required": ["receipt_window_state"]},
+      "then": {"required": ["closed_reason"], "properties": {"closed_reason": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"receipt_window_state": {"const": "OPEN"}}, "required": ["receipt_window_state"]},
+      "then": {"properties": {"closed_reason": {"type": "null"}}}
+    }
+  ]
+}

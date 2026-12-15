@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "contract_id": "T09BusinessOperationAPI",
+  "api_id": "t09-bad-compensate",
+  "business_system": "crm",
+  "idempotency_domain": "crm:t-1",
+  "payload_digest_algorithm": "sha256",
+  "operation_ledger_ddl_ref": {"ref": "obj://ddl/t09/operation_ledger.sql", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "business_tx_order": ["platform_tx", "sender_tx", "business_tx", "receipt_tx"],
+  "error_model": {"code": "backend_failed", "http_status": 500, "message": "unified error", "retryable": false, "correlation_id": "corr-bad-comp"},
+  "operations": [
+    {
+      "kind": "compensate",
+      "method": "POST",
+      "path": "/v1/tickets/assign/compensate",
+      "request_schema_ref": "urn:agenticx:schema:t09:compensate-request:1",
+      "response_schema_ref": "urn:agenticx:schema:t09:compensate-response:1",
+      "canonicalization": "RFC8785 JCS",
+      "normalized_payload_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      "identity": {"subject_type": "delegated_user", "resource": "ticket/project", "action": "compensate", "purpose": "business", "requires_approval": true, "separate_capability": "cap://business/compensate"},
+      "params": [{"name": "operation_id", "type": "str"}, {"name": "expected_current_revision", "type": "str"}],
+      "operation_id": {"generator": "caller", "domain": "crm:t-1", "unique_constraint": "uq_operation(domain, operation_id)"},
+      "idempotency": {"key": "op-crm-compensate-0001", "domain": "crm:t-1", "payload_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
+      "error_model": {"code": "compensation_conflict", "http_status": 409, "message": "later legal change exists", "retryable": false, "correlation_id": "corr-bad-comp-op"},
+      "errors": [
+        {"code": "compensation_conflict", "http_status": 409, "retryable": false, "retry_condition": "current revision mismatch; human or re-plan"},
+        {"code": "irreversible_side_effect", "http_status": 422, "retryable": false, "retry_condition": "downstream irreversible effect out of scope"}
+      ],
+      "tx_ownership": "business_tx",
+      "reversibility": "conditional_compensation",
+      "description": "compensate without an original_operation_id param (new op linked to original) must be rejected."
+    }
+  ]
+}

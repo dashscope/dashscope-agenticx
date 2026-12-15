@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:EnvironmentLease:1",
+  "title": "EnvironmentLease",
+  "description": "Execution environment lease owned by EnvironmentManager (plan §6.3.1), independent of any single API request or worker process. Worker death does not destroy a still-recoverable workspace; the worker only holds usage rights for its run, never the final lifecycle. Manager owns allocate/renew/reattach/snapshot-rebuild/suspend/resume/GC/destroy with authoritative state in DB, not in worker finally blocks; SandboxSupervisor reconciles actual backend resources, manager restarts, vanished workers, expired heartbeats and orphaned resources. GC is blocked while active operations, approvals or checkpoint refs are unresolved. Root-task cancellation, role/policy revocation and lease generation changes stop new actions, revoke gateway grants and reconcile sent operations — external business writes are never claimed recalled. Manager may stop idle compute while preserving authorized recovery snapshots.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "EnvironmentLease"},
+    "environment_id": {"type": "string", "minLength": 1},
+    "generation": {"type": "integer", "minimum": 0, "description": "Lease generation; generation change stops new actions and revokes gateway grants."},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "root_task_id": {"type": "string", "minLength": 1, "description": "Root task whose cancellation cascades to this environment."},
+    "run_id": {"type": "string", "minLength": 1, "description": "Run currently holding usage rights; lifecycle ownership stays with the Manager."},
+    "backend_ref": {"type": "string", "minLength": 1, "description": "Backend adapter/profile ref; backends lacking declared capabilities reject the corresponding code tools."},
+    "image_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest", "description": "Pinned sandbox image content digest."},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration"},
+    "workspace_manifest_ref": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "null"}], "description": "Authorized recovery snapshot manifest ref; null while allocating or after clean release. File snapshots restore committed file state only."},
+    "lease_owner": {"const": "environment-manager", "description": "Only EnvironmentManager owns the lease lifecycle; workers never own it."},
+    "expires_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp", "description": "Lease expiry; Supervisor reconciles expired heartbeats, expiry alone never destroys recoverable workspaces."},
+    "state": {"enum": ["ALLOCATING", "ACTIVE", "SUSPENDED", "RELEASING", "RELEASED", "GC_CLAIMED", "FAILED"], "description": "SUSPENDED preserves authorized recovery snapshots during approval waits; RELEASED/GC_CLAIMED/FAILED are terminal (state machine authoritative). GC_CLAIMED requires all operation/checkpoint refs resolved."},
+    "active_operation_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Unresolved in-flight operations; block GC and release until reconciled."},
+    "checkpoint_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Checkpoint refs still protecting workspace content; block GC until resolved."},
+    "cancellation_epoch": {"type": "integer", "minimum": 0, "description": "Root cancellation/revocation epoch; new actions and grants are blocked after bump."}
+  },
+  "required": ["schema_version", "contract_id", "environment_id", "generation", "scope", "root_task_id", "run_id", "backend_ref", "image_digest", "deployment_recovery_generation", "workspace_manifest_ref", "lease_owner", "expires_at", "state", "active_operation_refs", "checkpoint_refs", "cancellation_epoch"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"const": "GC_CLAIMED"}}, "required": ["state"]},
+      "then": {"properties": {"active_operation_refs": {"maxItems": 0}, "checkpoint_refs": {"maxItems": 0}}}
+    }
+  ]
+}

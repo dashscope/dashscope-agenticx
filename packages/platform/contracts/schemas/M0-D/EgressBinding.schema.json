@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:EgressBinding:1",
+  "title": "EgressBinding",
+  "description": "Authorized network/output egress path enforced by EgressGuard at the trusted gateway (security spec §4.2/§4.3). Workers/untrusted code never send directly (direct_send_allowed const false); network send happens only after the DispatchClaim short transaction commits (send_timing const after_commit_only), never holding a long transaction waiting on the remote. Destinations are an explicit allowlist of refs; host/port/protocol, DNS resolution/rebinding, redirects, private-network destinations, cloud metadata and allowed callbacks are restricted by the gateway — checking only the HTTP domain is insufficient, tool request parameters carrying data are also checked. sender_binding is metadata only (mTLS/workload identity references verified out-of-band); there is deliberately NO wire token/signature field and no copyable bearer string. Restricted content is released only after verification (verify_then_release) or through segmented buffering with already-verified boundaries; sensitive fragments are never streamed first and DLP-checked last. output_blocked never rewrites a committed business success: the receipt and original action facts are preserved. Signed URLs bind object/purpose/TTL and declare their real revocation boundary; irrevocable already-sent URLs/downloads are residual risk with limited share scope/TTL.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "EgressBinding"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "binding_id": {"type": "string", "minLength": 1},
+    "egress_gateway_ref": {"type": "string", "minLength": 1, "description": "Trusted egress gateway/EgressGuard binding; the only send path for this binding."},
+    "channel": {"enum": ["model_endpoint", "tool_endpoint", "stream_output", "artifact_download", "signed_url", "notification", "telemetry_export"], "description": "Output destination kind. Pages/SSE/WebSocket, reports, downloads, OSS links, notifications, email, URL queries, third-party search, telemetry, audit and public contribution are all egress destinations; each is bound to allowed destinations and data policy."},
+    "allowed_destination_refs": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "Explicit destination allowlist refs (endpoint/host/port/protocol records); empty allowlist means nothing may be sent. Sandbox cannot expand it."},
+    "data_policy_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/PolicyRef", "description": "ExecutionDataPolicy revision/epoch governing this egress path."},
+    "allowed_classifications": {"type": "array", "minItems": 1, "items": {"$ref": "urn:agenticx:contract:M0-D:DataEnvelope:1#/properties/classification"}, "description": "DataEnvelope labels releasable through this binding; unknown classification fails closed. Authorization to see a summary never implies authorization to see the body."},
+    "send_timing": {"const": "after_commit_only", "description": "Network send only after the unique DispatchClaim commit; PREPARED has no send right and a committed claim is the local in-flight boundary, not proof of remote receipt."},
+    "direct_send_allowed": {"const": false, "description": "Worker/untrusted code can never bypass the gateway to business/model network."},
+    "sender_binding": {
+      "type": "object",
+      "description": "Verified sender binding metadata only (mTLS/workload identity); the wire credential is issued out-of-band and bound to this identity, never stored or copied here. Request-body tenant/actor claims are never trusted.",
+      "properties": {
+        "mtls_required": {"type": "boolean"},
+        "workload_identity_ref": {"type": "string", "minLength": 1, "description": "Reference to the workload/mTLS identity record."},
+        "verified_binding_ref": {"type": "string", "minLength": 1, "description": "Reference to the verified sender-binding record checked on every send/callback."}
+      },
+      "required": ["mtls_required", "workload_identity_ref", "verified_binding_ref"],
+      "additionalProperties": false
+    },
+    "release_mode": {"enum": ["verify_then_release", "segmented_verified_buffer"], "description": "Strict content policy: whole-segment verification before output, or segmented buffering whose released boundaries are already verified. Progress may show authorized metadata first; body tokens are never promised immediately visible, and unverified content is never sent first for response experience."},
+    "url_ttl_seconds": {"type": ["integer", "null"], "minimum": 1, "description": "Signed-URL object/purpose-bound TTL; required for channel signed_url."},
+    "url_revocable": {"type": ["boolean", "null"], "description": "Whether access revocation is actually supported for issued URLs; required for channel signed_url. Irrevocable already-sent URLs are declared residual risk with limited share scope/TTL."},
+    "revocation_epoch": {"type": "integer", "minimum": 0, "description": "Scope revocation epoch at binding; current epoch re-verified at every output release. Revocation stops new sends; committed claims are potential in-flight and are best-effort interrupted/reconciled, never claimed atomically recalled."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "binding_id", "egress_gateway_ref", "channel", "allowed_destination_refs", "data_policy_ref", "allowed_classifications", "send_timing", "direct_send_allowed", "sender_binding", "release_mode", "url_ttl_seconds", "url_revocable", "revocation_epoch", "created_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"channel": {"enum": ["model_endpoint", "tool_endpoint"]}}, "required": ["channel"]},
+      "then": {"properties": {"sender_binding": {"properties": {"mtls_required": {"const": true}}}}}
+    },
+    {
+      "if": {"properties": {"channel": {"const": "signed_url"}}, "required": ["channel"]},
+      "then": {"required": ["url_ttl_seconds", "url_revocable"], "properties": {"url_ttl_seconds": {"type": "integer", "minimum": 1}, "url_revocable": {"type": "boolean"}}}
+    }
+  ]
+}

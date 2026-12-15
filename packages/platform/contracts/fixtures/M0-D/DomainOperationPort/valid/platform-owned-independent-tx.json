@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "contract_id": "DomainOperationPort",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "port_id": "port-platform-ledger-001",
+  "revision": 1,
+  "host_ref": "host-reference-full-001",
+  "operation_whitelist": [
+    {
+      "operation_ref": "append_ledger_entry",
+      "parameter_schema_ref": {"ref": "obj://schemas/ledger/append/input/1", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+      "output_schema_ref": {"ref": "obj://schemas/ledger/append/output/1", "digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"}
+    }
+  ],
+  "resource_acl_ref": "acl://ledger/workspace-acl",
+  "trusted_identity_source_ref": "idp://t-1/enterprise-idp",
+  "authorization_evidence_ref": "obj://auth-evidence/port-platform-ledger-001/rev1",
+  "evidence_valid_until": "2026-12-15T08:30:00Z",
+  "receipt_query_ref": "proc://ledger/receipt-by-execution-ref",
+  "compensate_ref": null,
+  "failure_semantics_ref": "map://ledger/exceptions-to-business-failure",
+  "shared_uow_supported": false,
+  "uow_protocol_ref": null,
+  "process_owner": "platform_component",
+  "close_owner": "platform_component",
+  "idempotent_close": true,
+  "gateway_enforced": true,
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-15T08:00:00Z"
+}

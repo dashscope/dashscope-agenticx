@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "contract_id": "DispatchClaim",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "claim_id": "claim-0003",
+  "action_id": "act-0003",
+  "attempt_id": "att-0003-1",
+  "run_id": "run-0001",
+  "fencing_token": 3,
+  "deployment_recovery_generation": 0,
+  "revocation_epoch": 2,
+  "authorization_evidence_ref": "authz-evidence-0003",
+  "approval_ref": "appr-0002",
+  "budget_reservation_ref": "res-0003",
+  "sender_binding": "sender-binding://trusted-sender-0001",
+  "state": "SEND_CONFIRMED",
+  "claimed_at": "2026-12-15T08:00:00Z",
+  "expires_at": "2026-12-15T08:05:00Z",
+  "proof_ref": null
+}

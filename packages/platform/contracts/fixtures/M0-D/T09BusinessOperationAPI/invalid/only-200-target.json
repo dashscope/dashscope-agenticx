@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "contract_id": "T09BusinessOperationAPI",
+  "api_id": "t09-bad-only200",
+  "business_system": "crm",
+  "idempotency_domain": "crm:t-1",
+  "payload_digest_algorithm": "sha256",
+  "operation_ledger_ddl_ref": {"ref": "obj://ddl/t09/operation_ledger.sql", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "business_tx_order": ["platform_tx", "sender_tx", "business_tx", "receipt_tx"],
+  "error_model": {"code": "backend_failed", "http_status": 500, "message": "unified error", "retryable": false, "correlation_id": "corr-bad-only200"},
+  "operations": [
+    {
+      "kind": "preview",
+      "method": "GET",
+      "path": "/v1/tickets/assign/preview",
+      "request_schema_ref": "urn:agenticx:schema:t09:preview-request:1",
+      "response_schema_ref": "urn:agenticx:schema:t09:preview-response:1",
+      "canonicalization": "RFC8785 JCS",
+      "normalized_payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "identity": {"subject_type": "delegated_user", "resource": "ticket/project", "action": "preview", "purpose": "business", "requires_approval": false, "separate_capability": null},
+      "params": [{"name": "project_id", "type": "str"}],
+      "operation_id": {"generator": "caller", "domain": "crm:t-1", "unique_constraint": "uq_operation(domain, operation_id)"},
+      "idempotency": {"key": "op-crm-assign-0001", "domain": "crm:t-1", "payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+      "error_model": {"code": "preview_validation_failed", "http_status": 422, "message": "validation failed", "retryable": false, "correlation_id": "corr-bad-only200-op"},
+      "errors": [],
+      "tx_ownership": "read_snapshot",
+      "reversibility": "none",
+      "description": "Target that only returns 200 with no declared errors must be rejected."
+    }
+  ]
+}

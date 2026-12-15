@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "contract_id": "PlatformAPIContract",
+  "catalog_id": "api-catalog-m0d",
+  "revision": 1,
+  "delivery_wave": "API-D",
+  "interfaces": [
+    {
+      "name": "upload_attachment",
+      "description": "Attachment upload under ObjectStore STAGING→COMMITTED; only COMMITTED references are valid, digest verified.",
+      "wave": "API-D",
+      "path": "/api/v1/tasks/{task_id}/attachments",
+      "method": "POST",
+      "interface_kind": "attachment_upload",
+      "request_schema_ref": "openapi://M0-D/artifacts/upload-request:1",
+      "response_schema_ref": "openapi://M0-D/artifacts/object-ref-response:1",
+      "error_model_ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel",
+      "errors": [
+        {"code": "lease_expired", "http_status": 409, "retryable": false, "retry_condition": null},
+        {"code": "digest_mismatch", "http_status": 422, "retryable": false, "retry_condition": null}
+      ],
+      "authorization": {
+        "allowed_subject_types": ["human", "service"],
+        "service_identity_ref": "identity://artifact-broker",
+        "tenant_workspace_enforced": true,
+        "resource": "attachment",
+        "action": "upload",
+        "purposes": ["business"],
+        "approval_separation": {"approver_cannot_be_requester": true, "approval_binds_payload_digest": true, "approval_expands_acl": false},
+        "independent_capabilities": [],
+        "denial_policy": {"non_sensitive_message": true, "cross_tenant_details": false, "body_content_in_message": false, "details_ref_separately_authorized": true, "existence_oracle": "uniform_denial"}
+      },
+      "pagination": null,
+      "event_cursor": null,
+      "attachment_flow": {"upload_protocol": "staging_then_committed", "digest_verified": true, "signed_url_ttl_seconds": 300, "signed_url_revocable": true, "artifact_policy_ref": "edp-0001", "residual_risk_ack_ref": null},
+      "idempotency": {"key_schema_ref": "urn:agenticx:contract:common:core:1#/$defs/IdempotencyKey", "generated_by": "caller", "domain": "attachment-upload", "ttl_seconds": 86400, "expired_key_behavior": "reject", "same_key_different_payload": "conflict", "concurrent_same_key": "single_winner_replay"},
+      "retry": null,
+      "returns_safe_refs_only": false
+    },
+    {
+      "name": "download_artifact",
+      "description": "Artifact download via signed URL; irrevocable already-sent content is declared residual risk with limited share scope/TTL.",
+      "wave": "API-D",
+      "path": "/api/v1/artifacts/{artifact_id}/download",
+      "method": "GET",
+      "interface_kind": "artifact_download",
+      "request_schema_ref": null,
+      "response_schema_ref": "openapi://M0-D/artifacts/signed-url-response:1",
+      "error_model_ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel",
+      "errors": [
+        {"code": "egress_denied", "http_status": 403, "retryable": false, "retry_condition": null},
+        {"code": "not_found", "http_status": 404, "retryable": false, "retry_condition": null}
+      ],
+      "authorization": {
+        "allowed_subject_types": ["human", "service"],
+        "service_identity_ref": "identity://artifact-broker",
+        "tenant_workspace_enforced": true,
+        "resource": "artifact",
+        "action": "download",
+        "purposes": ["business"],
+        "approval_separation": {"approver_cannot_be_requester": true, "approval_binds_payload_digest": true, "approval_expands_acl": false},
+        "independent_capabilities": ["body_read"],
+        "denial_policy": {"non_sensitive_message": true, "cross_tenant_details": false, "body_content_in_message": false, "details_ref_separately_authorized": true, "existence_oracle": "uniform_denial"}
+      },
+      "pagination": null,
+      "event_cursor": null,
+      "attachment_flow": {"upload_protocol": "staging_then_committed", "digest_verified": true, "signed_url_ttl_seconds": 120, "signed_url_revocable": false, "artifact_policy_ref": "edp-0001", "residual_risk_ack_ref": "risk-ack-0001"},
+      "idempotency": null,
+      "retry": null,
+      "returns_safe_refs_only": false
+    },
+    {
+      "name": "export_case_evidence",
+      "description": "Security case evidence export/investigation; independent capabilities, summary access never implies body access, admins do not default to cross-tenant investigation.",
+      "wave": "API-D",
+      "path": "/api/v1/security/cases/{case_id}/evidence-export",
+      "method": "GET",
+      "interface_kind": "query",
+      "request_schema_ref": null,
+      "response_schema_ref": "openapi://M0-D/security/evidence-export-response:1",
+      "error_model_ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel",
+      "errors": [
+        {"code": "unauthorized", "http_status": 403, "retryable": false, "retry_condition": null}
+      ],
+      "authorization": {
+        "allowed_subject_types": ["human"],
+        "service_identity_ref": null,
+        "tenant_workspace_enforced": true,
+        "resource": "security_case_evidence",
+        "action": "export",
+        "purposes": ["security_analysis"],
+        "approval_separation": {"approver_cannot_be_requester": true, "approval_binds_payload_digest": true, "approval_expands_acl": false},
+        "independent_capabilities": ["export", "investigation", "body_read"],
+        "denial_policy": {"non_sensitive_message": true, "cross_tenant_details": false, "body_content_in_message": false, "details_ref_separately_authorized": true, "existence_oracle": "non_sensitive_reason"}
+      },
+      "pagination": null,
+      "event_cursor": null,
+      "attachment_flow": null,
+      "idempotency": null,
+      "retry": null,
+      "returns_safe_refs_only": false
+    },
+    {
+      "name": "contain_incident",
+      "description": "Deterministic containment by an authorized controller; disposition is an independent capability, model proposals never execute directly, failure is ACTION_FAILED not CONTAINED.",
+      "wave": "API-D",
+      "path": "/api/v1/security/incidents/{incident_id}/contain",
+      "method": "POST",
+      "interface_kind": "command",
+      "request_schema_ref": "openapi://M0-D/security/contain-request:1",
+      "response_schema_ref": "openapi://M0-D/security/containment-response:1",
+      "error_model_ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel",
+      "errors": [
+        {"code": "action_failed", "http_status": 409, "retryable": false, "retry_condition": null},
+        {"code": "unauthorized", "http_status": 403, "retryable": false, "retry_condition": null}
+      ],
+      "authorization": {
+        "allowed_subject_types": ["human", "service"],
+        "service_identity_ref": "identity://containment-controller",
+        "tenant_workspace_enforced": true,
+        "resource": "security_incident",
+        "action": "contain",
+        "purposes": ["security_analysis"],
+        "approval_separation": {"approver_cannot_be_requester": true, "approval_binds_payload_digest": true, "approval_expands_acl": false},
+        "independent_capabilities": ["disposition"],
+        "denial_policy": {"non_sensitive_message": true, "cross_tenant_details": false, "body_content_in_message": false, "details_ref_separately_authorized": true, "existence_oracle": "uniform_denial"}
+      },
+      "pagination": null,
+      "event_cursor": null,
+      "attachment_flow": null,
+      "idempotency": {"key_schema_ref": "urn:agenticx:contract:common:core:1#/$defs/IdempotencyKey", "generated_by": "caller", "domain": "incident-contain", "ttl_seconds": 3600, "expired_key_behavior": "reject", "same_key_different_payload": "conflict", "concurrent_same_key": "single_winner_replay"},
+      "retry": null,
+      "returns_safe_refs_only": false
+    }
+  ]
+}

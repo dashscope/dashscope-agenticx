@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "contract_id": "Candidate",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "candidate_id": "cand-0005",
+  "candidate_type": "SKILL",
+  "source_records": ["oracle://business-result/task-0003/run-0003"],
+  "content_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "permission_diff_ref": {"ref": "obj://learning/cand-0005/permission-diff"},
+  "test_set_ref": {"ref": "obj://evaluation/testset/skill-regression-v1"},
+  "evaluation_ref": {"ref": "obj://evaluation/report/cand-0005"},
+  "review": {"reviewer": {"actor_id": "svc://learning-review-0001", "actor_type": "service", "execution_identity": "worker://learning-queue-0003"}, "decision": "REJECTED", "reason": "requested capability exceeds the effective grant"},
+  "version": 2,
+  "base_skill_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+  "state": "REJECTED",
+  "rejection_reason": "permission_diff_beyond_effective_grant",
+  "provenance": "generated",
+  "created_at": "2026-12-15T08:40:00Z",
+  "updated_at": "2026-12-15T09:10:00Z"
+}

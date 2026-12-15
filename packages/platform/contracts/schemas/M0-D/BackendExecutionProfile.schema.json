@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:BackendExecutionProfile:1",
+  "title": "BackendExecutionProfile",
+  "description": "Per-backend execution/recovery contract (business plugin spec §8.3, readiness spec §8). Generated code gets a READ-ONLY gateway by default; only reviewed fixed programs may use a bounded pre-authorized StepManifest whose inner calls bind parent_action_id, stable step_key/invocation_id and argument digests with a per-step result ledger — recovery reuses confirmed results and the original operation, never re-executes confirmed steps under a new Run/random invocation id. Dynamic inner approval (sandbox/MCP in-process RPC hitting a new approval) is NOT the host RunSuspendRequest: v1.1 returns CONTROL_UNSUPPORTED BEFORE inner dispatch, records the denial, keeps existing success facts and fails/holds the outer action explicitly — never claims the RPC is safely suspended, never redoes from scratch. Recovery capabilities are separated: completed_workspace_restore (file snapshots do NOT restore Python locals/program counter), live_process_reattach, step_replay; any claimed support requires verification evidence, and process loss without a re-entry protocol rejects continuation instead of silently replaying. isolated_sandbox requires verified isolation — a backend that cannot deliver declared isolation rejects execution, never downgrades to host execution. Untrusted code in sandbox/reference environments holds only short-lived GatewayInvocationGrant (M0-B), never business DB/API or admin keys. Environment lease/generation/reattach/root-cancel/GC are owned by EnvironmentManager/SandboxSupervisor independent of API/Worker processes (interface semantics).",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "BackendExecutionProfile"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "profile_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "execution_mode": {"enum": ["trusted_connector_service", "isolated_sandbox", "reference_environment", "host_domain_port"], "description": "reference_environment (J12) manages real processes/persistent state but does NOT prove production isolation; trusted connector services and agent-code roles stay separate."},
+    "isolation_verified": {"type": "boolean", "description": "Must be true for isolated_sandbox; cooperative coroutine cancellation is never called OS isolation."},
+    "generated_code_gateway": {"enum": ["read_only", "bounded_preauthorized_steps"], "description": "Default read_only gateway/controlled-compute products; bounded_preauthorized_steps only for reviewed fixed programs."},
+    "step_manifest_ref": {"type": ["string", "null"], "description": "Reviewed StepManifest reference; required for bounded_preauthorized_steps."},
+    "step_review_ref": {"type": ["string", "null"], "description": "Review record for the fixed program; required for bounded_preauthorized_steps."},
+    "stable_step_keys_required": {"const": true, "description": "Inner invocations bind parent_action_id + stable step_key/invocation_id + argument digest; gateway checks call order/identity/target."},
+    "parent_action_binding_required": {"const": true},
+    "confirmed_step_result_reuse": {"const": true, "description": "Recovery reuses confirmed step results and the original operation; changing Run or randomizing invocation ids to re-execute confirmed steps is forbidden."},
+    "dynamic_inner_approval_policy": {"const": "CONTROL_UNSUPPORTED", "description": "Structured pre-dispatch rejection code for new inner approval needs; not waiting_approval, no claimed RPC suspension. Future dynamic inner approval requires a separately signed RPC-suspend/re-entry/process-failure protocol."},
+    "workspace_restore_supported": {"type": "boolean", "description": "completed_workspace_restore: file/workspace snapshot restore only; never implies arbitrary program continuation."},
+    "live_reattach_supported": {"type": "boolean", "description": "live_process_reattach: reattach to a still-live managed process."},
+    "step_replay_supported": {"type": "boolean", "description": "step_replay: re-run unconfirmed steps from the ledger with original operations; confirmed steps are reused, not replayed."},
+    "recovery_verification_ref": {"type": ["string", "null"], "description": "Verification evidence; required when ANY recovery capability is claimed true. Unverified capabilities must not be marked supported."},
+    "gateway_grant_required": {"type": "boolean", "description": "Must be true for isolated_sandbox/reference_environment: untrusted code holds only short-lived GatewayInvocationGrant bound to generation/scope/sender; code network reaches only the controlled gateway/artifact broker."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "profile_id", "revision", "execution_mode", "isolation_verified", "generated_code_gateway", "stable_step_keys_required", "parent_action_binding_required", "confirmed_step_result_reuse", "dynamic_inner_approval_policy", "workspace_restore_supported", "live_reattach_supported", "step_replay_supported", "gateway_grant_required", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"execution_mode": {"const": "isolated_sandbox"}}, "required": ["execution_mode"]},
+      "then": {"properties": {"isolation_verified": {"const": true}}}
+    },
+    {
+      "if": {"properties": {"generated_code_gateway": {"const": "bounded_preauthorized_steps"}}, "required": ["generated_code_gateway"]},
+      "then": {
+        "properties": {"step_manifest_ref": {"type": "string", "minLength": 1}, "step_review_ref": {"type": "string", "minLength": 1}},
+        "required": ["step_manifest_ref", "step_review_ref"]
+      }
+    },
+    {
+      "if": {"properties": {"execution_mode": {"enum": ["isolated_sandbox", "reference_environment"]}}, "required": ["execution_mode"]},
+      "then": {"properties": {"gateway_grant_required": {"const": true}}}
+    },
+    {
+      "if": {
+        "anyOf": [
+          {"properties": {"workspace_restore_supported": {"const": true}}, "required": ["workspace_restore_supported"]},
+          {"properties": {"live_reattach_supported": {"const": true}}, "required": ["live_reattach_supported"]},
+          {"properties": {"step_replay_supported": {"const": true}}, "required": ["step_replay_supported"]}
+        ]
+      },
+      "then": {"required": ["recovery_verification_ref"], "properties": {"recovery_verification_ref": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

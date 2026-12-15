@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:DispatchClaim:1",
+  "title": "DispatchClaim",
+  "description": "Unique per-attempt send claim owned by TrustedSender (plan §4.3.1, failure-window matrix). PREPARED has no send right: TrustedSender atomically CAS-claims in a short transaction re-verifying fencing, approval, authorization-evidence freshness, revocation epoch, recovery generation and budget reservation. The claim commit is the LOCAL in-flight linearization point, not proof of remote send or receipt. After a revocation commit no new claims may be issued; already-claimed unsent requests are potentially in-flight and enter reconciliation, never assumed cancelled. UNKNOWN is reconciled, never auto-retried as FAILED. NoSendProof is per-attempt: it proves only this attempt did not send and never negates other claimed requests.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "DispatchClaim"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "claim_id": {"type": "string", "minLength": 1},
+    "action_id": {"type": "string", "minLength": 1, "description": "Logical ToolAction id; the claim is unique per attempt of the action."},
+    "attempt_id": {"type": "string", "minLength": 1, "description": "Execution attempt identity; NoSendProof and metering attach per attempt."},
+    "run_id": {"type": "string", "minLength": 1},
+    "fencing_token": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/FencingToken"},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration"},
+    "revocation_epoch": {"type": "integer", "minimum": 0, "description": "Epoch re-verified at claim time; claims after a revocation commit are forbidden."},
+    "authorization_evidence_ref": {"type": "string", "minLength": 1, "description": "Ref to authorization evidence with revision/observed_at/valid_until; freshness re-verified at claim, stale evidence rejects."},
+    "approval_ref": {"type": ["string", "null"], "description": "Approval fact ref when the action required approval; null for approval-free reads."},
+    "budget_reservation_ref": {"type": "string", "minLength": 1, "description": "Budget reservation checked at claim; admission control, not an absolute vendor billing cap."},
+    "sender_binding": {"type": "string", "minLength": 1, "description": "TrustedSender workload identity binding; matched against mTLS/workload identity, never a copyable bearer string."},
+    "state": {"enum": ["CLAIMED", "SEND_CONFIRMED", "SEND_FAILED_DEFINITE", "UNKNOWN", "NO_SEND_PROVEN"], "description": "CLAIMED = locally in-flight (potentially sent); SEND_FAILED_DEFINITE = definite failure (e.g. before send); UNKNOWN = post-send uncertainty, reconcile; NO_SEND_PROVEN requires a per-attempt proof_ref."},
+    "claimed_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "expires_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp", "description": "Claim expiry; expiry never proves no-send — reconciliation or NoSendProof decides."},
+    "proof_ref": {"type": ["string", "null"], "description": "NoSendProof record ref for this attempt only; required when state is NO_SEND_PROVEN, null otherwise."}
+  },
+  "required": ["schema_version", "contract_id", "scope", "claim_id", "action_id", "attempt_id", "run_id", "fencing_token", "deployment_recovery_generation", "revocation_epoch", "authorization_evidence_ref", "approval_ref", "budget_reservation_ref", "sender_binding", "state", "claimed_at", "expires_at", "proof_ref"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"const": "NO_SEND_PROVEN"}}, "required": ["state"]},
+      "then": {"properties": {"proof_ref": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

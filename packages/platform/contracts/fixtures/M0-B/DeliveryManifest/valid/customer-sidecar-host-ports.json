@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract_id": "DeliveryManifest",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "delivery_id": "dlv-0002",
+  "profile": "customer_sidecar",
+  "required_components": [
+    {"component_ref": "comp://platform-api", "version_range": ">=1.1.0 <2.0.0"},
+    {"component_ref": "comp://worker", "version_range": ">=1.1.0 <2.0.0"}
+  ],
+  "required_services": ["svc://task", "svc://auth", "svc://audit", "svc://recovery"],
+  "required_stores": ["store://postgres/metadata", "store://oss/artifacts"],
+  "host_replaceable_ports": ["port://sso", "port://audit_sink", "port://object_store"],
+  "optional_management_web": false,
+  "optional_vendor_dependencies": ["vendor://dashscope/model-api"],
+  "capability_denials": [],
+  "artifact_digests": {
+    "comp://platform-api": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "comp://worker": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "version_marker": "1.1.0"
+}

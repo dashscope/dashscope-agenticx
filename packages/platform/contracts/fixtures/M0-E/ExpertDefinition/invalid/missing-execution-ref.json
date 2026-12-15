@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract_id": "ExpertDefinition",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "expert_id": "expert-0002",
+  "expert_version": "1.0.0",
+  "expert_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "task_scope": "Invoice reconciliation assistant.",
+  "inputs_ref": {"ref": "obj://schemas/expert-0002-inputs"},
+  "outputs_ref": {"ref": "obj://schemas/expert-0002-outputs"},
+  "tool_requirements": [{"ref": "obj://tools/finance-read"}],
+  "connection_requirements": ["conn://finance/read"],
+  "skill_refs": [],
+  "memory_policy_ref": {"ref": "obj://memory/policy-0002"},
+  "acceptance_ref": {"ref": "obj://acceptance/expert-0002"},
+  "owner": {"actor_id": "user-3", "actor_type": "human", "execution_identity": null},
+  "maintenance": {"requirements": "Missing execution_ref must be rejected.", "review_owner": {"actor_id": "user-4", "actor_type": "human", "execution_identity": null}},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "build_ref": "build://plans/bp-0004",
+  "seed": false,
+  "status": "APPROVED"
+}

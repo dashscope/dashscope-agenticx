@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "WriteProfileDedupWindow",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "profile_id": "wpd-0001",
+  "write_profile_ref": "bep-0001",
+  "tool_ref": "tool://crm/assign_tickets",
+  "dedup_key_domain": "crm:t-1",
+  "dedup_key_components": ["operation_id", "normalized_payload_digest", "target_ids", "expected_versions"],
+  "operation_id_generator": "caller",
+  "dedup_window_ttl_seconds": 86400,
+  "receipt_window_ttl_seconds": 604800,
+  "receipt_window_state": "OPEN",
+  "on_same_key_different_payload": "conflict_reject",
+  "on_unknown": "reconcile_no_auto_replay",
+  "permanent_content_dedup": false,
+  "receipt_query_authorization": "separate_minimal_identity",
+  "receipt_query_ref": "op://crm/receipt_query",
+  "closed_reason": null,
+  "error_model": {"code": "idempotency_conflict", "http_status": 409, "message": "same operation_id with different normalized payload/targets/versions", "retryable": false, "correlation_id": "corr-wpd-0001", "details_ref": "obj://conflict/wpd-0001"},
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-15T08:00:00Z"
+}

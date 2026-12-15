@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "BackendExecutionProfile",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "profile_id": "bep-sandbox-python-001",
+  "revision": 2,
+  "execution_mode": "isolated_sandbox",
+  "isolation_verified": true,
+  "generated_code_gateway": "bounded_preauthorized_steps",
+  "step_manifest_ref": "obj://step-manifests/report-export/1",
+  "step_review_ref": "review://programs/report-export-2026-12",
+  "stable_step_keys_required": true,
+  "parent_action_binding_required": true,
+  "confirmed_step_result_reuse": true,
+  "dynamic_inner_approval_policy": "CONTROL_UNSUPPORTED",
+  "workspace_restore_supported": true,
+  "live_reattach_supported": false,
+  "step_replay_supported": false,
+  "recovery_verification_ref": "evidence://t10b/workspace-restore-verified",
+  "gateway_grant_required": true,
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-16T08:00:00Z"
+}

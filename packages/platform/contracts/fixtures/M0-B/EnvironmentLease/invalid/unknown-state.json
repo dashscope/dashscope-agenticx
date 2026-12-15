@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "contract_id": "EnvironmentLease",
+  "environment_id": "env-0001",
+  "generation": 1,
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "root_task_id": "task-0001",
+  "run_id": "run-0001",
+  "backend_ref": "backend://sandbox/firecracker-0001",
+  "image_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "deployment_recovery_generation": 0,
+  "workspace_manifest_ref": null,
+  "lease_owner": "environment-manager",
+  "expires_at": "2026-12-15T09:00:00Z",
+  "state": "DESTROYED",
+  "active_operation_refs": [],
+  "checkpoint_refs": [],
+  "cancellation_epoch": 0
+}

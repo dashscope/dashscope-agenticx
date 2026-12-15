@@ -646,3 +646,148 @@ class TestLoadEvalSuite:
         path.write_text(json.dumps(data), encoding="utf-8")
         with pytest.raises(KeyError):
             load_eval_suite(path)
+
+
+# ---------------------------------------------------------------------------
+# load_eval_suite — versioned object format (B08 compatibility)
+# ---------------------------------------------------------------------------
+
+
+class TestLoadEvalSuiteObjectFormat:
+    def test_load_object_format(self, tmp_path):
+        data = {
+            "schema_version": 1,
+            "cases": [
+                {
+                    "name": "greeting",
+                    "input": "hello",
+                    "expects": ["helpful response"],
+                },
+            ],
+        }
+        path = tmp_path / "suite.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        cases = load_eval_suite(path)
+        assert len(cases) == 1
+        assert cases[0].name == "greeting"
+        assert cases[0].input == "hello"
+        assert cases[0].expects == ["helpful response"]
+        assert cases[0].expected_keywords == []
+        assert cases[0].max_turns == 10
+
+    def test_object_format_optional_fields(self, tmp_path):
+        data = {
+            "schema_version": 1,
+            "cases": [
+                {
+                    "name": "c1",
+                    "input": "q",
+                    "expected_keywords": ["hi"],
+                    "expected_tools": ["search"],
+                    "must_not_contain": ["error"],
+                    "max_turns": 3,
+                    "expects": ["a description"],
+                },
+            ],
+        }
+        path = tmp_path / "suite.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        case = load_eval_suite(path)[0]
+        assert case.expected_keywords == ["hi"]
+        assert case.expected_tools == ["search"]
+        assert case.must_not_contain == ["error"]
+        assert case.max_turns == 3
+        assert case.expects == ["a description"]
+
+    async def test_expects_are_descriptive_not_keyword_oracle(self, tmp_path):
+        """expects must never be scored as expected_keywords."""
+        data = {
+            "schema_version": 1,
+            "cases": [
+                {
+                    "name": "c1",
+                    "input": "q",
+                    "expects": ["phrase absent from response"],
+                },
+            ],
+        }
+        path = tmp_path / "suite.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        case = load_eval_suite(path)[0]
+        result = await EvalRunner().run_case(case, MockAgent(chunks=["hello"]))
+        assert case.expected_keywords == []
+        assert result.score == pytest.approx(1.0)
+
+    def test_unknown_schema_version_rejected(self, tmp_path):
+        path = tmp_path / "suite.json"
+        path.write_text(
+            json.dumps({"schema_version": 2, "cases": []}), encoding="utf-8"
+        )
+        with pytest.raises(ValueError, match="schema_version"):
+            load_eval_suite(path)
+
+    def test_missing_schema_version_rejected(self, tmp_path):
+        path = tmp_path / "suite.json"
+        path.write_text(json.dumps({"cases": []}), encoding="utf-8")
+        with pytest.raises(ValueError, match="schema_version"):
+            load_eval_suite(path)
+
+    def test_missing_cases_rejected(self, tmp_path):
+        path = tmp_path / "suite.json"
+        path.write_text(json.dumps({"schema_version": 1}), encoding="utf-8")
+        with pytest.raises(ValueError, match="cases"):
+            load_eval_suite(path)
+
+    def test_non_list_cases_rejected(self, tmp_path):
+        path = tmp_path / "suite.json"
+        path.write_text(
+            json.dumps({"schema_version": 1, "cases": {}}), encoding="utf-8"
+        )
+        with pytest.raises(ValueError, match="cases"):
+            load_eval_suite(path)
+
+    def test_scalar_top_level_rejected(self, tmp_path):
+        path = tmp_path / "suite.json"
+        path.write_text("42", encoding="utf-8")
+        with pytest.raises(ValueError):
+            load_eval_suite(path)
+
+    def test_object_format_missing_name_raises(self, tmp_path):
+        path = tmp_path / "suite.json"
+        path.write_text(
+            json.dumps({"schema_version": 1, "cases": [{"input": "q"}]}),
+            encoding="utf-8",
+        )
+        with pytest.raises(KeyError):
+            load_eval_suite(path)
+
+    def test_bundled_app_suites_load(self):
+        """Every bundled app eval.json must load with the compat loader."""
+        import dashscope_agenticx
+
+        apps_dir = Path(dashscope_agenticx.__file__).parent / "bundled_apps"
+        suites = sorted(apps_dir.glob("*/eval.json"))
+        assert suites, "no bundled eval suites found"
+        for suite in suites:
+            cases = load_eval_suite(suite)
+            assert cases, f"empty suite: {suite}"
+            for case in cases:
+                assert case.name and case.input
+
+    def test_catalog_suites_load(self):
+        """Expert catalog eval.json files load when EXPERTS_REPO_ROOT is set."""
+        import os
+
+        root = os.environ.get("EXPERTS_REPO_ROOT")
+        if not root:
+            pytest.skip("EXPERTS_REPO_ROOT not set")
+        suites = sorted((Path(root) / "apps").glob("*/eval.json"))
+        assert suites, "no catalog eval suites found"
+        for suite in suites:
+            cases = load_eval_suite(suite)
+            assert cases, f"empty suite: {suite}"
+            for case in cases:
+                assert case.name and case.input
+                assert case.expected_keywords == [] or all(
+                    isinstance(k, str) for k in case.expected_keywords
+                )

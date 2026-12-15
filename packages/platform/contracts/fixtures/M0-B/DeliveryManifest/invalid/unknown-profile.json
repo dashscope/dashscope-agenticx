@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "contract_id": "DeliveryManifest",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "delivery_id": "dlv-bad-01",
+  "profile": "full_enterprise",
+  "required_components": [
+    {"component_ref": "comp://sdk-runtime", "version_range": ">=1.1.0 <2.0.0"}
+  ],
+  "required_services": [],
+  "required_stores": ["store://local/fs"],
+  "host_replaceable_ports": [],
+  "optional_management_web": false,
+  "optional_vendor_dependencies": [],
+  "capability_denials": [],
+  "artifact_digests": {
+    "comp://sdk-runtime": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+  },
+  "version_marker": "1.1.0"
+}

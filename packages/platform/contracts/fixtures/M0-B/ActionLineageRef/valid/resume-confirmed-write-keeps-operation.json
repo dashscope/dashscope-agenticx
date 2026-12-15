@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "contract_id": "ActionLineageRef",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "lineage_id": "lin-0001",
+  "logical_action_id": "act-0006",
+  "operation_id": "op-0001",
+  "origin_run_id": "run-0002",
+  "origin_attempt_id": "attempt-0002",
+  "origin_result_ref": {"ref": "obj://results/act-0006", "digest": "sha256:deadbeefcafebabe0123456789abcdefdeadbeefcafebabe0123456789abcdef"},
+  "origin_receipt_ref": "receipt://crm/rcpt-0001",
+  "retry_mode": "RESUME_CONFIRMED",
+  "new_run_id": "run-0009",
+  "new_attempt_id": "attempt-0009",
+  "policy_ref": {"policy_ref": "policy://bundles/pb-0001", "policy_revision": 3, "revocation_epoch": 2}
+}

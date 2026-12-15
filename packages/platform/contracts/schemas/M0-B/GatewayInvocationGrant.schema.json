@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:GatewayInvocationGrant:1",
+  "title": "GatewayInvocationGrant",
+  "description": "Short-lived secret grant metadata held ONLY by the untrusted sandbox (plan §6.3.2). The grant itself is a secret: it never enters prompts, logs, checkpoint plaintext or the browser. This record is metadata only — there is deliberately NO token/signature field here; the wire token is issued out-of-band by the trusted GatewayAuthService and bound to sender_binding (mTLS/workload identity), never a copyable bearer string alone. Renewal is only requested by an active Manager/Worker; the sandbox can never self-expand tools/roles. Rebuild after recovery re-issues a fresh grant against the current deployment_recovery_generation; expired tokens are never restored from checkpoint. The token is an entry credential for the gateway only and never replaces the final business Guard: every callback re-verifies run/fencing, environment generation, root cancellation, permission/binding and budget.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "GatewayInvocationGrant"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "jti": {"type": "string", "minLength": 1, "description": "Unique grant id; revocation and replay checks key on it."},
+    "issuer": {"type": "string", "minLength": 1, "description": "Trusted GatewayAuthService identity that issued the grant."},
+    "audience": {"const": "tool-gateway", "description": "Grants are only valid at the tool gateway; never accepted by other services."},
+    "expires_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration"},
+    "actor": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef"},
+    "root_task_id": {"type": "string", "minLength": 1, "description": "Root task; root cancellation immediately blocks new calls."},
+    "run_id": {"type": "string", "minLength": 1, "description": "Active run authorizing this grant; verified with fencing on every callback."},
+    "sandbox_id": {"type": "string", "minLength": 1},
+    "environment_generation": {"type": "integer", "minimum": 0, "description": "Lease/environment generation; a generation change revokes the grant."},
+    "sender_binding": {"type": "string", "minLength": 1, "description": "Reference to the verified sender binding (mTLS/workload identity) that must match on the internal RPC callback; request-body tenant/actor/tool claims are never trusted."},
+    "allowed_tool_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "Explicit tool allowlist; sandbox cannot expand it."},
+    "allowed_binding_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "ConnectionBinding versions the grant may use; empty means no binding-backed calls."},
+    "backend_execution_profile_ref": {"type": "string", "minLength": 1, "description": "BackendExecutionProfile in force for connector-side execution."},
+    "budget": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/BudgetRef"},
+    "fencing_token": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/FencingToken"},
+    "revocation_epoch": {"type": "integer", "minimum": 0, "description": "Scope revocation epoch at issuance; stale epochs are rejected."},
+    "issued_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "jti", "issuer", "audience", "expires_at", "deployment_recovery_generation", "actor", "root_task_id", "run_id", "sandbox_id", "environment_generation", "sender_binding", "allowed_tool_refs", "allowed_binding_refs", "backend_execution_profile_ref", "budget", "fencing_token", "revocation_epoch", "issued_at"],
+  "additionalProperties": false
+}

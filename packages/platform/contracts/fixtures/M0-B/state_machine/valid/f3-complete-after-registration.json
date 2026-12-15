@@ -1,0 +1,1 @@
+{"entity": "SuspensionRecord", "from": "WAITING", "trigger": "completion_side_wakeup", "to": "WAKE_PENDING"}

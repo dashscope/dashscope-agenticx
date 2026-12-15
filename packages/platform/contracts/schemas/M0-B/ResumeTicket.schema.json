@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:ResumeTicket:1",
+  "title": "ResumeTicket",
+  "description": "Resume authorization constructed by a trusted worker from authoritative records (plan §4.3.6), never from client-supplied claims. Points at approval facts and never skips the final Guard: the gateway re-verifies approval, policy, resources and the new fencing token at resume. Already-completed actions reuse authorized readable results; changed arguments or target versions require re-approval; denial/expiry are handled as business states. target_revisions pins the resource versions that must still hold when the pending actions execute.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ResumeTicket"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "suspension_ref": {"type": "string", "minLength": 1, "description": "SuspensionRecord id this ticket resumes; recovery is unique per suspension ref/revision."},
+    "batch_ref": {"type": ["string", "null"], "description": "ToolBatchRecord batch_id when resuming into a tool batch; null otherwise."},
+    "pending_action_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Actions still to execute or safely resume; completed actions are not re-dispatched."},
+    "approval_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Authoritative approval fact refs; the ticket points at them, it does not replace the final Guard."},
+    "target_revisions": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Resource version pins re-checked at admission and by TrustedSender; changed versions require re-approval."},
+    "active_fencing_token": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/FencingToken", "description": "Fencing token verified active at resume; stale workers cannot resume after takeover."},
+    "issued_by": {"type": "string", "minLength": 1, "description": "Trusted worker execution identity that constructed the ticket from authoritative records; not the initiator attribution."},
+    "issued_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "expires_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp", "description": "Ticket expiry; expired tickets are rejected and handled as business states, never silently extended."}
+  },
+  "required": ["schema_version", "contract_id", "scope", "suspension_ref", "batch_ref", "pending_action_refs", "approval_refs", "target_revisions", "active_fencing_token", "issued_by", "issued_at", "expires_at"],
+  "additionalProperties": false
+}

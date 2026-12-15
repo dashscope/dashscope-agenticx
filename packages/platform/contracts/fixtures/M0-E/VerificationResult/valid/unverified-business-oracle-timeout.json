@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "contract_id": "VerificationResult",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "verification_id": "ver-0008",
+  "subject_ref": "candidate://skill-order-refund/0.4.0",
+  "oracle_type": "BUSINESS_ORACLE",
+  "result": "UNVERIFIED",
+  "checks": [],
+  "trusted_execution": {"isolated": false, "authorized": false, "executor_identity": null},
+  "timeout_ms": 45000,
+  "error": {
+    "code": "VERIFICATION_TIMEOUT",
+    "http_status": 504,
+    "message": "Business oracle did not return a receipt within the timeout budget; outcome stays UNVERIFIED and enters reconciliation, never blind retry.",
+    "retryable": false,
+    "retry_after_seconds": null,
+    "correlation_id": "corr-ver-0008",
+    "details_ref": null
+  },
+  "unverified_reason": "business_oracle_timeout: no receipt persisted before timeout; missing evidence follows the UNKNOWN protocol and is never scored as PASS or FAIL",
+  "evidence_refs": [],
+  "holdout_set_ref": {"ref": "obj://holdout/skill-order-refund/set-3"},
+  "created_at": "2026-12-15T11:00:00Z"
+}

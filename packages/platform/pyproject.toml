@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=84.1.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dashscope-agenticx-platform"
+version = "1.1.0.dev0"
+description = "AgenticX enterprise governance platform (customer component services, API, workers)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+# Runtime dependency is injected from the local checkout during development
+# (see README.md); the released platform will depend on Runtime >=1.1,<2.
+# Frozen dependency set is signed out in M0-B/B06 — do not add ad-hoc deps.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "jsonschema>=4.21"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

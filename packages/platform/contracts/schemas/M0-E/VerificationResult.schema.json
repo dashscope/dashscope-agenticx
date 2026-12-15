@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:VerificationResult:1",
+  "title": "VerificationResult",
+  "description": "Strict verification outcome for a candidate/skill/task (development plan §4.5, skills spec §7, m0 spec §9). Model text can NEVER masquerade as business evidence: 'the model claims success' is not verified, and natural-language `expects` descriptions never auto-become keyword oracles. Deterministic checks (tool behavior, structured file/result, forbidden content) are the minimum verification surface; result PASS requires at least one check with passed=true backed by a stored evidence ObjectRef (model-claimed success without evidence is rejected by the allOf invariant). COMMAND_ORACLE only accepts authorized trusted tests run through controlled execution: trusted_execution.authorized AND trusted_execution.isolated must both be true. BUSINESS_ORACLE/USER_CONFIRMATION results come from business receipts/user confirmation within their applicable scope, never from generation-side self-report. UNVERIFIED is a first-class outcome and must carry a non-null unverified_reason (e.g. oracle unavailable, timeout, insufficient authorization); it is never silently scored as PASS or FAIL. holdout_set_ref points to the independent holdout set: development trajectories and holdout are separated and the generation process must NOT read scoring answers (skills spec §7 anti-contamination; enforced by holdout access authorization, not expressible here). error uses the shared ErrorModel; retryable is never blanket-true and safe retry conditions must be stated. Cross-field time ordering and evidence ACL re-verification are enforced by the verification service, not by JSON Schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "VerificationResult"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "verification_id": {"type": "string", "minLength": 1},
+    "subject_ref": {"type": "string", "minLength": 1, "description": "Candidate/skill/task being verified (e.g. candidate://skill-x/0.3.0); fixed version/digest, never main/latest."},
+    "oracle_type": {"enum": ["DETERMINISTIC_RULE", "STRUCTURED_FILE", "TOOL_BEHAVIOR", "FORBIDDEN_CONTENT", "COMMAND_ORACLE", "BUSINESS_ORACLE", "USER_CONFIRMATION"], "description": "Oracle family. DETERMINISTIC_RULE/STRUCTURED_FILE/TOOL_BEHAVIOR/FORBIDDEN_CONTENT are the deterministic minimum; COMMAND_ORACLE requires authorized+isolated trusted execution; BUSINESS_ORACLE/USER_CONFIRMATION apply only within their evidenced scope."},
+    "result": {"enum": ["PASS", "FAIL", "UNVERIFIED"], "description": "Strict three-valued outcome. PASS requires an evidenced passed check; UNVERIFIED requires unverified_reason and is never coerced to PASS/FAIL."},
+    "checks": {
+      "type": "array",
+      "description": "Individual deterministic/oracle checks. May be empty for UNVERIFIED (nothing could be executed); PASS requires >=1 passed check with evidence_ref.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "check_id": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["tool_behavior", "structured_result", "forbidden_content", "command", "business_receipt"], "description": "Deterministic check kinds are the minimum; business_receipt carries business-oracle/user-confirmation evidence, never model prose."},
+          "passed": {"type": "boolean"},
+          "evidence_ref": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "null"}], "description": "Stored evidence for this check; null means no evidence was captured (a passed check without evidence can never support PASS)."},
+          "detail": {"type": ["string", "null"], "description": "Non-sensitive human-readable detail; never inlines bodies, secrets or cross-tenant content."}
+        },
+        "required": ["check_id", "kind", "passed", "evidence_ref", "detail"],
+        "additionalProperties": false
+      }
+    },
+    "trusted_execution": {
+      "type": "object",
+      "description": "Controlled-execution facts for command oracles. COMMAND_ORACLE requires authorized=true AND isolated=true; executor_identity records the worker execution identity separately and never steals initiator attribution.",
+      "properties": {
+        "isolated": {"type": "boolean"},
+        "authorized": {"type": "boolean"},
+        "executor_identity": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef"}, {"type": "null"}]}
+      },
+      "required": ["isolated", "authorized", "executor_identity"],
+      "additionalProperties": false
+    },
+    "timeout_ms": {"type": "integer", "minimum": 0, "description": "Verification execution timeout budget in milliseconds; 0 means no additional wait budget."},
+    "error": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel"}, {"type": "null"}], "description": "Unified error when verification could not complete; null on normal PASS/FAIL paths."},
+    "unverified_reason": {"type": ["string", "null"], "minLength": 1, "description": "Required non-null when result=UNVERIFIED (oracle unavailable, timeout, authorization gap, holdout inaccessible)."},
+    "evidence_refs": {"type": "array", "items": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, "description": "Aggregate stored evidence references for the whole verification; references only, never inline bodies or scoring answers."},
+    "holdout_set_ref": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "null"}], "description": "Independent holdout set reference. Development trajectories and holdout are separate; the generation process must NOT read scoring answers (access control enforced by the holdout authorization service)."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "verification_id", "subject_ref", "oracle_type", "result", "checks", "trusted_execution", "timeout_ms", "error", "unverified_reason", "evidence_refs", "holdout_set_ref", "created_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"result": {"const": "UNVERIFIED"}}, "required": ["result"]},
+      "then": {"properties": {"unverified_reason": {"type": "string", "minLength": 1}}},
+      "description": "UNVERIFIED must state why; it is never a silent default."
+    },
+    {
+      "if": {"properties": {"oracle_type": {"const": "COMMAND_ORACLE"}}, "required": ["oracle_type"]},
+      "then": {"properties": {"trusted_execution": {"properties": {"authorized": {"const": true}, "isolated": {"const": true}}, "required": ["authorized", "isolated"]}}},
+      "description": "Command oracles only accept authorized trusted tests under controlled, isolated execution (plan §4.5)."
+    },
+    {
+      "if": {"properties": {"result": {"const": "PASS"}}, "required": ["result"]},
+      "then": {"properties": {"checks": {"minItems": 1, "contains": {"type": "object", "properties": {"passed": {"const": true}, "evidence_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}}, "required": ["passed", "evidence_ref"]}}}},
+      "description": "PASS requires at least one passed check backed by a stored evidence ObjectRef; model-claimed success without evidence is not verified."
+    }
+  ]
+}

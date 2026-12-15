@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "contract_id": "Candidate",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "candidate_id": "cand-9001",
+  "candidate_type": "SKILL",
+  "source_records": ["oracle://business-result/task-0003/run-0003"],
+  "content_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "permission_diff_ref": {"ref": "obj://learning/cand-9001/permission-diff"},
+  "test_set_ref": {"ref": "obj://evaluation/testset/skill-regression-v1"},
+  "evaluation_ref": {"ref": "obj://evaluation/report/cand-9001"},
+  "review": {"reviewer": {"actor_id": "user-0007", "actor_type": "human", "execution_identity": null}, "decision": "REJECTED", "reason": "capability diff beyond grant"},
+  "version": 2,
+  "base_skill_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+  "state": "REJECTED",
+  "rejection_reason": null,
+  "provenance": "generated",
+  "created_at": "2026-12-15T08:40:00Z",
+  "updated_at": "2026-12-15T09:10:00Z"
+}

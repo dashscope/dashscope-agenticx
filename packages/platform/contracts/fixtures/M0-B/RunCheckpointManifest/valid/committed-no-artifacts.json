@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "RunCheckpointManifest",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "task_id": "task-0001",
+  "run_id": "run-0002",
+  "deployment_recovery_generation": 0,
+  "revision": 1,
+  "previous_revision": null,
+  "fencing_token": 1,
+  "expert_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "tool_binding_revisions": {"tool://crm/query_customer": "1.2.0"},
+  "policy_revision": 5,
+  "execution_environment_ref": "env-0002",
+  "environment_generation": 1,
+  "workspace_revision": 4,
+  "model_history_ref": {"ref": "obj://model-history/run-0002/step-1", "digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210", "schema_version": 1},
+  "pending_action_refs": [],
+  "completed_result_refs": ["res-0003"],
+  "artifact_manifest_ref": null,
+  "content_digests": ["sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],
+  "state": "COMMITTED"
+}

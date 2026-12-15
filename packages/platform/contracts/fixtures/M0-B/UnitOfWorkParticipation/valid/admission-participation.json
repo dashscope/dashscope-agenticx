@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "contract_id": "UnitOfWorkParticipation",
+  "owner": "trusted-app-service",
+  "repositories": [
+    {"name": "ToolActionRepository", "operations": ["insert_prepared", "cas_state"], "implicit_commit": false, "tx_ownership": "caller_tx"},
+    {"name": "AuditRepository", "operations": ["record"], "implicit_commit": false, "tx_ownership": "caller_tx"},
+    {"name": "ReservationRepository", "operations": ["reserve", "release"], "implicit_commit": false, "tx_ownership": "caller_tx"},
+    {"name": "OutboxRepository", "operations": ["enqueue"], "implicit_commit": false, "tx_ownership": "caller_tx"}
+  ],
+  "rules": [
+    {"rule_id": "UoW-1", "statement": "Only the trusted application service begins/commits/rolls back; repositories never implicitly commit separately.", "enforced_by": "UnitOfWork protocol + participation tests"},
+    {"rule_id": "UoW-2", "statement": "ToolAction/Audit/Reservation/Outbox for admission commit together in one frozen transaction context.", "enforced_by": "M2/M4-A/M5-A multi-repository atomicity tests"},
+    {"rule_id": "UoW-3", "statement": "TrustedSender re-verifies fencing/approval/auth-freshness/epoch/generation in a separate short tx and CAS-claims the unique DispatchClaim; network send only after commit.", "enforced_by": "DispatchClaim contract + T06/J05"},
+    {"rule_id": "UoW-4", "statement": "Local file adapters keep legacy SDK semantics and never fake platform multi-repository atomic transactions; missing capability rejects, no local fallback.", "enforced_by": "capability rejection fixtures"},
+    {"rule_id": "UoW-5", "statement": "Checkpoint reference and Outbox row commit in the same DB transaction; cross-tx inconsistency is a negative test, not a supported recovery path.", "enforced_by": "publish protocol + failure-window fixtures"}
+  ],
+  "exit_protocol": {
+    "on_exception": "rollback the whole participation context; no partial repository commit survives",
+    "on_cancel": "rollback before commit; after commit, cancellation is a new authorized action, never a state rewind",
+    "on_close": "uncommitted transaction rolls back; resources owned per interface catalog resource_owner",
+    "network_send": "after_commit_only",
+    "remote_business_db": "independent_transaction_domain"
+  }
+}

@@ -1,0 +1,1 @@
+{"entity": "ToolAction", "from": "PREPARED", "trigger": "receipt_committed", "to": "SUCCEEDED"}

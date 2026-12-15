@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract_id": "ToolBatchRecord",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "run_id": "run-0001",
+  "step_id": "step-0003",
+  "batch_id": "batch-0001",
+  "assistant_message_ref": {"ref": "obj://messages/msg-0001", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "ordered_tool_call_ids": ["call-0001", "call-0002"],
+  "action_refs": ["act-0001", "act-0002"],
+  "arguments_digests": [
+    "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+  ],
+  "dispatch_mode": "parallel_readonly",
+  "terminal_result_refs": [],
+  "pending_action_refs": [],
+  "last_model_checkpoint_ref": {"ref": "obj://checkpoints/run-0001-cp-0004", "digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"},
+  "state": "COMPLETED",
+  "revision": 4,
+  "fencing_token": 3
+}

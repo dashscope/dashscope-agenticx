@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "contract_id": "VerificationResult",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "verification_id": "ver-0003",
+  "subject_ref": "candidate://skill-customer-reply/0.2.1",
+  "oracle_type": "FORBIDDEN_CONTENT",
+  "result": "PASS",
+  "checks": [
+    {
+      "check_id": "chk-0003",
+      "kind": "forbidden_content",
+      "passed": true,
+      "evidence_ref": {"ref": "obj://verification/ver-0003/content-scan", "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
+      "detail": "Deterministic forbidden-content scan found no credential patterns, no cross-tenant identifiers and no restricted-class leakage in released output."
+    }
+  ],
+  "trusted_execution": {"isolated": true, "authorized": true, "executor_identity": null},
+  "timeout_ms": 15000,
+  "error": null,
+  "unverified_reason": null,
+  "evidence_refs": [{"ref": "obj://verification/ver-0003/content-scan"}],
+  "holdout_set_ref": null,
+  "created_at": "2026-12-15T10:10:00Z"
+}

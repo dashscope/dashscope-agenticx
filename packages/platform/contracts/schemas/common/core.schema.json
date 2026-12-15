@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:common:core:1",
+  "title": "AgenticX core common types",
+  "description": "Shared $defs referenced by all batch contracts. Single source of truth; do not duplicate these field definitions in individual contracts.",
+  "$defs": {
+    "Scope": {
+      "type": "object",
+      "description": "Tenant/workspace isolation scope. Default tenant is only valid inside the current deployment; remote requests cannot enter it by submitting a default string.",
+      "properties": {
+        "deployment_id": {"type": "string", "minLength": 1},
+        "tenant_id": {"type": "string", "minLength": 1},
+        "workspace_id": {"type": "string", "minLength": 1}
+      },
+      "required": ["deployment_id", "tenant_id", "workspace_id"],
+      "additionalProperties": false
+    },
+    "ObjectRef": {
+      "type": "object",
+      "description": "Reference to stored content (ObjectStore or DB row). Never inline body content or secrets.",
+      "properties": {
+        "ref": {"type": "string", "minLength": 1},
+        "digest": {"$ref": "#/$defs/ContentDigest"},
+        "schema_version": {"type": "integer", "minimum": 1}
+      },
+      "required": ["ref"],
+      "additionalProperties": false
+    },
+    "ContentDigest": {
+      "type": "string",
+      "description": "sha256:<64 lowercase hex>",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "ActorRef": {
+      "type": "object",
+      "description": "Authenticated initiator. Worker execution identity is recorded separately and never steals initiator attribution.",
+      "properties": {
+        "actor_id": {"type": "string", "minLength": 1},
+        "actor_type": {"enum": ["human", "service", "worker", "system"]},
+        "execution_identity": {"type": ["string", "null"]}
+      },
+      "required": ["actor_id", "actor_type"],
+      "additionalProperties": false
+    },
+    "RecoveryGeneration": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "deployment_recovery_generation from the independent recovery authority; never restored from a rolled-back DB."
+    },
+    "FencingToken": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic ownership token; stale workers cannot write state or dispatch after takeover."
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC3339 UTC timestamp."
+    },
+    "ErrorModel": {
+      "type": "object",
+      "description": "Unified API error. retryable is never blanket-true for 5xx; safe retry conditions must be stated.",
+      "properties": {
+        "code": {"type": "string", "minLength": 1},
+        "http_status": {"type": "integer", "minimum": 400, "maximum": 599},
+        "message": {"type": "string", "description": "Non-sensitive; no body content, tokens or cross-tenant details."},
+        "retryable": {"type": "boolean"},
+        "retry_after_seconds": {"type": ["integer", "null"], "minimum": 0},
+        "correlation_id": {"type": "string", "minLength": 1},
+        "details_ref": {"type": ["string", "null"], "description": "Reference to unknown/conflict/denial details; authorization-checked separately."}
+      },
+      "required": ["code", "http_status", "message", "retryable", "correlation_id"],
+      "additionalProperties": false
+    },
+    "IdempotencyKey": {
+      "type": "object",
+      "description": "Caller-generated key scoped to a domain; same key with different payload digest must conflict, never silently dedup.",
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "domain": {"type": "string", "minLength": 1},
+        "payload_digest": {"$ref": "#/$defs/ContentDigest"},
+        "expires_at": {"$ref": "#/$defs/Timestamp"}
+      },
+      "required": ["key", "domain", "payload_digest"],
+      "additionalProperties": false
+    },
+    "BudgetRef": {
+      "type": "object",
+      "description": "Reference to quota/budget authority; reservation is admission control, not an absolute vendor billing cap.",
+      "properties": {
+        "quota_ref": {"type": "string", "minLength": 1},
+        "reservation_ref": {"type": ["string", "null"]}
+      },
+      "required": ["quota_ref"],
+      "additionalProperties": false
+    },
+    "PolicyRef": {
+      "type": "object",
+      "properties": {
+        "policy_ref": {"type": "string", "minLength": 1},
+        "policy_revision": {"type": "integer", "minimum": 0},
+        "revocation_epoch": {"type": "integer", "minimum": 0}
+      },
+      "required": ["policy_ref", "policy_revision", "revocation_epoch"],
+      "additionalProperties": false
+    }
+  }
+}

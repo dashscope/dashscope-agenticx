@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "contract_id": "Candidate",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "candidate_id": "cand-0002",
+  "candidate_type": "SKILL",
+  "source_records": ["oracle://business-result/task-0002/run-0002"],
+  "content_digest": "sha256:1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+  "permission_diff_ref": {"ref": "obj://learning/cand-0002/permission-diff"},
+  "test_set_ref": {"ref": "obj://evaluation/testset/skill-regression-v1", "digest": "sha256:fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321"},
+  "evaluation_ref": {"ref": "obj://evaluation/report/cand-0002/in-progress"},
+  "review": {"reviewer": null, "decision": "PENDING", "reason": null},
+  "version": 2,
+  "base_skill_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "state": "VALIDATING",
+  "rejection_reason": null,
+  "provenance": "generated",
+  "created_at": "2026-12-15T08:20:00Z",
+  "updated_at": "2026-12-15T08:25:00Z"
+}

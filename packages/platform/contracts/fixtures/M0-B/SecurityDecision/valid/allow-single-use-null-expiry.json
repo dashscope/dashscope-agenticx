@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "contract_id": "SecurityDecision",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "decision_id": "dec-0005",
+  "policy_ref": "policy://t-1/base",
+  "policy_revision": 3,
+  "revocation_epoch": 2,
+  "subject": "worker-0001",
+  "resource": "store://oss/artifacts/run-0001",
+  "action": "read",
+  "purpose": "recovery",
+  "effect": "allow",
+  "reason": "single-use recovery read; immediately re-verified",
+  "obligations": ["audit_log"],
+  "evidence_ref": {"ref": "obj://policy-evidence/dec-0005", "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"},
+  "expires_at": null,
+  "decided_at": "2026-12-15T08:00:00Z"
+}

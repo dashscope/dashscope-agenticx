@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "contract_id": "RecoveryManifest",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "manifest_id": "rm-0005",
+  "recovery_authority_ref": "authority://independent-recovery/dep-1",
+  "deployment_recovery_generation": 2,
+  "previous_generation": 1,
+  "recovery_signature_ref": {"ref": "obj://recovery/trust-material-gen2", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "trust_material_rotation_ref": "rotation://dep-1/gen2",
+  "state": "RECOVERY_FAILED",
+  "startup_verification": {"verified": false, "generation_match": true, "signature_verified": false, "verified_at": null},
+  "db_recovery_point": {"db_point_ref": "db://platform/restore-point-20261215", "object_version": 41, "content_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "retention_ref": "retention://dep-1/recovery-30d", "captured_at": "2026-12-15T07:00:00Z"},
+  "object_store_refs": [],
+  "retention_policy_ref": "retention://dep-1/recovery-30d",
+  "external_receipt_inventory": [
+    {"operation_id": "op-crm-assign-0004", "original_operation_ref": null, "receipt_ref": null, "receipt_status": "MISSING", "execution_ref": "exec://dep-1/gen1/task-0004/run-0004"}
+  ],
+  "original_operation_missing_exit": "GAP_REPORT",
+  "reconciliation_identity_ref": "svc://reconciliation-minimal/dep-1",
+  "auto_cross_domain_resume": false,
+  "authorization_resynced": false,
+  "budget_cursor_reconciled": false,
+  "scheduling_open": false,
+  "admin_signout": {"signed_out": false, "admin_actor_ref": null, "signout_ref": null, "signed_out_at": null},
+  "gap_report_ref": "obj://gapreport/dep-1/signature-verification-failed",
+  "created_at": "2026-12-15T07:30:00Z",
+  "updated_at": "2026-12-15T08:00:00Z"
+}

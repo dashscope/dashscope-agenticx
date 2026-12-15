@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "contract_id": "SecurityDecision",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "decision_id": "dec-0003",
+  "policy_ref": "policy://t-1/base",
+  "policy_revision": 4,
+  "revocation_epoch": 2,
+  "subject": "role:analyst",
+  "resource": "model://dashscope/qwen-max",
+  "action": "model_input",
+  "purpose": "business_execution",
+  "effect": "allow",
+  "reason": "rule-0005 matched with masking obligations",
+  "obligations": ["mask_pii", "audit_log", "egress_check"],
+  "evidence_ref": {"ref": "obj://policy-evidence/dec-0003", "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"},
+  "expires_at": "2026-12-15T08:05:00Z",
+  "decided_at": "2026-12-15T08:00:00Z"
+}

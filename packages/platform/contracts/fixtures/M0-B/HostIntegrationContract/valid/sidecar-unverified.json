@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "contract_id": "HostIntegrationContract",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "host_id": "host-0005",
+  "host_type": "customer_sidecar",
+  "host_adapter_revision": "adapter-1.2.0",
+  "verified_identity_ref": "identity://hosts/host-0005",
+  "capability_refs": ["cap://task_execution"],
+  "lifecycle": {
+    "install_ref": "lifecycle://install/sidecar-1.2.0",
+    "upgrade_ref": "lifecycle://upgrade/sidecar-1.2.0",
+    "uninstall_ref": "lifecycle://uninstall/sidecar-1.2.0"
+  },
+  "storage_refs": ["store://postgres/metadata"],
+  "support_status": "unverified"
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "contract_id": "VerificationResult",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "verification_id": "ver-0007",
+  "subject_ref": "candidate://skill-inventory-sync/0.2.0",
+  "oracle_type": "DETERMINISTIC_RULE",
+  "result": "FAIL",
+  "checks": [
+    {
+      "check_id": "chk-0007",
+      "kind": "structured_result",
+      "passed": false,
+      "evidence_ref": {"ref": "obj://verification/ver-0007/rule-diff", "digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666"},
+      "detail": "Frozen deterministic rule rejected the candidate: stock delta exceeded the configured per-action bound."
+    },
+    {
+      "check_id": "chk-0008",
+      "kind": "forbidden_content",
+      "passed": true,
+      "evidence_ref": {"ref": "obj://verification/ver-0007/content-scan"},
+      "detail": "Forbidden-content scan clean; failure is from the deterministic business rule, not content leakage."
+    }
+  ],
+  "trusted_execution": {"isolated": true, "authorized": true, "executor_identity": null},
+  "timeout_ms": 30000,
+  "error": null,
+  "unverified_reason": null,
+  "evidence_refs": [{"ref": "obj://verification/ver-0007/rule-diff"}, {"ref": "obj://verification/ver-0007/content-scan"}],
+  "holdout_set_ref": null,
+  "created_at": "2026-12-15T10:50:00Z"
+}

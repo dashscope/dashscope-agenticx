@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "SkillDefinition",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "skill_id": "skill-0001",
+  "skill_version": "1.0.0",
+  "skill_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "artifact_ref": {"ref": "obj://artifacts/skill-0001-1.0.0"},
+  "inputs_ref": {"ref": "obj://schemas/skill-0001-inputs"},
+  "outputs_ref": {"ref": "obj://schemas/skill-0001-outputs"},
+  "method_ref": {"ref": "obj://methods/skill-0001"},
+  "applicability": "Unknown sharing scope must be rejected.",
+  "stop_conditions": ["Stop on unknown scope."],
+  "tool_dependencies": [],
+  "connection_dependencies": [],
+  "skill_dependencies": [],
+  "acceptance_ref": {"ref": "obj://acceptance/skill-0001"},
+  "owner": {"actor_id": "user-1", "actor_type": "human", "execution_identity": null},
+  "sharing_scope": "EVERYONE",
+  "provenance": {"source": "generated", "source_ref": "learning://jobs/lj-0001", "human_diff_ref": null},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "status": "PUBLISHED"
+}

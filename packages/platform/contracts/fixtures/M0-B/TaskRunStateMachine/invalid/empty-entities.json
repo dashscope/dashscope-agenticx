@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskRunStateMachine",
+  "batch": "M0-B",
+  "entities": {},
+  "cross_layer_map": [],
+  "failure_windows": []
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "contract_id": "EgressBinding",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "binding_id": "egress-0003",
+  "egress_gateway_ref": "gateway://egress/primary",
+  "channel": "stream_output",
+  "allowed_destination_refs": ["dest://web/sse/run-events"],
+  "data_policy_ref": {"policy_ref": "edp-0001", "policy_revision": 3, "revocation_epoch": 2},
+  "allowed_classifications": ["public", "internal", "restricted"],
+  "send_timing": "after_commit_only",
+  "direct_send_allowed": false,
+  "sender_binding": {"mtls_required": false, "workload_identity_ref": "workload://api-bff/sa", "verified_binding_ref": "sender-binding-0003"},
+  "release_mode": "segmented_verified_buffer",
+  "url_ttl_seconds": null,
+  "url_revocable": null,
+  "revocation_epoch": 2,
+  "created_at": "2026-12-01T00:00:00Z"
+}

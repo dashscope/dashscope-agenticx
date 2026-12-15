@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:SecurityEventCase:1",
+  "title": "SecurityEventCase",
+  "description": "Security case lifecycle managed by the independent SecuritySupervisor (security spec §2.2/§7/§8, T09 §8). Cases consume persistent Audit/Outbox events by tenant/workspace cursor with DB-unique dedup; late events correlate, never drop. detector records who raised it; an InspectorAgent conclusion is inference, NOT authorization or fact proof (inspector_is_authorization fixed false; detector=inspector_agent forbids classification=fact). classification separates rule facts / model inference / human conclusion. severity is triage priority, not proof of attack. Disposition is capability-separated: investigation_capability (body/cross-tenant evidence), disposition_capability (freeze/revoke/isolate) and approval_capability are distinct; admin_default_full_access is fixed false — an admin does NOT default to all body or cross-tenant investigation rights, and cross_tenant_evidence_authorized / body_investigation_authorized require separate authorization + audit. Containment is executed only by an authorized deterministic controller (trigger approved_deterministic_rule or manual_authorized); state CONTAINED REQUIRES containment.executed true and a containment_ref — a failed containment is ACTION_FAILED with reason + responsible actor, never falsely CONTAINED. auto_release_allowed is fixed false (no automatic isolation release; release needs review). RESOLVED/DISMISSED require a non-sensitive resolution_reason; DISMISSED (false-positive close) additionally requires dismissal_authorized_by. Evidence is referenced (evidence_refs ObjectRef), never inline bodies/secrets; evidence in prompts is data only and cannot make the inspector call extra tools. Cross-field actor separation (disposition_actor != investigator) and cursor monotonicity are enforced by the case SQL, not expressible in JSON Schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "SecurityEventCase"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "case_id": {"type": "string", "minLength": 1},
+    "source_event_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "Persistent Audit/Outbox event ids; DB-unique dedup, late events correlate."},
+    "source_cursor": {"type": "string", "minLength": 1, "description": "Tenant/workspace consumer cursor; monotonic, never skips unprocessed events."},
+    "detector": {"enum": ["deterministic_rule", "inspector_agent", "human_report"], "description": "Who raised the case. inspector_agent conclusions are inference, never authorization."},
+    "rule_or_model_ref": {"type": "string", "minLength": 1, "description": "Deterministic rule or inspector model reference."},
+    "rule_or_model_version": {"type": "string", "minLength": 1},
+    "severity": {"enum": ["low", "medium", "high", "critical"], "description": "Triage priority; an alert is not a confirmed attack."},
+    "classification": {"enum": ["fact", "inference", "mixed"], "description": "Separates rule facts / model inference / human conclusion; inspector_agent may not assert fact."},
+    "state": {"enum": ["OPEN", "TRIAGED", "CONTAINED", "RESOLVED", "DISMISSED", "ACTION_FAILED"], "description": "OPEN=raised; TRIAGED=assigned/severity set; CONTAINED=authorized containment executed; RESOLVED=closed with reason; DISMISSED=false-positive closed with authorization+reason; ACTION_FAILED=containment could not complete, reason+responsible actor kept, never CONTAINED."},
+    "evidence_refs": {"type": "array", "minItems": 1, "items": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, "description": "Minimal authorized evidence references; never inline bodies or secrets."},
+    "assigned_to": {"type": ["string", "null"], "description": "Authorized security owner actor ref; null while OPEN unassigned."},
+    "investigation_capability": {"type": "string", "minLength": 1, "description": "Separate capability for body/cross-tenant investigation; not granted to all admins by default."},
+    "disposition_capability": {"type": "string", "minLength": 1, "description": "Separate capability for freeze/revoke/isolate disposition; never callable by a business Agent."},
+    "approval_capability": {"type": "string", "minLength": 1, "description": "Separate capability for approving disposition/release; separation of duties."},
+    "disposition_actor_ref": {"type": ["string", "null"], "description": "Authorized controller/actor executing disposition; must differ from investigator (enforced by SQL)."},
+    "admin_default_full_access": {"const": false, "description": "Fixed false: admin does NOT default to all body/cross-tenant investigation rights."},
+    "cross_tenant_evidence_authorized": {"type": "boolean", "description": "True only with separate authorization + audit; never implied by admin role."},
+    "body_investigation_authorized": {"type": "boolean", "description": "True only with separate authorization + data-boundary check; raw sensitive data is not auto-sendable to a model for 'security investigation'."},
+    "inspector_is_authorization": {"const": false, "description": "Fixed false: inspector summaries/proposals/confidence are not fact proof or authorization."},
+    "auto_release_allowed": {"const": false, "description": "Fixed false: automatic isolation release is not allowed; release requires review."},
+    "containment": {
+      "type": "object",
+      "description": "Authorized containment record reference and execution fact.",
+      "properties": {
+        "containment_ref": {"type": ["string", "null"], "description": "SecurityContainment record ref; non-null when CONTAINED."},
+        "trigger": {"enum": ["none", "approved_deterministic_rule", "manual_authorized"], "description": "Only pre-approved deterministic rules or authorized manual action; never an LLM directly modifying policy."},
+        "executed": {"type": "boolean", "description": "True only when containment actually completed; ACTION_FAILED keeps this false."},
+        "release_authorized": {"type": "boolean", "description": "Manual reviewed release authorization; auto release is never allowed."}
+      },
+      "required": ["containment_ref", "trigger", "executed", "release_authorized"],
+      "additionalProperties": false
+    },
+    "resolution_reason": {"type": ["string", "null"], "description": "Non-sensitive reason; required for RESOLVED and DISMISSED."},
+    "dismissal_authorized_by": {"type": ["string", "null"], "description": "Authorized actor ref for false-positive DISMISSED; required for DISMISSED."},
+    "action_failed_reason": {"type": ["string", "null"], "description": "Why containment could not complete; required for ACTION_FAILED."},
+    "failed_responsible_actor": {"type": ["string", "null"], "description": "Responsible human/actor for ACTION_FAILED; required for ACTION_FAILED."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "case_id", "source_event_ids", "source_cursor", "detector", "rule_or_model_ref", "rule_or_model_version", "severity", "classification", "state", "evidence_refs", "assigned_to", "investigation_capability", "disposition_capability", "approval_capability", "disposition_actor_ref", "admin_default_full_access", "cross_tenant_evidence_authorized", "body_investigation_authorized", "inspector_is_authorization", "auto_release_allowed", "containment", "resolution_reason", "dismissal_authorized_by", "action_failed_reason", "failed_responsible_actor", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"const": "CONTAINED"}}, "required": ["state"]},
+      "then": {"properties": {"containment": {"properties": {"containment_ref": {"type": "string", "minLength": 1}, "executed": {"const": true}, "trigger": {"enum": ["approved_deterministic_rule", "manual_authorized"]}}}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "ACTION_FAILED"}}, "required": ["state"]},
+      "then": {"required": ["action_failed_reason", "failed_responsible_actor"], "properties": {"action_failed_reason": {"type": "string", "minLength": 1}, "failed_responsible_actor": {"type": "string", "minLength": 1}, "containment": {"properties": {"executed": {"const": false}}}}}
+    },
+    {
+      "if": {"properties": {"state": {"enum": ["RESOLVED", "DISMISSED"]}}, "required": ["state"]},
+      "then": {"required": ["resolution_reason"], "properties": {"resolution_reason": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "DISMISSED"}}, "required": ["state"]},
+      "then": {"required": ["dismissal_authorized_by"], "properties": {"dismissal_authorized_by": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"detector": {"const": "inspector_agent"}}, "required": ["detector"]},
+      "then": {"properties": {"classification": {"enum": ["inference", "mixed"]}}}
+    },
+    {
+      "if": {"properties": {"state": {"enum": ["OPEN", "TRIAGED"]}}, "required": ["state"]},
+      "then": {"properties": {"containment": {"properties": {"executed": {"const": false}}}}}
+    }
+  ]
+}

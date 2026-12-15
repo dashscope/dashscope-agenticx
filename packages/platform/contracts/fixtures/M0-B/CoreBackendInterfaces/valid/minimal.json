@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "contract_id": "CoreBackendInterfaces",
+  "interfaces": [
+    {
+      "name": "TaskStore",
+      "methods": [
+        {"name": "get_run", "params": [{"name": "run_id", "type": "str"}], "returns": "Run", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "not_found", "retryable": false}], "idempotency": "read-only", "resource_owner": "callee", "capability_reject": "cross-scope denied", "tx_ownership": "read_snapshot", "local_platform_diff": "platform only"}
+      ]
+    }
+  ]
+}

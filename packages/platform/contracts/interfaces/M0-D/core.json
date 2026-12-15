@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "contract_id": "CoreBackendInterfaces",
+  "interfaces": [
+    {
+      "name": "PlatformToolGateway",
+      "description": "Concrete platform tool admission + sender claim (M0-D). Internal calls and HTTP both pass the same Guard/DispatchClaim.",
+      "methods": [
+        {"name": "admit", "params": [{"name": "action", "type": "ToolAction"}, {"name": "policy", "type": "PolicyBundle"}, {"name": "auth_evidence", "type": "AuthorizationFreshnessProfile"}], "returns": "SecurityDecision", "mode": "async", "deadline_cancellation": "caller deadline; cancellation before claim leaves action PREPARED, no send", "exceptions": [{"code": "capability_denied", "retryable": false}, {"code": "approval_required", "retryable": false}, {"code": "blocked_by_auth", "retryable": false}], "idempotency": "admission re-evaluated per attempt; decision keyed by action_id+policy_revision+auth_evidence_revision", "resource_owner": "caller", "capability_reject": "missing capability rejects, never falls back to local implementation", "tx_ownership": "caller_tx", "local_platform_diff": "local SDK has no gateway; platform requires admission before the AUTO fast path"},
+        {"name": "claim_dispatch", "params": [{"name": "action", "type": "ToolAction"}, {"name": "fencing_token", "type": "int"}, {"name": "recovery_generation", "type": "int"}], "returns": "DispatchClaim", "mode": "async", "deadline_cancellation": "short transaction; no long hold waiting for remote", "exceptions": [{"code": "fencing_conflict", "retryable": false}, {"code": "recovery_locked", "retryable": false}, {"code": "approval_required", "retryable": false}], "idempotency": "unique claim per attempt; CAS re-verifies fencing/approval/auth freshness/epoch/generation/budget", "resource_owner": "callee", "capability_reject": "stale evidence or revoked approval rejects claim", "tx_ownership": "own_tx", "local_platform_diff": "claim commit is the local in-flight linearization point; network send only after commit"}
+      ]
+    },
+    {
+      "name": "ModelGateway",
+      "description": "Concrete model invocation binding with metering producer (M0-D).",
+      "methods": [
+        {"name": "invoke", "params": [{"name": "binding", "type": "ModelBinding"}, {"name": "messages_ref", "type": "ObjectRef"}, {"name": "reservation", "type": "Reservation"}], "returns": "ModelInvocation", "mode": "async", "deadline_cancellation": "caller deadline; cancellation after send enters UNKNOWN reconciliation", "exceptions": [{"code": "backend_failed", "retryable": false}, {"code": "budget_exceeded", "retryable": false}, {"code": "egress_denied", "retryable": false}], "idempotency": "duplicate attempt fully metered; late delta not double-charged", "resource_owner": "callee", "capability_reject": "egress/data policy deny rejects before send", "tx_ownership": "outside_tx_side_effect", "local_platform_diff": "local SDK calls provider directly; platform binds ModelBinding+EgressBinding+ProducerManifest"}
+      ]
+    },
+    {
+      "name": "DataBoundaryGuard",
+      "description": "Data classification / transform / decryption authorization (M0-D).",
+      "methods": [
+        {"name": "check_transform", "params": [{"name": "envelope", "type": "DataEnvelope"}, {"name": "transform", "type": "string"}, {"name": "purpose", "type": "string"}], "returns": "SecurityDecision", "mode": "sync", "deadline_cancellation": "pure evaluation, no IO", "exceptions": [{"code": "capability_denied", "retryable": false}], "idempotency": "deterministic per envelope+transform+purpose+approval_decision", "resource_owner": "none", "capability_reject": "unapproved transform/decryption or cross-user sharing denies", "tx_ownership": "read_snapshot", "local_platform_diff": "local SDK has no data boundary; platform enforces approved deterministic transforms only"}
+      ]
+    },
+    {
+      "name": "EgressGuard",
+      "description": "Destination allow-list + send timing enforcement (M0-D).",
+      "methods": [
+        {"name": "check_destination", "params": [{"name": "binding", "type": "EgressBinding"}, {"name": "destination", "type": "string"}], "returns": "SecurityDecision", "mode": "sync", "deadline_cancellation": "pure evaluation", "exceptions": [{"code": "egress_denied", "retryable": false}], "idempotency": "deterministic per binding+destination", "resource_owner": "none", "capability_reject": "destination not in allow-list denies; direct_send never allowed", "tx_ownership": "read_snapshot", "local_platform_diff": "send_timing is after_commit_only; mTLS required for model/tool endpoints"}
+      ]
+    },
+    {
+      "name": "BudgetAuthority",
+      "description": "Reservation lifecycle (M0-D). Admission control, not an absolute vendor billing cap.",
+      "methods": [
+        {"name": "reserve", "params": [{"name": "budget", "type": "BudgetRef"}, {"name": "amount", "type": "int"}], "returns": "Reservation", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "budget_exceeded", "retryable": false}], "idempotency": "hold idempotent per reservation_ref", "resource_owner": "callee", "capability_reject": "quota unavailable rejects", "tx_ownership": "own_tx", "local_platform_diff": "local SDK has no reservation; platform holds before claim"},
+        {"name": "commit", "params": [{"name": "reservation", "type": "Reservation"}, {"name": "claim", "type": "DispatchClaim"}], "returns": "Reservation", "mode": "async", "deadline_cancellation": "short transaction", "exceptions": [{"code": "fencing_conflict", "retryable": false}], "idempotency": "commit once per claim_ref", "resource_owner": "callee", "capability_reject": "missing claim/action ref rejects", "tx_ownership": "own_tx", "local_platform_diff": "commit binds reservation to the committed DispatchClaim"}
+      ]
+    },
+    {
+      "name": "ConnectionAuthAdapter",
+      "description": "Credential resolution + authorization freshness re-verification (M0-D).",
+      "methods": [
+        {"name": "reverify_freshness", "params": [{"name": "profile", "type": "ConnectionAuthProfile"}, {"name": "evidence", "type": "AuthorizationFreshnessProfile"}], "returns": "SecurityDecision", "mode": "async", "deadline_cancellation": "online re-verify bounded by caller deadline; unreachable -> deny", "exceptions": [{"code": "blocked_by_auth", "retryable": false}], "idempotency": "keyed by evidence revision+observed_at+valid_until", "resource_owner": "callee", "capability_reject": "stale/revoked evidence or unreachable authority denies; no admin fallback", "tx_ownership": "read_snapshot", "local_platform_diff": "source instant revocation requires source-side enforcement; windowed profiles declare lag"}
+      ]
+    },
+    {
+      "name": "ReconciliationService",
+      "description": "Trusted receipt query / idempotency-key lookup for UNKNOWN (M0-D). Minimal identity, never expands body access.",
+      "methods": [
+        {"name": "query_receipt", "params": [{"name": "operation_id", "type": "string"}, {"name": "domain", "type": "string"}], "returns": "ObjectRef", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "operation_unknown", "retryable": false}, {"code": "blocked_by_auth", "retryable": false}], "idempotency": "read-only; safe to retry", "resource_owner": "callee", "capability_reject": "reconciliation_read capability required; independent authorization", "tx_ownership": "read_snapshot", "local_platform_diff": "no HTTP record does not prove internal business absent; NoSendProof is per-attempt"}
+      ]
+    },
+    {
+      "name": "RecoveryAuthority",
+      "description": "Independent recovery generation authority + admin sign-out (M0-D).",
+      "methods": [
+        {"name": "verify_generation", "params": [{"name": "manifest", "type": "RecoveryManifest"}], "returns": "RecoveryManifest", "mode": "async", "deadline_cancellation": "startup check; failure -> RECOVERY_LOCKED", "exceptions": [{"code": "recovery_locked", "retryable": false}], "idempotency": "keyed by recovery_generation", "resource_owner": "callee", "capability_reject": "rolled-back DB never restores generation; scheduling stays closed", "tx_ownership": "own_tx", "local_platform_diff": "default no auto cross-domain resume; missing adapter capability keeps scheduling closed"},
+        {"name": "signout_normal", "params": [{"name": "manifest", "type": "RecoveryManifest"}, {"name": "admin_actor", "type": "ActorRef"}], "returns": "RecoveryManifest", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [{"code": "capability_denied", "retryable": false}], "idempotency": "once per recovery_generation; requires authorization+budget reconciliation", "resource_owner": "callee", "capability_reject": "recovery_signout capability required; returns safe refs only", "tx_ownership": "own_tx", "local_platform_diff": "admin sign-out opens scheduling; never automatic"}
+      ]
+    }
+  ]
+}

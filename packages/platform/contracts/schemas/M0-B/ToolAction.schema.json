@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:ToolAction:1",
+  "title": "ToolAction",
+  "description": "Logical tool action with execution ownership (plan §4.3.1). Side-effect state, result delivery state and business verification are modeled separately. PREPARED has no send right; only a committed DispatchClaim linearizes 'in flight' locally. UNKNOWN enters reconciliation, never auto-retry as FAILED.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ToolAction"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "action_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1, "description": "Owning run; admission checks run ownership in the same transaction."},
+    "batch_ref": {"type": ["string", "null"], "description": "ToolBatchRecord batch_id when part of a model tool batch."},
+    "action_lineage_ref": {"type": ["string", "null"], "description": "ActionLineageRef id; cross-run RESUME_CONFIRMED keeps the logical action/operation and original audit facts."},
+    "operation_id": {"type": ["string", "null"], "description": "Business operation identity; stable across attempts of the same logical action."},
+    "tool_ref": {"type": "string", "minLength": 1},
+    "tool_version": {"type": "string", "minLength": 1},
+    "binding_ref": {"type": ["string", "null"], "description": "ConnectionBinding version in force at admission."},
+    "effect": {"enum": ["read", "write", "unknown"], "description": "unknown is never treated as read."},
+    "arguments_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"},
+    "arguments_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"},
+    "expected_versions": {
+      "type": "object",
+      "description": "Target resource versions checked at admission and re-checked by TrustedSender.",
+      "additionalProperties": {"type": "string"}
+    },
+    "approval_ref": {"type": ["string", "null"]},
+    "idempotency": {
+      "oneOf": [
+        {"$ref": "urn:agenticx:contract:common:core:1#/$defs/IdempotencyKey"},
+        {"type": "null"}
+      ]
+    },
+    "state": {"enum": ["PROPOSED", "WAITING_APPROVAL", "PREPARED", "DISPATCHED", "SUCCEEDED", "FAILED", "DENIED", "CANCELLED", "UNKNOWN"]},
+    "current_attempt_id": {"type": ["string", "null"]},
+    "fencing_token": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/FencingToken"},
+    "dispatch_claim_ref": {"type": ["string", "null"], "description": "DispatchClaim id; committed claim is the local in-flight linearization point, not proof of remote receipt."},
+    "result_ref": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "null"}]},
+    "receipt_ref": {"type": ["string", "null"], "description": "Trusted remote receipt; preserved even when output is blocked."},
+    "output_state": {"enum": ["pending", "delivered", "output_blocked"], "description": "Delivery state is separate from side-effect state; output_blocked never turns a committed success into a retryable failure."},
+    "error_code": {"type": ["string", "null"], "description": "invalid_args happens before send (no business body call); backend_failed distinguishes definite failure from post-send UNKNOWN."},
+    "budget": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/BudgetRef"},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "action_id", "task_id", "run_id", "tool_ref", "tool_version", "effect", "arguments_ref", "arguments_digest", "state", "fencing_token", "output_state", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"effect": {"enum": ["write", "unknown"]}}, "required": ["effect"]},
+      "then": {"properties": {"idempotency": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/IdempotencyKey"}}, "required": ["idempotency"]}
+    },
+    {
+      "if": {"properties": {"state": {"const": "WAITING_APPROVAL"}}, "required": ["state"]},
+      "then": {"required": ["approval_ref"], "properties": {"approval_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"state": {"enum": ["DISPATCHED", "SUCCEEDED", "UNKNOWN"]}}, "required": ["state"]},
+      "then": {"required": ["dispatch_claim_ref", "current_attempt_id"], "properties": {"dispatch_claim_ref": {"type": "string", "minLength": 1}, "current_attempt_id": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "SUCCEEDED"}}, "required": ["state"]},
+      "then": {"required": ["result_ref"], "properties": {"result_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}}}
+    }
+  ]
+}

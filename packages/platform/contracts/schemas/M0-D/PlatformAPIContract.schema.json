@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:PlatformAPIContract:1",
+  "title": "PlatformAPIContract",
+  "description": "CATALOG-style contract for the platform API waves API-A~D (readiness spec §6), following the M0-B CoreBackendInterfaces pattern: naming paths alone is not a sign-out. Every interface freezes path/method, request/response schema refs, pagination/sort/filter, event cursor, attachment/artifact flow, a per-interface authorization matrix and the unified error model (common ErrorModel by URN). Authorization matrix: subject/service identity from trusted authentication only (never browser/model-supplied tenant/actor), tenant/workspace enforced, structured resource/action, purpose, approval duty separation (approver ≠ requester, approval binds payload digest and never expands ACL), and independent capabilities for export/investigation/disposition/body-read/policy-change/reconciliation-read/recovery-signout — administrators do not default to all bodies or cross-tenant investigation. Denial responses leak no cross-tenant details or body content; details_ref is authorization-checked separately. Idempotency keys reuse common IdempotencyKey: caller-generated, domain-scoped, TTL/expiry stated, same key with different payload digest conflicts (never silent dedup), concurrent duplicates produce one winner and replayed responses. Task retry APIs state retry_mode (RESUME_CONFIRMED / READ_ONLY_REPLAN), original batch/step refs and ActionLineage; blanket-5xx retry, partial-write auto retry and identity-disaster auto retry are forbidden. Reconciliation read and recovery sign-out APIs are independently authorized; RecoveryManifest/credential rotation return safe references only. Internal DomainOperationPort calls and HTTP share the same Guard/DispatchClaim path; this catalog never creates a second approval fact source.",
+  "type": "object",
+  "$defs": {
+    "ApiError": {
+      "type": "object",
+      "description": "One declared error of the interface using the common ErrorModel shape; retryable is never blanket-true for 5xx — a retryable error must state its safe retry condition.",
+      "properties": {
+        "code": {"type": "string", "minLength": 1},
+        "http_status": {"type": "integer", "minimum": 400, "maximum": 599},
+        "retryable": {"type": "boolean"},
+        "retry_condition": {"type": ["string", "null"], "description": "Safe retry condition; required non-null when retryable is true."}
+      },
+      "required": ["code", "http_status", "retryable", "retry_condition"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"retryable": {"const": true}}, "required": ["retryable"]},
+          "then": {"properties": {"retry_condition": {"type": "string", "minLength": 1}}}
+        }
+      ]
+    },
+    "AuthorizationMatrix": {
+      "type": "object",
+      "properties": {
+        "allowed_subject_types": {"type": "array", "minItems": 1, "items": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef/properties/actor_type"}, "description": "Authenticated initiator kinds, reusing the common ActorRef actor_type enum; worker execution identity never steals initiator attribution."},
+        "service_identity_ref": {"type": ["string", "null"], "description": "Trusted service identity source for service/worker calls; null for pure human-subject interfaces."},
+        "tenant_workspace_enforced": {"const": true, "description": "Tenant/workspace isolation enforced server-side; default-tenant strings from remote requests never enter the deployment scope."},
+        "resource": {"type": "string", "minLength": 1},
+        "action": {"type": "string", "minLength": 1, "description": "Structured action; read/modify/download/export/share/approve/investigate/publish/revoke are authorized separately."},
+        "purposes": {"type": "array", "minItems": 1, "items": {"$ref": "urn:agenticx:contract:M0-B:TaskKind:1#/properties/kind"}, "description": "Allowed purposes reusing the frozen TaskKind kind enum; purpose is part of every evaluation and cache key."},
+        "approval_separation": {
+          "type": "object",
+          "properties": {
+            "approver_cannot_be_requester": {"const": true},
+            "approval_binds_payload_digest": {"const": true, "description": "Approval binds parameter digest, object/version, side effects, validity and policy; it is not a universal permission."},
+            "approval_expands_acl": {"const": false}
+          },
+          "required": ["approver_cannot_be_requester", "approval_binds_payload_digest", "approval_expands_acl"],
+          "additionalProperties": false
+        },
+        "independent_capabilities": {"type": "array", "items": {"enum": ["export", "investigation", "disposition", "body_read", "policy_change", "reconciliation_read", "recovery_signout", "credential_rotation"]}, "description": "Capabilities checked independently of admin role; summary access never implies body access, audit role never implies business write or cross-tenant read."},
+        "denial_policy": {
+          "type": "object",
+          "properties": {
+            "non_sensitive_message": {"const": true},
+            "cross_tenant_details": {"const": false},
+            "body_content_in_message": {"const": false},
+            "details_ref_separately_authorized": {"const": true, "description": "Unknown/conflict/denial details are referenced and authorization-checked separately."},
+            "existence_oracle": {"enum": ["uniform_denial", "non_sensitive_reason"], "description": "Denial shape avoids leaking object existence across scopes; employees see a non-sensitive reason and an appeal entry."}
+          },
+          "required": ["non_sensitive_message", "cross_tenant_details", "body_content_in_message", "details_ref_separately_authorized", "existence_oracle"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["allowed_subject_types", "service_identity_ref", "tenant_workspace_enforced", "resource", "action", "purposes", "approval_separation", "independent_capabilities", "denial_policy"],
+      "additionalProperties": false
+    },
+    "Pagination": {
+      "type": "object",
+      "properties": {
+        "cursor_based": {"type": "boolean"},
+        "max_page_size": {"type": "integer", "minimum": 1},
+        "sort": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string", "minLength": 1}, "direction": {"enum": ["asc", "desc"]}}, "required": ["field", "direction"], "additionalProperties": false}},
+        "filters": {"type": "array", "items": {"type": "object", "properties": {"field": {"type": "string", "minLength": 1}, "operators": {"type": "array", "minItems": 1, "items": {"enum": ["eq", "in", "gt", "lt", "contains"]}}}, "required": ["field", "operators"], "additionalProperties": false}}
+      },
+      "required": ["cursor_based", "max_page_size", "sort", "filters"],
+      "additionalProperties": false
+    },
+    "EventCursor": {
+      "type": "object",
+      "description": "SSE/event stream protocol: snapshot+cursor reconnect, re-authorization, expired-cursor error+fresh snapshot, no revoked-body replay, no skipping unprocessed events, no global total-order promise.",
+      "properties": {
+        "protocol": {"const": "snapshot_plus_cursor"},
+        "expired_cursor_behavior": {"const": "error_plus_fresh_snapshot"},
+        "reconnect_reauthorizes": {"const": true},
+        "replay_revoked_bodies": {"const": false},
+        "cursor_skips_unprocessed": {"const": false}
+      },
+      "required": ["protocol", "expired_cursor_behavior", "reconnect_reauthorizes", "replay_revoked_bodies", "cursor_skips_unprocessed"],
+      "additionalProperties": false
+    },
+    "AttachmentFlow": {
+      "type": "object",
+      "description": "Attachment/artifact flow under the ObjectStore STAGING→COMMITTED protocol; only COMMITTED references are valid recovery/delivery points, digests verified, signed URLs bind object/purpose/TTL and declare their real revocation boundary.",
+      "properties": {
+        "upload_protocol": {"const": "staging_then_committed"},
+        "digest_verified": {"const": true},
+        "signed_url_ttl_seconds": {"type": "integer", "minimum": 1},
+        "signed_url_revocable": {"type": "boolean"},
+        "artifact_policy_ref": {"type": "string", "minLength": 1, "description": "ExecutionDataPolicy/artifact policy governing the content."},
+        "residual_risk_ack_ref": {"type": ["string", "null"], "description": "Residual-risk acknowledgement for irrevocable URLs/already-downloaded content; required when signed_url_revocable is false."}
+      },
+      "required": ["upload_protocol", "digest_verified", "signed_url_ttl_seconds", "signed_url_revocable", "artifact_policy_ref", "residual_risk_ack_ref"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"signed_url_revocable": {"const": false}}, "required": ["signed_url_revocable"]},
+          "then": {"properties": {"residual_risk_ack_ref": {"type": "string", "minLength": 1}}}
+        }
+      ]
+    },
+    "IdempotencyRules": {
+      "type": "object",
+      "description": "Idempotency key rules reusing common IdempotencyKey; not all 5xx are retryable.",
+      "properties": {
+        "key_schema_ref": {"const": "urn:agenticx:contract:common:core:1#/$defs/IdempotencyKey"},
+        "generated_by": {"const": "caller"},
+        "domain": {"type": "string", "minLength": 1},
+        "ttl_seconds": {"type": "integer", "minimum": 1},
+        "expired_key_behavior": {"enum": ["reject", "treat_as_new"], "description": "Declared expiry behavior; never silently ambiguous."},
+        "same_key_different_payload": {"const": "conflict", "description": "Same key with different payload digest conflicts (409); never silently deduped."},
+        "concurrent_same_key": {"const": "single_winner_replay", "description": "Concurrent duplicates: one winner commits, others replay the committed response."}
+      },
+      "required": ["key_schema_ref", "generated_by", "domain", "ttl_seconds", "expired_key_behavior", "same_key_different_payload", "concurrent_same_key"],
+      "additionalProperties": false
+    },
+    "RetryRules": {
+      "type": "object",
+      "description": "Task retry API rules (readiness spec §6): explicit retry_mode, original batch/step reference and ActionLineage; RESUME_CONFIRMED keeps the logical action/operation and original audit facts, READ_ONLY_REPLAN requires no known/unknown business writes. Partial writes without mapping refuse auto-replan; new business intent creates a new explicitly confirmed Task.",
+      "properties": {
+        "retry_mode": {"enum": ["RESUME_CONFIRMED", "READ_ONLY_REPLAN"]},
+        "original_batch_ref_required": {"const": true},
+        "action_lineage_ref_required": {"const": true},
+        "blanket_5xx_retryable": {"const": false},
+        "partial_write_auto_retry": {"const": false},
+        "identity_disaster_auto_retry": {"const": false},
+        "no_writes_verified": {"type": "boolean", "description": "For READ_ONLY_REPLAN: no known/unknown business writes verified; const true in that mode."}
+      },
+      "required": ["retry_mode", "original_batch_ref_required", "action_lineage_ref_required", "blanket_5xx_retryable", "partial_write_auto_retry", "identity_disaster_auto_retry", "no_writes_verified"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"retry_mode": {"const": "READ_ONLY_REPLAN"}}, "required": ["retry_mode"]},
+          "then": {"properties": {"no_writes_verified": {"const": true}}}
+        }
+      ]
+    },
+    "Interface": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "description": {"type": "string"},
+        "wave": {"enum": ["API-A", "API-B", "API-C", "API-D"], "description": "API delivery wave this interface is signed out with."},
+        "path": {"type": "string", "pattern": "^/"},
+        "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
+        "interface_kind": {"enum": ["command", "query", "list", "event_stream", "task_retry", "reconciliation_read", "recovery_signout", "attachment_upload", "artifact_download"], "description": "Drives the conditional requirements below; reconciliation_read and recovery_signout are independently authorized."},
+        "request_schema_ref": {"type": ["string", "null"], "description": "Request body schema URN/ref; required for POST/PUT/PATCH, null for bodyless GET/DELETE."},
+        "response_schema_ref": {"type": "string", "minLength": 1},
+        "error_model_ref": {"const": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel", "description": "Unified error model reused from common core; never a per-interface invented error shape."},
+        "errors": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ApiError"}},
+        "authorization": {"$ref": "#/$defs/AuthorizationMatrix"},
+        "pagination": {"oneOf": [{"$ref": "#/$defs/Pagination"}, {"type": "null"}], "description": "Required for interface_kind=list."},
+        "event_cursor": {"oneOf": [{"$ref": "#/$defs/EventCursor"}, {"type": "null"}], "description": "Required for interface_kind=event_stream."},
+        "attachment_flow": {"oneOf": [{"$ref": "#/$defs/AttachmentFlow"}, {"type": "null"}], "description": "Required for attachment_upload/artifact_download."},
+        "idempotency": {"oneOf": [{"$ref": "#/$defs/IdempotencyRules"}, {"type": "null"}], "description": "Required for interface_kind=command (write admission)."},
+        "retry": {"oneOf": [{"$ref": "#/$defs/RetryRules"}, {"type": "null"}], "description": "Required for interface_kind=task_retry."},
+        "returns_safe_refs_only": {"type": "boolean", "description": "RecoveryManifest/credential-rotation style responses return safe references only; const true for recovery_signout."}
+      },
+      "required": ["name", "wave", "path", "method", "interface_kind", "request_schema_ref", "response_schema_ref", "error_model_ref", "errors", "authorization", "pagination", "event_cursor", "attachment_flow", "idempotency", "retry", "returns_safe_refs_only"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"method": {"enum": ["POST", "PUT", "PATCH"]}}, "required": ["method"]},
+          "then": {"properties": {"request_schema_ref": {"type": "string", "minLength": 1}}}
+        },
+        {
+          "if": {"properties": {"interface_kind": {"const": "command"}}, "required": ["interface_kind"]},
+          "then": {"properties": {"idempotency": {"$ref": "#/$defs/IdempotencyRules"}}}
+        },
+        {
+          "if": {"properties": {"interface_kind": {"const": "list"}}, "required": ["interface_kind"]},
+          "then": {"properties": {"pagination": {"$ref": "#/$defs/Pagination"}}}
+        },
+        {
+          "if": {"properties": {"interface_kind": {"const": "event_stream"}}, "required": ["interface_kind"]},
+          "then": {"properties": {"event_cursor": {"$ref": "#/$defs/EventCursor"}}}
+        },
+        {
+          "if": {"properties": {"interface_kind": {"const": "task_retry"}}, "required": ["interface_kind"]},
+          "then": {"properties": {"retry": {"$ref": "#/$defs/RetryRules"}}}
+        },
+        {
+          "if": {"properties": {"interface_kind": {"const": "reconciliation_read"}}, "required": ["interface_kind"]},
+          "then": {"properties": {"authorization": {"properties": {"independent_capabilities": {"contains": {"const": "reconciliation_read"}}}}}, "description": "Reconciliation read uses an independent minimal authorization; loss of that identity marks BLOCKED_BY_AUTH, never broadens body visibility."}
+        },
+        {
+          "if": {"properties": {"interface_kind": {"const": "recovery_signout"}}, "required": ["interface_kind"]},
+          "then": {"properties": {"authorization": {"properties": {"independent_capabilities": {"contains": {"const": "recovery_signout"}}}}, "returns_safe_refs_only": {"const": true}}}
+        },
+        {
+          "if": {"properties": {"interface_kind": {"enum": ["attachment_upload", "artifact_download"]}}, "required": ["interface_kind"]},
+          "then": {"properties": {"attachment_flow": {"$ref": "#/$defs/AttachmentFlow"}}}
+        }
+      ]
+    }
+  },
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "PlatformAPIContract"},
+    "catalog_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "delivery_wave": {"enum": ["API-A", "API-B", "API-C", "API-D"], "description": "Wave this catalog instance freezes; common error/identity bases stay in M0-B, task/tool/business/security/budget domains here, asset/learning/verification/inspector configuration in M0-E — Web never guesses a second model."},
+    "interfaces": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/Interface"}}
+  },
+  "required": ["schema_version", "contract_id", "catalog_id", "revision", "delivery_wave", "interfaces"],
+  "additionalProperties": false
+}

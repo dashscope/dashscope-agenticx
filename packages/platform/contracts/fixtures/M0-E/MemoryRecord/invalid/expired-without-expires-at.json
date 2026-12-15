@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "contract_id": "MemoryRecord",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "memory_id": "mem-9005",
+  "kind": "profile",
+  "content_ref": {"ref": "obj://memory/mem-9005/body"},
+  "source_ref": "memory://mem-0002",
+  "source_revision": 1,
+  "validity": "EXPIRED",
+  "verified": false,
+  "confidence": 0.6,
+  "expires_at": null,
+  "supersedes": null,
+  "provenance": {"source_type": "derived", "source_task_ref": "task://root-0001", "authorization_ref": null},
+  "created_at": "2026-12-01T00:00:00Z",
+  "updated_at": "2026-12-15T00:00:01Z"
+}
