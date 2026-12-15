@@ -17,7 +17,7 @@ CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "contracts"
 MANIFEST_PATH = CONTRACTS_DIR / "manifest.json"
 
 STATUSES = {"PLANNED", "DRAFT", "FROZEN", "VERIFIED"}
-BATCHES = {"M0-B", "M0-D", "M0-E"}
+BATCHES = {"M0-B", "M0-D", "M0-E", "M2"}
 
 
 @pytest.fixture(scope="module")
@@ -49,9 +49,9 @@ def test_non_planned_entries_have_existing_artifacts(manifest):
         for key in ("schema", "fixtures"):
             ref = entry[key]
             assert ref, f"{entry['id']} status {entry['status']} missing {key}"
-            assert (CONTRACTS_DIR / ref).exists(), (
-                f"{entry['id']} {key} path does not exist: {ref}"
-            )
+            assert (
+                CONTRACTS_DIR / ref
+            ).exists(), f"{entry['id']} {key} path does not exist: {ref}"
 
 
 def test_core_batch_covers_plan_minimum(manifest):

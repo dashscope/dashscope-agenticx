@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "contract_id": "Membership",
+  "deployment_id": "dep-1",
+  "tenant_id": "t-a",
+  "workspace_id": "ws-a1",
+  "actor_id": "actor-service-a",
+  "role": "ADMIN",
+  "status": "ACTIVE",
+  "created_at": "2026-12-15T00:00:00Z"
+}

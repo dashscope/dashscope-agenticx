@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M2:Identity:1",
+  "title": "Identity",
+  "description": "Authenticated login principal (M2 I01/I05). actor_type is restricted to human/service login principals; worker/system execution identities are recorded separately and never steal initiator attribution. issuer_ref/subject_ref are OIDC references resolved against the IdP, NOT tokens. credential_refs point at the credential vault; no plaintext secret is ever stored on this record.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "Identity"},
+    "deployment_id": {"type": "string", "minLength": 1},
+    "tenant_id": {"type": "string", "minLength": 1},
+    "actor_id": {"type": "string", "minLength": 1},
+    "actor_type": {"enum": ["human", "service"]},
+    "issuer_ref": {"type": "string", "minLength": 1, "description": "OIDC issuer reference (iss); a reference, not a token."},
+    "subject_ref": {"type": "string", "minLength": 1, "description": "IdP subject reference (sub); a reference, not a token."},
+    "status": {"enum": ["ACTIVE", "DISABLED"]},
+    "credential_refs": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "References into the credential vault; never inline secret material."
+    },
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "deployment_id", "tenant_id", "actor_id", "actor_type", "issuer_ref", "subject_ref", "status", "created_at"],
+  "additionalProperties": false
+}

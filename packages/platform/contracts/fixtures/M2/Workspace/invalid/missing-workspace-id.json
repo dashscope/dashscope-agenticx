@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "contract_id": "Workspace",
+  "deployment_id": "dep-1",
+  "tenant_id": "t-a",
+  "name": "Workspace missing id",
+  "status": "ACTIVE",
+  "created_at": "2026-12-15T00:00:00Z"
+}

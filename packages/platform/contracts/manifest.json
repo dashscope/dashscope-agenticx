@@ -54,6 +54,10 @@
     {"id": "LearningPolicy", "batch": "M0-E", "status": "DRAFT", "consumers": ["M7"], "schema": "schemas/M0-E/LearningPolicy.schema.json", "fixtures": "fixtures/M0-E/LearningPolicy"},
     {"id": "VerificationResult", "batch": "M0-E", "status": "DRAFT", "consumers": ["M6", "M7"], "schema": "schemas/M0-E/VerificationResult.schema.json", "fixtures": "fixtures/M0-E/VerificationResult"},
     {"id": "InspectorBinding", "batch": "M0-E", "status": "DRAFT", "consumers": ["M7", "M8"], "schema": "schemas/M0-E/InspectorBinding.schema.json", "fixtures": "fixtures/M0-E/InspectorBinding"},
-    {"id": "AnalysisRecord", "batch": "M0-E", "status": "DRAFT", "consumers": ["M7", "M8"], "schema": "schemas/M0-E/AnalysisRecord.schema.json", "fixtures": "fixtures/M0-E/AnalysisRecord"}
+    {"id": "AnalysisRecord", "batch": "M0-E", "status": "DRAFT", "consumers": ["M7", "M8"], "schema": "schemas/M0-E/AnalysisRecord.schema.json", "fixtures": "fixtures/M0-E/AnalysisRecord"},
+    {"id": "Tenant", "batch": "M2", "status": "DRAFT", "consumers": ["M2", "M4", "M8"], "schema": "schemas/M2/Tenant.schema.json", "fixtures": "fixtures/M2/Tenant"},
+    {"id": "Workspace", "batch": "M2", "status": "DRAFT", "consumers": ["M2", "M4", "M8"], "schema": "schemas/M2/Workspace.schema.json", "fixtures": "fixtures/M2/Workspace"},
+    {"id": "Identity", "batch": "M2", "status": "DRAFT", "consumers": ["M2", "M3", "M8"], "schema": "schemas/M2/Identity.schema.json", "fixtures": "fixtures/M2/Identity"},
+    {"id": "Membership", "batch": "M2", "status": "DRAFT", "consumers": ["M2", "M3", "M8"], "schema": "schemas/M2/Membership.schema.json", "fixtures": "fixtures/M2/Membership"}
   ]
 }

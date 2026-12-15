@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M2:Workspace:1",
+  "title": "Workspace",
+  "description": "Authoritative workspace record (M2 I02). A workspace belongs to exactly one tenant inside one deployment; workspace_id is unique within its tenant. Cross-tenant workspace references are rejected at the storage boundary, never silently coerced.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "Workspace"},
+    "deployment_id": {"type": "string", "minLength": 1},
+    "tenant_id": {"type": "string", "minLength": 1},
+    "workspace_id": {"type": "string", "minLength": 1},
+    "name": {"type": "string", "minLength": 1},
+    "status": {"enum": ["ACTIVE", "ARCHIVED"]},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "deployment_id", "tenant_id", "workspace_id", "name", "status", "created_at"],
+  "additionalProperties": false
+}

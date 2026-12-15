@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M2:Tenant:1",
+  "title": "Tenant",
+  "description": "Authoritative tenant record (M2 I02). A tenant is the top isolation boundary inside one deployment; the default tenant is only valid inside the current deployment and remote requests cannot enter it by submitting a default string. No credential material is stored here.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "Tenant"},
+    "deployment_id": {"type": "string", "minLength": 1},
+    "tenant_id": {"type": "string", "minLength": 1},
+    "display_name": {"type": "string", "minLength": 1},
+    "status": {"enum": ["ACTIVE", "SUSPENDED", "ARCHIVED"]},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "deployment_id", "tenant_id", "display_name", "status", "created_at"],
+  "additionalProperties": false
+}
