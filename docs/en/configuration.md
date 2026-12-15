@@ -122,6 +122,45 @@ for HTTP tool groups, shell tools, and skills in the same file.
 `base_url` in `config.toml` > matching `[[providers]]` entry > built-in
 default. Fallback providers always use their own declared endpoint.
 
+## Procedural path recording (optional)
+
+Start with `AGENTICX_RECORD_PATHS=1 agenticx` in your workspace to record
+local execution paths. This is off by default and works independently of
+factual memory. A turn with path events writes one file to
+`.agenticx/procedural-paths/<run_id>.json`. It retains up to 256 ordered
+events, including action categories, outcomes and exit codes, blocked
+actions, plan progress, and observed acceptance checks. Use the opaque
+`series_id` and `turn_index` to group turns within the same Agent instance.
+
+These are candidate traces for review, not transcripts. They do not include
+prompts, internal reasoning, command arguments, file paths, tool output, or
+prior authorization. A completed turn is not a verified task: the recorder
+does not promote, retrieve, or replay any path.
+
+### Review and freeze a path library
+
+An operator or independent verifier prepares an acceptance receipt in the
+host workspace. Do not give the evaluated Agent control of receipts.
+
+```bash
+python -m dashscope_agenticx.path_library trace-digest <run_id>
+python -m dashscope_agenticx.path_library promote receipt.json
+python -m dashscope_agenticx.path_library freeze <card_revision_sha256>
+python -m dashscope_agenticx.path_library show <snapshot_sha256>
+```
+
+A receipt uses `schema_version: 1`, `verdict: "passed"`, a `run_id` and
+`trace_sha256`, `verifier` and `evidence_id`, `card_id`, `scope`, `branch`,
+tag arrays `trigger`, `stop_if`, `verify`, and ordered action-start event
+numbers `step_starts`. Tags are lowercase ASCII identifiers, not commands
+or URLs. Only the named successful steps enter the card.
+
+`freeze` pins explicit revisions (or creates an empty snapshot with no
+arguments). `.agenticx/path-library/` holds the cards and snapshots without
+overwriting previous versions. Hashes verify the content, not the identity
+of the signer; keep the store and receipts host-controlled during trials.
+The Agent does not consume the library automatically.
+
 ## Workspace file map
 
 | File | Purpose |
