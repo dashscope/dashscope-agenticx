@@ -12,9 +12,12 @@ to infra provisioning.
 
 from .cases import SecurityCaseRejected, SecurityEventCaseRepository
 from .supervisor import SecuritySupervisor
+from .workload import WorkloadIdentityAuthority, WorkloadIdentityError
 
 __all__ = [
     "SecurityCaseRejected",
     "SecurityEventCaseRepository",
     "SecuritySupervisor",
+    "WorkloadIdentityAuthority",
+    "WorkloadIdentityError",
 ]

@@ -169,7 +169,7 @@ ObjectStore 读写待 INFRA-04。
 > （127.0.0.1:5432，db agenticx），`agenticx_app` 经 TCP 连接。
 > `AGENTICX_TEST_PG_DSN` + `AGENTICX_TEST_OIDC_BASE` 设置时 `tests/integration`
 > **70 passed**（DB + IdP 全门禁）；未设置时干净跳过，全套
-> **931 passed, 78 skipped**（CI 无基础设施仍绿）。
+> **939 passed, 78 skipped**（CI 无基础设施仍绿）。
 
 ---
 
@@ -234,7 +234,18 @@ ObjectStore 读写待 INFRA-04。
   PG 证明（`test_pg_epoch.py` 11 项）。**deferred**：sync 网关（tool/model/egress/
   data_boundary/grant/mcp/approval_flow）改接 async 权威会波及已提交 M3-A/M4-B
   代码，故内存 double 仍供 sync 网关单元测试；真实分布式权威已就绪并证明。
-- [ ] **IDP-C6** 真实 mTLS/workload sender identity。**PENDING**。
+- [x] **IDP-C6** 真实 mTLS/workload sender identity。**DONE**：
+  `security/workload.py` `WorkloadIdentityAuthority`（cryptography x509 真实链
+  验证：签名/有效期/CA basicConstraints+keyUsage；提取唯一 SPIFFE URI SAN 并
+  绑定 trust_domain → `sender_binding` ref，仅元数据无 wire token）+ mTLS
+  server/client context 工厂（CERT_REQUIRED 对 trusted CA，SPIFFE 身份故 DNS
+  hostname 匹配关闭但证书链验证全开）。不可信 CA/过期/错域/缺 SAN fail-closed。
+  `tests/security/test_workload_mtls.py`（8 项，纯 crypto+stdlib TLS，CI 常绿）
+  证明真实本地 mutual-TLS 握手：可信 workload 完成握手且服务端从传输层验证的
+  peer cert 提取 SPIFFE→sender_binding；不可信 CA workload 无法完成握手；
+  GrantAuthority pin 该 binding 后拒另一 workload 的 binding（无冒充/无可复制
+  bearer）。**deferred**：生产 sandbox/gateway 传输路径挂载这些 context 在
+  M3-B/T10b；当前为可复用身份权威 + context 工厂级可证面。
 
 ### 5.2 可执行测试项
 - [x] **IDP-LOGIN-01**（I01 / M2）真 Keycloak 登录成功；错 aud/过期/坏签名/
@@ -289,8 +300,12 @@ ObjectStore 读写待 INFRA-04。
   **deferred**：生产 dispatch/retrieval/resume 路径改接 async 在线重验（enforcer
   仍 sync，由调用方喂真实 bool）与真实业务源对象/行列 ACL 同步完整 E2E 在
   T08/M4-B；当前为权威+enforcer 组合级可证面。
-- [ ] **IDP-MTLS-01**（M3-A）sender_binding 真 mTLS/workload identity。
-  **PENDING**。
+- [x] **IDP-MTLS-01**（M3-A）sender_binding 真 mTLS/workload identity。
+  **DONE**：`tests/security/test_workload_mtls.py`（8 项纯 crypto+stdlib TLS
+  绿）真实 mutual-TLS 握手 + cryptography x509 链验证 → 唯一 SPIFFE URI SAN
+  绑定 trust_domain 成 sender_binding；不可信 CA 无法握手、过期/错域/缺 SAN
+  fail-closed；grant pin 验证过的 binding 拒另一 workload binding。生产传输
+  挂载 deferred（M3-B/T10b，见 IDP-C6）。
 
 通过判据：真登录 + 两租户集成（I01→I03 e2e）**已满足**；epoch 撤销正负证据
 （IDP-EPOCH-01）已在**真实 PG 权威级满足**（分布式共享、单调、竞争、作用于
@@ -299,9 +314,11 @@ action/model/output、recovery generation）；I09 真实身份源/授权 Store 
 平台/租户管理员区分、成员越权拒绝、ADMIN 不可升 OWNER、审计员只读、跨租户拒、
 401（IDP-ADMIN-01）**已满足**（真 Keycloak 令牌 + 真 PG）；T08 在线 ACL 低权限
 不可拓宽读 + 在线 IdP 重验 fail-closed（IDP-ACL-01）已在**权威+enforcer 组合级
-满足**（真 Keycloak+PG）。M2 IdP 退出门禁核心判据达成；整体仍标 **PARTIAL**，
-余量：sync 网关改接真实 async 权威（IDP-C5 deferred）、T08 生产 dispatch 路径
-改接在线重验 + 真实业务源 ACL 同步 E2E（deferred）、mTLS（IDP-C6）。
+满足**（真 Keycloak+PG）；mTLS/workload sender_binding（IDP-MTLS-01）已在
+**真实握手+链验证级满足**（纯 crypto+TLS）。M2 IdP 退出门禁核心判据达成；
+整体仍标 **PARTIAL**，余量仅为生产布线：sync 网关改接真实 async 权威
+（IDP-C5 deferred）、T08 生产 dispatch 路径改接在线重验 + 真实业务源 ACL 同步
+E2E（deferred）、mTLS context 生产 sandbox/gateway 传输挂载（M3-B/T10b）。
 
 > **执行证据（2026-12-16）**：Keycloak 26.0 容器 `agenticx-kc`
 > （127.0.0.1:8080，dev）。realm `agenticx`，human client `agenticx-platform`
@@ -317,7 +334,7 @@ action/model/output、recovery generation）；I09 真实身份源/授权 Store 
 > 设 `AGENTICX_TEST_PG_DSN` + `AGENTICX_TEST_OIDC_BASE` 时 `tests/integration`
 > **70 passed**（14 DB + 9 OIDC + 2 e2e + 10 vault + 11 epoch + 8 sync +
 > 8 admin + 8 ACL，连跑 2 次稳定）；未设时干净跳过，全套
-> **931 passed, 78 skipped**。
+> **939 passed, 78 skipped**（含 8 项 mTLS/workload 纯 crypto+TLS，CI 常绿）。
 
 ---
 
