@@ -44,3 +44,29 @@ def schema_errors(contract_id: str, instance: dict) -> list[str]:
     return [
         e.message for e in m0e_validator(contract_id).iter_errors(instance)
     ]
+
+
+@lru_cache(maxsize=64)
+def contract_validator(contract_id: str, batch: str = "M0-E") -> Any:
+    """Validator for ANY frozen batch (M0-B/M0-D/M0-E/common), refs resolved.
+
+    Additive generic loader: the same single referencing Registry resolves
+    every ``$ref``, so a caller never re-declares a frozen schema.
+    """
+    from jsonschema import Draft202012Validator
+
+    path = _CONTRACTS_DIR / "schemas" / batch / f"{contract_id}.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    return Draft202012Validator(schema, registry=_registry())
+
+
+def contract_errors(
+    contract_id: str,
+    instance: dict,
+    batch: str = "M0-E",
+) -> list[str]:
+    """Schema violations for any frozen batch (empty when valid)."""
+    return [
+        e.message
+        for e in contract_validator(contract_id, batch).iter_errors(instance)
+    ]

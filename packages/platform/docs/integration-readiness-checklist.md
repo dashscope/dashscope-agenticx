@@ -705,3 +705,68 @@ M0-D RecoveryManifest/Reservation + common core；**未改** Core 与已签出�
 云 provisioning/沙箱/压测/失败注入/Sink/凭据签发/容器启动验收；静态 compose/
 Dockerfile 制品已 authored 但未执行，不拿模板冒充已部署。对应 infra 门禁未过前
 M9 整体保持 **PARTIAL**。
+
+---
+
+## 16. M8 Web/BFF 契约客户端交付状态
+
+Date: 2026-12-16 · 范围：M8 **不依赖基础设施**的部分（契约快照驱动的 typed
+DTO/BFF 客户端 + 纯 UI 控制逻辑 UI-C01..C05）。真实 React/TS 前端、真实 API
+E2E、Web Lite 本地启动（agenticx web + compose stack）均 infra-dependent，deferred。
+
+**已交付（DONE，冻结 PlatformAPIContract 快照 + 内存 double 证明控制逻辑）**：
+- `web/snapshot.py`：从冻结 M0-D PlatformAPIContract catalog 加载 + 校验
+  （contract_errors batch=M0-D）、钉死 revision、drift guard（同 catalog_id+
+  revision 但接口 digest 变 → contract_drift；陈旧 revision 拒绝）、纯由快照
+  派生 typed-client/schema-form 描述符 + 正/负 fixture，绝不第二套手写 JSON 模型；
+  pin stage 进调用方 UoW。
+- `web/dto.py`（API-A）：统一 ErrorModel/分页 cursor/公共 state DTO 往返无漂移；
+  execution_state 与 diagnostic/learning 内容授权区分；UNVERIFIED 永不渲染成功。
+- `web/session.py`（UI-C01/C02）：subject/service 身份仅来自可信 auth claims，
+  浏览器/模型 supplied tenant/actor 忽略/拒绝；remote default-tenant 字符串拒绝；
+  token 不入 URL/日志；API key 不发浏览器（redact/guard）。
+- `web/navigation.py`（UI-C03）：权限感知导航由 roles+scope+独立 capabilities
+  计算；admin 不默认获 body_read/investigation/disposition；summary 访问 ≠
+  body 访问；跨租户导航拒绝。
+- `web/authorization.py`：BFF AuthorizationMatrix 强制——tenant_workspace_enforced、
+  结构化 resource/action、purpose、独立 capabilities（export/investigation/
+  disposition/body_read/policy_change/reconciliation_read/recovery_signout/
+  credential_rotation）分别校验；守卫顺序 scope/identity（uniform existence
+  oracle，foreign/missing object 拒绝字节一致）→ action/purpose/capability →
+  approval **最后**（approval_expands_acl 恒禁止）；approver≠requester 且绑定
+  本 requester、approval 绑定 payload digest/object/version/side_effects/policy、
+  有效期窗；denial 非敏感（无 cross_tenant_details/body_content_in_message，
+  details_ref 单独授权评估）。
+- `web/submit.py`（UI-C05）：幂等提交——caller-generated domain-scoped key、
+  ttl/expired_key_behavior（reject/treat_as_new）、同 key+不同 payload digest →
+  409 conflict 绝不静默 dedup、并发同 key single_winner_replay（一胜者提交其余
+  replay）；retry RESUME_CONFIRMED 保留逻辑 action+原审计、READ_ONLY_REPLAN 需
+  no_writes_verified、禁 blanket-5xx/partial-write/identity-disaster 自动重试。
+- `web/events.py`：SSE snapshot_plus_cursor 重连——reconnect 重新授权、过期
+  cursor → error+fresh snapshot、不 replay 已撤销正文、不跳过未处理事件、
+  重连纯逻辑无 IO（测试 monkeypatch MemoryStore 抛错证明）。
+- `web/states.py`（UI-C04）：error/pagination/empty 状态描述符；unverified 永不
+  成功；unknown usage/暂记/reconciliation 责任显式呈现不藏后端；denial 非敏感。
+- `assets/_schema.py`：**仅 additive**（+26/-0）新增 contract_validator/
+  contract_errors（任意 batch，复用同一 _registry 解析 $ref）；schema_errors/
+  m0e_validator/_registry 未改。
+
+测试：`tests/web`(233)，M8 新增 233 项。全平台套件 1796 passed/78 skipped。
+复用冻结 M0-D PlatformAPIContract + common core $defs + 既有 committed fixtures；
+除 additive _schema.py 外**未改** Core 与已签出文件。
+
+**PARTIAL / deferred（需 infra，未宣称已验收）**：
+- [ ] **M8-FE-01** 真实 React/TS 参考 Web 全量页面 W01–W10 + Web Lite 前端
+  （当前为契约驱动 typed DTO/BFF 客户端 + 纯控制逻辑，未构建前端）。依赖：前端
+  构建链 + 设计系统。
+- [ ] **M8-E2E-01** 真实 API 端到端（API-A..D 全 wave）+ 真实 HTTP 网关授权矩阵
+  联调（当前 authorization/submit/events 为纯逻辑 + 内存 double，未接真实 FastAPI
+  server/网关）。依赖：HTTP 网关 + DB + IdP。
+- [ ] **M8-WEBLITE-01** Web Lite 本地启动（agenticx web 命令 + compose stack +
+  真实浏览器 golden path）。依赖：容器运行时 + 前端 + 后端服务。
+- [ ] **M8-SSE-01** 真实 SSE 流式 snapshot+cursor 重连/重授权端到端（当前为纯
+  cursor/snapshot 逻辑，未跑真实 event stream）。依赖：HTTP + 事件后端。
+
+红线：内存证明的是**契约客户端/授权/幂等/重连/状态 控制逻辑**，后端仍是授权
+唯一真相源，按钮隐藏不是安全测试；不替代真实前端/真实 API E2E/Web Lite 启动验收。
+对应 infra 门禁未过前 M8 整体保持 **PARTIAL**。
