@@ -182,7 +182,8 @@ class ChildRepository(ScopedRepository):
         slot = (parent_run_id, delegation_action_id, child_slot)
         existing_id = self._by_slot.get(slot)
         if existing_id is not None:
-            return self._get(existing_id)  # never re-spawn the same slot
+            # never re-spawn the same slot
+            return self._get_required(existing_id)
         record = new_record(
             "ChildExecutionRef",
             self._scope,

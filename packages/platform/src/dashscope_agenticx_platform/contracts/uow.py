@@ -29,6 +29,7 @@ class InMemoryUnitOfWork:
     def store(self) -> dict[str, Any]:
         return self._store
 
+    # pylint: disable=unused-argument
     async def begin(self, scope: dict) -> "InMemoryUnitOfWork":
         if self._state != "open":
             raise ImplicitCommitForbidden("unit of work already finished")
@@ -36,12 +37,16 @@ class InMemoryUnitOfWork:
 
     def stage(self, apply: Callable[[], None]) -> None:
         if self._state != "open":
-            raise ImplicitCommitForbidden("cannot stage outside an open unit of work")
+            raise ImplicitCommitForbidden(
+                "cannot stage outside an open unit of work",
+            )
         self._staged.append(apply)
 
     async def commit(self) -> None:
         if self._state != "open":
-            raise ImplicitCommitForbidden("commit outside an open unit of work")
+            raise ImplicitCommitForbidden(
+                "commit outside an open unit of work",
+            )
         for apply in self._staged:
             apply()
         self._staged.clear()
@@ -58,7 +63,7 @@ class InMemoryUnitOfWork:
 
 
 class ParticipatingRepository:
-    """Repository that only stages into the caller's UoW; implicit commit raises."""
+    """Stages only into the caller's UoW; implicit commit raises."""
 
     def __init__(self, name: str) -> None:
         self.name = name
@@ -66,7 +71,13 @@ class ParticipatingRepository:
     def insert(self, uow: InMemoryUnitOfWork, key: str, value: Any) -> None:
         uow.stage(lambda: uow.store().__setitem__(key, value))
 
-    def implicit_commit(self, uow: InMemoryUnitOfWork, key: str, value: Any) -> None:
+    def implicit_commit(
+        self,
+        uow: InMemoryUnitOfWork,
+        key: str,
+        value: Any,
+    ) -> None:
         raise ImplicitCommitForbidden(
-            f"{self.name} must participate in the caller transaction, never commit separately"
+            f"{self.name} must participate in the caller transaction, "
+            "never commit separately",
         )

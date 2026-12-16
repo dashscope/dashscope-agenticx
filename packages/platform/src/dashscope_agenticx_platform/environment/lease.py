@@ -56,7 +56,7 @@ class EnvironmentLeaseRepository(ScopedRepository):
         key = (root_task_id, run_id, generation)
         existing = self._by_alloc.get(key)
         if existing is not None:
-            return self._get(existing)
+            return self._get_required(existing)
         record = new_record(
             self.entity,
             self.scope,

@@ -2,6 +2,7 @@
 """J03/J08 checkpoint records: lease-gated publish, supersede, bad-digest/abort
 invalidation, stale fencing/revision CAS, atomic lease+manifest commit."""
 
+# pylint: disable=unused-variable
 from __future__ import annotations
 
 import pytest

@@ -2,6 +2,7 @@
 """Sign-out record integrity: every non-PLANNED contract has a record whose
 content digest matches the actual schema file, with required metadata."""
 
+# pylint: disable=redefined-outer-name
 from __future__ import annotations
 
 import hashlib
@@ -15,12 +16,16 @@ CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "contracts"
 
 @pytest.fixture(scope="module")
 def signouts():
-    return json.loads((CONTRACTS_DIR / "signouts.json").read_text(encoding="utf-8"))
+    return json.loads(
+        (CONTRACTS_DIR / "signouts.json").read_text(encoding="utf-8"),
+    )
 
 
 @pytest.fixture(scope="module")
 def manifest():
-    return json.loads((CONTRACTS_DIR / "manifest.json").read_text(encoding="utf-8"))
+    return json.loads(
+        (CONTRACTS_DIR / "manifest.json").read_text(encoding="utf-8"),
+    )
 
 
 def _sha256(path: Path) -> str:
@@ -29,7 +34,9 @@ def _sha256(path: Path) -> str:
 
 def test_every_active_contract_has_signout(signouts, manifest):
     recorded = {s["contract_id"] for s in signouts["signouts"]}
-    active = {e["id"] for e in manifest["contracts"] if e["status"] != "PLANNED"}
+    active = {
+        e["id"] for e in manifest["contracts"] if e["status"] != "PLANNED"
+    }
     assert active <= recorded
 
 
@@ -39,13 +46,21 @@ def test_signout_digests_match_files(signouts, manifest):
         if entry["status"] == "PLANNED":
             continue
         record = by_id[entry["id"]]
-        assert record["digest"] == _sha256(CONTRACTS_DIR / entry["schema"]), entry["id"]
+        assert record["digest"] == _sha256(
+            CONTRACTS_DIR / entry["schema"],
+        ), entry["id"]
         if "instance" in record:
-            assert record["instance_digest"] == _sha256(CONTRACTS_DIR / record["instance"])
+            assert record["instance_digest"] == _sha256(
+                CONTRACTS_DIR / record["instance"],
+            )
         if "instance_m0d" in record:
-            assert record["instance_m0d_digest"] == _sha256(CONTRACTS_DIR / record["instance_m0d"])
+            assert record["instance_m0d_digest"] == _sha256(
+                CONTRACTS_DIR / record["instance_m0d"],
+            )
         if "instance_m0e" in record:
-            assert record["instance_m0e_digest"] == _sha256(CONTRACTS_DIR / record["instance_m0e"])
+            assert record["instance_m0e_digest"] == _sha256(
+                CONTRACTS_DIR / record["instance_m0e"],
+            )
 
 
 def test_signout_metadata_complete(signouts):
@@ -59,7 +74,9 @@ def test_signout_metadata_complete(signouts):
 
 def test_common_dependency_digest_current(signouts):
     common = signouts["common_dependencies"][0]
-    assert common["digest"] == _sha256(CONTRACTS_DIR / "schemas" / "common" / "core.schema.json")
+    assert common["digest"] == _sha256(
+        CONTRACTS_DIR / "schemas" / "common" / "core.schema.json",
+    )
 
 
 def test_status_consistent_with_manifest(signouts, manifest):

@@ -6,6 +6,8 @@ non-resolved seeds, and the M3-A injection seam that constructs without
 executing or calling a model.
 """
 
+# pylint: disable=redefined-outer-name,unused-argument,protected-access
+# pylint: disable=use-implicit-booleaness-not-comparison
 from __future__ import annotations
 
 import pytest

@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 from ..contracts.errors import FencingConflict
-from .store import Journal, digest_of
+from .store import Journal
 
 
 class WorkspaceCommitter:
@@ -56,7 +56,8 @@ class WorkspaceCommitter:
             ws = self._ws_state(state)
             if ws["revision"] != expected_revision:
                 raise FencingConflict(
-                    f"workspace revision {ws['revision']} != expected {expected_revision}"
+                    f"workspace revision {ws['revision']} != expected "
+                    f"{expected_revision}",
                 )
             target = self.workspace / manifest["relpath"]
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -65,14 +66,21 @@ class WorkspaceCommitter:
                 fh.write(Path(manifest["staged_path"]).read_bytes())
             os.replace(tmp, target)
             ws["revision"] += 1
-            ws["manifests"][digest] = {**manifest, "state": "COMMITTED", "revision": ws["revision"]}
+            ws["manifests"][digest] = {
+                **manifest,
+                "state": "COMMITTED",
+                "revision": ws["revision"],
+            }
 
         self.journal.commit(mut)
         return self.journal.state()["workspace"]["manifests"][digest]
 
     def recover(self) -> dict:
         """Discard staged-but-uncommitted content; keep committed state."""
-        ws = self.journal.state().get("workspace", {"revision": 0, "manifests": {}})
+        ws = self.journal.state().get(
+            "workspace",
+            {"revision": 0, "manifests": {}},
+        )
         discarded = []
         for digest, manifest in ws["manifests"].items():
             if manifest["state"] == "STAGING":
@@ -93,7 +101,11 @@ class WorkspaceCommitter:
     def restore(self, relpath: str) -> bytes:
         ws = self.journal.state().get("workspace", {"manifests": {}})
         manifest = next(
-            (m for m in ws["manifests"].values() if m["relpath"] == relpath and m["state"] == "COMMITTED"),
+            (
+                m
+                for m in ws["manifests"].values()
+                if m["relpath"] == relpath and m["state"] == "COMMITTED"
+            ),
             None,
         )
         if manifest is None:
@@ -101,11 +113,18 @@ class WorkspaceCommitter:
         raw = (self.workspace / relpath).read_bytes()
         digest = "sha256:" + hashlib.sha256(raw).hexdigest()
         if digest != manifest["digest"]:
-            raise ValueError(f"content digest mismatch for {relpath}; restore rejected")
+            raise ValueError(
+                f"content digest mismatch for {relpath}; restore rejected",
+            )
         return raw
 
 
-def cas_publish_checkpoint(journal: Journal, identity, manifest: dict, lease: dict) -> dict:
+def cas_publish_checkpoint(
+    journal: Journal,
+    identity,
+    manifest: dict,
+    lease: dict,
+) -> dict:
     """Publish a RunCheckpointManifest under CAS + a READY unexpired lease."""
     if lease["state"] != "READY":
         raise FencingConflict("lease not READY")
@@ -125,16 +144,29 @@ def cas_publish_checkpoint(journal: Journal, identity, manifest: dict, lease: di
         latest = max((r["revision"] for r in committed), default=None)
         if manifest["previous_revision"] != latest:
             raise FencingConflict(
-                f"previous_revision {manifest['previous_revision']} != latest {latest}"
+                f"previous_revision {manifest['previous_revision']} "
+                f"!= latest {latest}",
             )
         if manifest["fencing_token"] != identity.fencing_token:
             raise FencingConflict("manifest fencing token stale")
-        if manifest["deployment_recovery_generation"] != identity.deployment_recovery_generation:
+        if (
+            manifest["deployment_recovery_generation"]
+            != identity.deployment_recovery_generation
+        ):
             raise FencingConflict("manifest recovery generation stale")
         for r in committed:
             r["state"] = "SUPERSEDED"
         record_id = f"checkpoint:{identity.run_id}:{manifest['revision']}"
-        journal.put_record(state, record_id, {**manifest, "state": "COMMITTED"})
+        journal.put_record(
+            state,
+            record_id,
+            {**manifest, "state": "COMMITTED"},
+        )
 
     journal.commit(mut)
-    return journal.get_record(f"checkpoint:{identity.run_id}:{manifest['revision']}")
+    record = journal.get_record(
+        f"checkpoint:{identity.run_id}:{manifest['revision']}",
+    )
+    if record is None:
+        raise KeyError(f"checkpoint {identity.run_id} not committed")
+    return record

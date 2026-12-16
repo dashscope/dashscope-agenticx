@@ -98,7 +98,7 @@ class UsageLedger(ScopedRepository):
     ) -> dict:
         existing = self._by_idempotency.get(idempotency_key)
         if existing is not None:
-            return self._get(existing)
+            return self._get_required(existing)
         if quantity < 0:
             raise IllegalTransition("usage quantity must be non-negative")
         record = _usage_record(
@@ -145,7 +145,7 @@ class UsageLedger(ScopedRepository):
     ) -> dict:
         existing = self._by_idempotency.get(idempotency_key)
         if existing is not None:
-            return self._get(existing)
+            return self._get_required(existing)
         if quantity < 0:
             raise IllegalTransition("usage quantity must be non-negative")
         fields = {k: prior[k] for k in _FIELDS}

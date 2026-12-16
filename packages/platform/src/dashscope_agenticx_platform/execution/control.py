@@ -36,7 +36,10 @@ class SpikeControlHost:
         journal: Journal,
         gateway: SpikeGateway,
         identity: RunIdentity,
-        agent_factory: Callable[[PlatformExecutor, PlatformToolCoordinator], Any],
+        agent_factory: Callable[
+            [PlatformExecutor, PlatformToolCoordinator],
+            Any,
+        ],
         effects: dict[str, str] | None = None,
         concurrency_safe: set[str] | None = None,
         call_counter: Callable[[], int] | None = None,
@@ -60,7 +63,10 @@ class SpikeControlHost:
             concurrency_safe=self.concurrency_safe,
         )
         executor = PlatformExecutor(
-            self.journal, self.gateway, self.identity, auto_approve=True
+            self.journal,
+            self.gateway,
+            self.identity,
+            auto_approve=True,
         )
         agent = self.agent_factory(executor, coordinator)
         agent.tool_coordinator = coordinator
@@ -76,30 +82,50 @@ class SpikeControlHost:
                         chunks.append(str(payload.get("text", "")))
         except RunSuspendRequest as req:
             self.worker_released = True
-            return TurnOutcome("suspended", "".join(chunks), req, self.call_counter())
-        return TurnOutcome("completed", "".join(chunks), None, self.call_counter())
+            return TurnOutcome(
+                "suspended",
+                "".join(chunks),
+                req,
+                self.call_counter(),
+            )
+        return TurnOutcome(
+            "completed",
+            "".join(chunks),
+            None,
+            self.call_counter(),
+        )
 
     async def run_turn(self, user_input: str) -> TurnOutcome:
         agent, _ = self._build()
         return await self._drive(agent, user_input)
 
-    async def resume(self, batch_id: str, continuation_input: str = "[resume] continue") -> TurnOutcome:
+    async def resume(
+        self,
+        batch_id: str,
+        continuation_input: str = "[resume] continue",
+    ) -> TurnOutcome:
         record = self.journal.get_record(batch_id)
         if record is None:
             raise ValueError(f"unknown batch {batch_id}")
         suspension = self.journal.get_record(f"susp:{batch_id}")
+        if suspension is None:
+            raise ValueError(f"unknown suspension for batch {batch_id}")
         # Final Guard: authoritative approval facts re-verified BEFORE reentry.
         for ref in suspension["approval_refs"]:
             if self.gateway.approval_decision(ref) != "APPROVED":
                 raise ApprovalRequired(f"approval not granted: {ref}")
         checkpoint_ref = suspension["last_model_checkpoint_ref"]
         checkpoint = self.journal.get_record(checkpoint_ref["ref"])
+        if checkpoint is None:
+            raise ValueError("checkpoint record missing; restore rejected")
         if checkpoint["state"] != "COMMITTED":
             raise ValueError("only COMMITTED checkpoints are restorable")
         if digest_of(checkpoint) != checkpoint_ref["digest"]:
             raise ValueError("checkpoint digest mismatch; restore rejected")
         history = self.journal.get_object(checkpoint["model_history_ref"])
-        assistant_msg = self.journal.get_object(record["assistant_message_ref"])
+        assistant_msg = self.journal.get_object(
+            record["assistant_message_ref"],
+        )
 
         agent, coordinator = self._build()
         agent.messages = list(history) + [assistant_msg]

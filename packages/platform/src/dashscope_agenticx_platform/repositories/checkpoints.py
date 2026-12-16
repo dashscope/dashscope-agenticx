@@ -140,7 +140,10 @@ class CheckpointRepository(ScopedRepository):
         new["state"] = "COMMITTED"
         uow.stage(
             lambda: self._store.put(
-                self._scope, self.entity, manifest_id, new
+                self._scope,
+                self.entity,
+                manifest_id,
+                new,
             ),
         )
         # The upload lease publishes in the SAME transaction.

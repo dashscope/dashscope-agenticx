@@ -22,7 +22,12 @@ from helpers import final_response, response_with_calls, tool_call
 
 
 @pytest.mark.asyncio
-async def test_resume_after_full_process_rebuild(tmp_path, identity, agent_factory, side_effects):
+async def test_resume_after_full_process_rebuild(
+    tmp_path,
+    identity,
+    agent_factory,
+    side_effects,
+):
     journal_path = tmp_path / "journal.json"
     responses_a = [
         response_with_calls(tool_call("write_note", "durable", "tc-1")),
@@ -30,9 +35,15 @@ async def test_resume_after_full_process_rebuild(tmp_path, identity, agent_facto
     ]
     build_a, fake_a = agent_factory(responses_a)
     journal_a = Journal(journal_path)
-    gateway_a = SpikeGateway(journal_a, rules={"write_note": Decision.REQUIRE_APPROVAL})
+    gateway_a = SpikeGateway(
+        journal_a,
+        rules={"write_note": Decision.REQUIRE_APPROVAL},
+    )
     host_a = SpikeControlHost(
-        journal_a, gateway_a, identity, build_a,
+        journal_a,
+        gateway_a,
+        identity,
+        build_a,
         effects={"write_note": "write"},
         call_counter=lambda: len(fake_a.calls),
     )
@@ -40,16 +51,24 @@ async def test_resume_after_full_process_rebuild(tmp_path, identity, agent_facto
     assert outcome.status == "suspended"
     batch_id = outcome.suspend.batch_id
     gateway_a.approve(f"approval:{batch_id}:a0")
-    baseline_revision = journal_a.state()["records"]["checkpoint:run-spike:0"]["revision"]
+    baseline_revision = journal_a.state()["records"]["checkpoint:run-spike:0"][
+        "revision"
+    ]
 
     # --- process rebuild: nothing from host_a survives except the journal ---
     del host_a, gateway_a, journal_a, build_a
     responses_b = [final_response("all done")]
     build_b, fake_b = agent_factory(responses_b)
     journal_b = Journal(journal_path)
-    gateway_b = SpikeGateway(journal_b, rules={"write_note": Decision.REQUIRE_APPROVAL})
+    gateway_b = SpikeGateway(
+        journal_b,
+        rules={"write_note": Decision.REQUIRE_APPROVAL},
+    )
     host_b = SpikeControlHost(
-        journal_b, gateway_b, identity, build_b,
+        journal_b,
+        gateway_b,
+        identity,
+        build_b,
         effects={"write_note": "write"},
         call_counter=lambda: len(fake_b.calls),
     )
@@ -66,5 +85,7 @@ async def test_resume_after_full_process_rebuild(tmp_path, identity, agent_facto
     new_checkpoint = journal_b.get_record(new_checkpoint_ref["ref"])
     assert new_checkpoint["revision"] == baseline_revision + 1
     assert new_checkpoint["previous_revision"] == baseline_revision
-    assert journal_b.get_record("checkpoint:run-spike:0")["state"] == "SUPERSEDED"
+    assert (
+        journal_b.get_record("checkpoint:run-spike:0")["state"] == "SUPERSEDED"
+    )
     assert journal_b.get_record(f"susp:{batch_id}")["state"] == "RESOLVED"

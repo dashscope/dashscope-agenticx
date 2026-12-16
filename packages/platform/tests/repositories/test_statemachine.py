@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Frozen state-machine guard: membership legality, terminal states."""
 
+# pylint: disable=redefined-outer-name
 from __future__ import annotations
 
 import pytest

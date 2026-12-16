@@ -29,8 +29,11 @@ from ..contracts.errors import RunSuspendRequest, SuspendReason
 from .gateway import ActionContext, Decision, SpikeGateway
 from .store import Journal, digest_of
 
-_CURRENT_ACTION: contextvars.ContextVar[ActionContext | None] = contextvars.ContextVar(
-    "agenticx_platform_action", default=None
+_CURRENT_ACTION: contextvars.ContextVar[
+    ActionContext | None
+] = contextvars.ContextVar(
+    "agenticx_platform_action",
+    default=None,
 )
 
 
@@ -40,7 +43,7 @@ def _now() -> str:
 
 def _later(seconds: int = 3600) -> str:
     return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat(
-        timespec="seconds"
+        timespec="seconds",
     )
 
 
@@ -60,13 +63,23 @@ class RunIdentity:
 class PlatformExecutor(Executor):
     """Sender-side re-verification + DispatchClaim commit before the body."""
 
-    def __init__(self, journal: Journal, gateway: SpikeGateway, identity: RunIdentity, **kwargs):
+    def __init__(
+        self,
+        journal: Journal,
+        gateway: SpikeGateway,
+        identity: RunIdentity,
+        **kwargs,
+    ):
         super().__init__(**kwargs)
         self.journal = journal
         self.gateway = gateway
         self.identity = identity
 
-    async def _async_check_permission(self, tool_def: ToolDefinition, arguments: dict) -> bool:
+    async def _async_check_permission(
+        self,
+        tool_def: ToolDefinition,
+        arguments: dict,
+    ) -> bool:
         ctx = _CURRENT_ACTION.get()
         if ctx is None:
             return await super()._async_check_permission(tool_def, arguments)
@@ -100,7 +113,9 @@ class PlatformExecutor(Executor):
                 "attempt_id": attempt_id,
                 "run_id": ctx.run_id,
                 "fencing_token": identity.fencing_token,
-                "deployment_recovery_generation": identity.deployment_recovery_generation,
+                "deployment_recovery_generation": (
+                    identity.deployment_recovery_generation
+                ),
                 "revocation_epoch": 0,
                 "authorization_evidence_ref": "authz:spike:1",
                 "approval_ref": ctx.approval_ref,
@@ -153,13 +168,25 @@ class PlatformToolCoordinator(ToolCoordinator):
 
     # -- checkpoint helpers -------------------------------------------------
 
-    def _publish_checkpoint(self, state: dict, history: list[dict], pending: list[str], completed: list[str]) -> dict:
+    def _publish_checkpoint(
+        self,
+        state: dict,
+        history: list[dict],
+        pending: list[str],
+        completed: list[str],
+    ) -> dict:
         identity = self.identity
-        revision = 0 if self.last_checkpoint_revision is None else self.last_checkpoint_revision + 1
+        revision = (
+            0
+            if self.last_checkpoint_revision is None
+            else self.last_checkpoint_revision + 1
+        )
         history_ref = self.journal.put_object(state, history)
         checkpoint_id = f"checkpoint:{identity.run_id}:{revision}"
         if self.last_checkpoint_ref is not None:
-            prev_id = f"checkpoint:{identity.run_id}:{self.last_checkpoint_revision}"
+            prev_id = (
+                f"checkpoint:{identity.run_id}:{self.last_checkpoint_revision}"
+            )
             state["records"][prev_id]["state"] = "SUPERSEDED"
         checkpoint = {
             "schema_version": 1,
@@ -167,7 +194,9 @@ class PlatformToolCoordinator(ToolCoordinator):
             "scope": identity.scope,
             "task_id": identity.task_id,
             "run_id": identity.run_id,
-            "deployment_recovery_generation": identity.deployment_recovery_generation,
+            "deployment_recovery_generation": (
+                identity.deployment_recovery_generation
+            ),
             "revision": revision,
             "previous_revision": self.last_checkpoint_revision,
             "fencing_token": identity.fencing_token,
@@ -197,7 +226,8 @@ class PlatformToolCoordinator(ToolCoordinator):
         committed = [
             r
             for r in self.journal.records_of("RunCheckpointManifest")
-            if r["run_id"] == self.identity.run_id and r["state"] == "COMMITTED"
+            if r["run_id"] == self.identity.run_id
+            and r["state"] == "COMMITTED"
         ]
         if not committed:
             return False
@@ -216,11 +246,17 @@ class PlatformToolCoordinator(ToolCoordinator):
         if self._restore_checkpoint_cursor():
             return
         history = list(agent.messages[:-1])
-        self.journal.commit(lambda state: self._publish_checkpoint(state, history, [], []))
+        self.journal.commit(
+            lambda state: self._publish_checkpoint(state, history, [], []),
+        )
 
     # -- batch open / admission ---------------------------------------------
 
-    def _open_batch(self, agent: Any, tool_calls: list[ToolCall]) -> _BatchState:
+    def _open_batch(
+        self,
+        agent: Any,
+        tool_calls: list[ToolCall],
+    ) -> _BatchState:
         self._step += 1
         identity = self.identity
         step_id = f"step:{identity.run_id}:{self._step}"
@@ -245,7 +281,10 @@ class PlatformToolCoordinator(ToolCoordinator):
         parallel = (
             len(tool_calls) > 1
             and all(a.decision is Decision.ALLOW for a in admissions)
-            and all(ctx.effect == "read" and ctx.concurrency_safe for ctx in contexts)
+            and all(
+                ctx.effect == "read" and ctx.concurrency_safe
+                for ctx in contexts
+            )
         )
         mode = "parallel_readonly" if parallel else "serial"
         self._ensure_baseline(agent)
@@ -269,7 +308,9 @@ class PlatformToolCoordinator(ToolCoordinator):
                     "effect": ctx.effect,
                     "arguments_ref": arguments_ref,
                     "arguments_digest": arguments_ref["digest"],
-                    "state": "WAITING_APPROVAL" if admission.decision is Decision.REQUIRE_APPROVAL else "PROPOSED",
+                    "state": "WAITING_APPROVAL"
+                    if admission.decision is Decision.REQUIRE_APPROVAL
+                    else "PROPOSED",
                     "approval_ref": admission.approval_ref,
                     "fencing_token": identity.fencing_token,
                     "output_state": "pending",
@@ -309,13 +350,29 @@ class PlatformToolCoordinator(ToolCoordinator):
 
         self.journal.commit(mut)
         record = self.journal.get_record(batch_id)
-        return _BatchState(batch_id, step_id, contexts, list(tool_calls), record, admissions)
+        return _BatchState(
+            batch_id,
+            step_id,
+            contexts,
+            list(tool_calls),
+            record,
+            admissions,
+        )
 
     # -- terminal result / suspend ------------------------------------------
 
-    def _record_result(self, batch: _BatchState, ctx: ActionContext, value: Any, ok: bool = True) -> None:
+    def _record_result(
+        self,
+        batch: _BatchState,
+        ctx: ActionContext,
+        value: Any,
+        ok: bool = True,
+    ) -> None:
         def mut(state: dict) -> None:
-            result_ref = self.journal.put_object(state, {"tool_call_id": ctx.action_id, "text": str(value)})
+            result_ref = self.journal.put_object(
+                state,
+                {"tool_call_id": ctx.action_id, "text": str(value)},
+            )
             action = state["records"][ctx.action_id]
             action["state"] = "SUCCEEDED" if ok else "FAILED"
             action["result_ref"] = result_ref
@@ -323,7 +380,9 @@ class PlatformToolCoordinator(ToolCoordinator):
             action["updated_at"] = _now()
             if action.get("dispatch_claim_ref"):
                 claim = state["records"][action["dispatch_claim_ref"]]
-                claim["state"] = "SEND_CONFIRMED" if ok else "SEND_FAILED_DEFINITE"
+                claim["state"] = (
+                    "SEND_CONFIRMED" if ok else "SEND_FAILED_DEFINITE"
+                )
             record = state["records"][batch.batch_id]
             record["terminal_result_refs"].append(result_ref)
             record["pending_action_refs"] = [
@@ -335,7 +394,14 @@ class PlatformToolCoordinator(ToolCoordinator):
         self.journal.commit(mut)
         batch.results[ctx.action_id] = value
 
-    def _suspend(self, batch: _BatchState, reason: SuspendReason, pending: list[str], approval_refs: list[str], child_refs: list[str] | None = None) -> RunSuspendRequest:
+    def _suspend(
+        self,
+        batch: _BatchState,
+        reason: SuspendReason,
+        pending: list[str],
+        approval_refs: list[str],
+        child_refs: list[str] | None = None,
+    ) -> RunSuspendRequest:
         identity = self.identity
         suspension_id = f"susp:{batch.batch_id}"
         resume_mode = {
@@ -346,12 +412,18 @@ class PlatformToolCoordinator(ToolCoordinator):
 
         def mut(state: dict) -> None:
             record = state["records"][batch.batch_id]
-            record["state"] = "WAITING_APPROVAL" if reason is SuspendReason.WAIT_APPROVAL else "PARTIAL"
+            record["state"] = (
+                "WAITING_APPROVAL"
+                if reason is SuspendReason.WAIT_APPROVAL
+                else "PARTIAL"
+            )
             record["pending_action_refs"] = pending
             record["revision"] += 1
             for action_id in pending:
                 action = state["records"][action_id]
-                if action["state"] == "PROPOSED" and action.get("approval_ref"):
+                if action["state"] == "PROPOSED" and action.get(
+                    "approval_ref",
+                ):
                     action["state"] = "WAITING_APPROVAL"
                     action["updated_at"] = _now()
             # F3: the SAME transaction re-checks authoritative facts. If the
@@ -383,7 +455,13 @@ class PlatformToolCoordinator(ToolCoordinator):
             }
             self.journal.put_record(state, suspension_id, suspension)
             if facts_ready:
-                state["outbox"].append({"kind": "wakeup", "suspension_id": suspension_id, "revision": 0})
+                state["outbox"].append(
+                    {
+                        "kind": "wakeup",
+                        "suspension_id": suspension_id,
+                        "revision": 0,
+                    },
+                )
 
         self.journal.commit(mut)
         self.suspensions.append(suspension_id)
@@ -399,7 +477,10 @@ class PlatformToolCoordinator(ToolCoordinator):
     def _complete_batch(self, agent: Any, batch: _BatchState) -> None:
         def mut(state: dict) -> None:
             self._publish_checkpoint(
-                state, list(agent.messages), [], list(batch.results.keys())
+                state,
+                list(agent.messages),
+                [],
+                list(batch.results.keys()),
             )
             record = state["records"][batch.batch_id]
             record["state"] = "COMPLETED"
@@ -411,64 +492,153 @@ class PlatformToolCoordinator(ToolCoordinator):
 
     # -- dispatch ------------------------------------------------------------
 
-    async def _run_action(self, agent: Any, ctx: ActionContext, call: ToolCall) -> Any:
+    async def _run_action(
+        self,
+        agent: Any,
+        ctx: ActionContext,
+        call: ToolCall,
+    ) -> Any:
         token = _CURRENT_ACTION.set(ctx)
         try:
-            return await agent._execute_tool(call)
+            return await agent._execute_tool(call)  # pylint: disable=W0212
         finally:
             _CURRENT_ACTION.reset(token)
 
-    async def execute(self, agent: Any, tool_calls: list[ToolCall], messages_with_system: list[dict]) -> ToolBatchResult:
+    async def execute(
+        self,
+        agent: Any,
+        tool_calls: list[ToolCall],
+        messages_with_system: list[dict],
+    ) -> ToolBatchResult:
         batch = self._open_batch(agent, tool_calls)
         result = ToolBatchResult()
         if batch.record["dispatch_mode"] == "parallel_readonly":
             import asyncio
 
             values = await asyncio.gather(
-                *[self._run_action(agent, ctx, call) for ctx, call in zip(batch.contexts, tool_calls)],
+                *[
+                    self._run_action(agent, ctx, call)
+                    for ctx, call in zip(batch.contexts, tool_calls)
+                ],
                 return_exceptions=True,
             )
-            suspend = next((v for v in values if isinstance(v, RunSuspendRequest)), None)
+            suspend = next(
+                (v for v in values if isinstance(v, RunSuspendRequest)),
+                None,
+            )
             if suspend is not None:
-                for ctx, call, value in zip(batch.contexts, tool_calls, values):
+                for ctx, call, value in zip(
+                    batch.contexts,
+                    tool_calls,
+                    values,
+                ):
                     if isinstance(value, BaseException):
                         continue
                     self._record_result(batch, ctx, value)
                     batch.record = self.journal.get_record(batch.batch_id)
-                pending = [ctx.action_id for ctx, v in zip(batch.contexts, values) if isinstance(v, BaseException)]
-                approval_refs = [ctx.approval_ref for ctx in batch.contexts if ctx.action_id in pending and ctx.approval_ref]
-                raise self._suspend(batch, SuspendReason.WAIT_APPROVAL, pending, approval_refs)
+                pending = [
+                    ctx.action_id
+                    for ctx, v in zip(batch.contexts, values)
+                    if isinstance(v, BaseException)
+                ]
+                approval_refs = [
+                    ctx.approval_ref
+                    for ctx in batch.contexts
+                    if ctx.action_id in pending and ctx.approval_ref
+                ]
+                raise self._suspend(
+                    batch,
+                    SuspendReason.WAIT_APPROVAL,
+                    pending,
+                    approval_refs,
+                )
             for ctx, call, value in zip(batch.contexts, tool_calls, values):
                 self._record_result(batch, ctx, value)
-                self._append_tool_message(agent, call, value, result, messages_with_system)
+                self._append_tool_message(
+                    agent,
+                    call,
+                    value,
+                    result,
+                    messages_with_system,
+                )
         else:
-            for ctx, call, admission in zip(batch.contexts, tool_calls, batch.admissions):
+            for ctx, call, admission in zip(
+                batch.contexts,
+                tool_calls,
+                batch.admissions,
+            ):
                 if admission.decision is Decision.REQUIRE_APPROVAL:
-                    pending = [c.action_id for c in batch.contexts if c.action_id not in batch.results]
-                    approval_refs = [c.approval_ref for c in batch.contexts if c.action_id in pending and c.approval_ref]
-                    raise self._suspend(batch, SuspendReason.WAIT_APPROVAL, pending, approval_refs)
+                    pending = [
+                        c.action_id
+                        for c in batch.contexts
+                        if c.action_id not in batch.results
+                    ]
+                    approval_refs = [
+                        c.approval_ref
+                        for c in batch.contexts
+                        if c.action_id in pending and c.approval_ref
+                    ]
+                    raise self._suspend(
+                        batch,
+                        SuspendReason.WAIT_APPROVAL,
+                        pending,
+                        approval_refs,
+                    )
                 if admission.decision is Decision.DENY:
-                    self._record_result(batch, ctx, "Cancelled (policy deny)", ok=False)
-                    self._append_tool_message(agent, call, "Cancelled (policy deny)", result, messages_with_system)
+                    self._record_result(
+                        batch,
+                        ctx,
+                        "Cancelled (policy deny)",
+                        ok=False,
+                    )
+                    self._append_tool_message(
+                        agent,
+                        call,
+                        "Cancelled (policy deny)",
+                        result,
+                        messages_with_system,
+                    )
                     continue
                 value = await self._run_action(agent, ctx, call)
                 ok = not str(value).startswith("Error:")
                 self._record_result(batch, ctx, value, ok=ok)
-                self._append_tool_message(agent, call, value, result, messages_with_system)
+                self._append_tool_message(
+                    agent,
+                    call,
+                    value,
+                    result,
+                    messages_with_system,
+                )
         self._complete_batch(agent, batch)
         return result
 
-    def _append_tool_message(self, agent: Any, call: ToolCall, value: Any, result: ToolBatchResult, messages_with_system: list[dict]) -> None:
+    def _append_tool_message(
+        self,
+        agent: Any,
+        call: ToolCall,
+        value: Any,
+        result: ToolBatchResult,
+        messages_with_system: list[dict],
+    ) -> None:
         result.output.append(
-            ToolDisplayText(f"\n[{call.name}] →\n{value}\n", call.id, call.name)
+            ToolDisplayText(
+                f"\n[{call.name}] →\n{value}\n",
+                call.id,
+                call.name,
+            ),
         )
-        tool_msg = agent._tool_message(call, value)
+        tool_msg = agent._tool_message(call, value)  # pylint: disable=W0212
         agent.messages.append(tool_msg)
         messages_with_system.append(tool_msg)
 
     # -- resume ---------------------------------------------------------------
 
-    async def resume_batch(self, agent: Any, batch_id: str, messages_with_system: list[dict]) -> ToolBatchResult:
+    async def resume_batch(
+        self,
+        agent: Any,
+        batch_id: str,
+        messages_with_system: list[dict],
+    ) -> ToolBatchResult:
         record = self.journal.get_record(batch_id)
         if record is None:
             raise ValueError(f"unknown batch {batch_id}")
@@ -477,6 +647,8 @@ class PlatformToolCoordinator(ToolCoordinator):
         calls = []
         for i, action_id in enumerate(record["action_refs"]):
             action = self.journal.get_record(action_id)
+            if action is None:
+                raise ValueError(f"unknown action {action_id}")
             arguments = self.journal.get_object(action["arguments_ref"])
             call = ToolCall(
                 id=record["ordered_tool_call_ids"][i],
@@ -491,49 +663,88 @@ class PlatformToolCoordinator(ToolCoordinator):
                     tool_name=action["tool_ref"],
                     arguments=arguments,
                     effect=action["effect"],
-                    concurrency_safe=action["tool_ref"] in self.concurrency_safe,
+                    concurrency_safe=action["tool_ref"]
+                    in self.concurrency_safe,
                     fencing_token=record["fencing_token"],
                     approval_ref=action.get("approval_ref"),
-                )
+                ),
             )
             calls.append(call)
-        batch = _BatchState(batch_id, record["step_id"], contexts, calls, record)
+        batch = _BatchState(
+            batch_id,
+            record["step_id"],
+            contexts,
+            calls,
+            record,
+        )
         suspension_id = f"susp:{batch_id}"
         if self.journal.get_record(suspension_id) is not None:
+
             def mark_resuming(state: dict) -> None:
                 s = state["records"][suspension_id]
                 s["state"] = "RESUMING"
                 s["revision"] += 1
                 s["updated_at"] = _now()
+
             self.journal.commit(mark_resuming)
         result = ToolBatchResult()
         for ctx, call in zip(contexts, calls):
             action = self.journal.get_record(ctx.action_id)
+            if action is None:
+                raise ValueError(f"unknown action {ctx.action_id}")
             if action["state"] in {"SUCCEEDED", "FAILED", "DENIED"}:
                 value = self.journal.get_object(action["result_ref"])["text"]
                 batch.results[ctx.action_id] = value
-                self._append_tool_message(agent, call, value, result, messages_with_system)
+                self._append_tool_message(
+                    agent,
+                    call,
+                    value,
+                    result,
+                    messages_with_system,
+                )
                 continue
             admission = self.gateway.admit(ctx)
             granted = (
                 admission.decision is Decision.REQUIRE_APPROVAL
                 and ctx.approval_ref is not None
-                and self.gateway.approval_decision(ctx.approval_ref) == "APPROVED"
+                and self.gateway.approval_decision(ctx.approval_ref)
+                == "APPROVED"
             )
             if admission.decision is not Decision.ALLOW and not granted:
-                pending = [c.action_id for c in contexts if c.action_id not in batch.results]
-                approval_refs = [c.approval_ref for c in contexts if c.action_id in pending and c.approval_ref]
-                raise self._suspend(batch, SuspendReason.WAIT_APPROVAL, pending, approval_refs)
+                pending = [
+                    c.action_id
+                    for c in contexts
+                    if c.action_id not in batch.results
+                ]
+                approval_refs = [
+                    c.approval_ref
+                    for c in contexts
+                    if c.action_id in pending and c.approval_ref
+                ]
+                raise self._suspend(
+                    batch,
+                    SuspendReason.WAIT_APPROVAL,
+                    pending,
+                    approval_refs,
+                )
             value = await self._run_action(agent, ctx, call)
             ok = not str(value).startswith("Error:")
             self._record_result(batch, ctx, value, ok=ok)
-            self._append_tool_message(agent, call, value, result, messages_with_system)
+            self._append_tool_message(
+                agent,
+                call,
+                value,
+                result,
+                messages_with_system,
+            )
         self._complete_batch(agent, batch)
         if self.journal.get_record(suspension_id) is not None:
+
             def mut(state: dict) -> None:
                 s = state["records"][suspension_id]
                 s["state"] = "RESOLVED"
                 s["revision"] += 1
                 s["updated_at"] = _now()
+
             self.journal.commit(mut)
         return result

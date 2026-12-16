@@ -1,24 +1,14 @@
 # -*- coding: utf-8 -*-
 """M1 compatibility kernel: isolated run contexts (C01-C04), Core independence
-from the platform DB, and the C06/C07 platform execution adapter formalized over
-the real Agent loop via the M0-C SpikeControlHost seam."""
+from the platform DB, and the C06/C07 platform execution adapter formalized
+over the real Agent loop via the M0-C SpikeControlHost seam."""
 
+# pylint: disable=unused-argument,protected-access
 from __future__ import annotations
 
 import sys
 
 import pytest
-
-from dashscope_agenticx.config import Config
-from dashscope_agenticx.providers.base import LLMChunk, LLMResponse, ToolCall
-from dashscope_agenticx.providers.profile import ProviderChain, ProviderProfile
-from dashscope_agenticx.tools.registry import ToolDefinition
-from dashscope_agenticx.workspace import (
-    bound_workspace_paths,
-    effective_tool_root,
-)
-from dashscope_agenticx.skills.store import get_skills_dir
-from dashscope_agenticx.platforms.local.memory import _workspace_memory_dir
 
 from dashscope_agenticx_platform.contracts.dto import RunContext
 from dashscope_agenticx_platform.execution import (
@@ -32,6 +22,17 @@ from dashscope_agenticx_platform.kernel import (
     build_isolated_runtime,
     platform_agent_factory,
 )
+
+from dashscope_agenticx.config import Config
+from dashscope_agenticx.providers.base import LLMChunk, LLMResponse, ToolCall
+from dashscope_agenticx.providers.profile import ProviderChain, ProviderProfile
+from dashscope_agenticx.tools.registry import ToolDefinition
+from dashscope_agenticx.workspace import (
+    bound_workspace_paths,
+    effective_tool_root,
+)
+from dashscope_agenticx.skills.store import get_skills_dir
+from dashscope_agenticx.platforms.local.memory import _workspace_memory_dir
 
 
 class ScriptedProvider:
@@ -48,7 +49,7 @@ class ScriptedProvider:
         for call in response.tool_calls:
             yield LLMChunk(tool_calls=[call])
         yield LLMChunk(
-            finish_reason="tool_calls" if response.tool_calls else "end_turn"
+            finish_reason="tool_calls" if response.tool_calls else "end_turn",
         )
 
     async def chat(self, messages, tools=None, response_format=None):
@@ -129,13 +130,32 @@ def test_two_isolated_runtimes_do_not_share_state(tmp_path):
     )
     try:
         assert a.workspace_paths is not b.workspace_paths
-        assert a.runtime.context.tool_registry is not b.runtime.context.tool_registry
-        assert a.runtime.context.skill_manager is not b.runtime.context.skill_manager
-        assert a.runtime.context.session_manager is not b.runtime.context.session_manager
-        assert a.runtime.context.session_manager.workspace_dir == tmp_path / "a"
-        assert b.runtime.context.session_manager.workspace_dir == tmp_path / "b"
-        assert a.runtime.context.audit_logger._path == a.workspace_paths.audit_file
-        assert b.runtime.context.audit_logger._path == b.workspace_paths.audit_file
+        assert (
+            a.runtime.context.tool_registry
+            is not b.runtime.context.tool_registry
+        )
+        assert (
+            a.runtime.context.skill_manager
+            is not b.runtime.context.skill_manager
+        )
+        assert (
+            a.runtime.context.session_manager
+            is not b.runtime.context.session_manager
+        )
+        assert (
+            a.runtime.context.session_manager.workspace_dir == tmp_path / "a"
+        )
+        assert (
+            b.runtime.context.session_manager.workspace_dir == tmp_path / "b"
+        )
+        assert (
+            a.runtime.context.audit_logger._path
+            == a.workspace_paths.audit_file
+        )
+        assert (
+            b.runtime.context.audit_logger._path
+            == b.workspace_paths.audit_file
+        )
         # Memory providers are file-based and rooted in each workspace.
         assert a.runtime.memory._dir == a.workspace_paths.memory_dir
         assert b.runtime.memory._dir == b.workspace_paths.memory_dir
@@ -210,13 +230,13 @@ async def test_platform_factory_suspend_resume_over_real_loop(tmp_path):
                 "properties": {"text": {"type": "string"}},
                 "required": ["text"],
             },
-        )
+        ),
     )
     fake = ScriptedProvider(
         [
             _response_with_calls(_tool_call("write_note", "durable", "tc-1")),
             _final_response("all done"),
-        ]
+        ],
     )
     factory = platform_agent_factory(
         isolated,
@@ -235,7 +255,10 @@ async def test_platform_factory_suspend_resume_over_real_loop(tmp_path):
     )
     journal_path = tmp_path / "journal.json"
     journal = Journal(journal_path)
-    gateway = SpikeGateway(journal, rules={"write_note": Decision.REQUIRE_APPROVAL})
+    gateway = SpikeGateway(
+        journal,
+        rules={"write_note": Decision.REQUIRE_APPROVAL},
+    )
     host = SpikeControlHost(
         journal,
         gateway,

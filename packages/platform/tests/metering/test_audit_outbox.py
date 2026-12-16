@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """U05 authoritative audit + idempotent outbox tests (M5-A, infra-free)."""
 
+# pylint: disable=use-implicit-booleaness-not-comparison
 from __future__ import annotations
 
 import pytest
@@ -97,7 +98,10 @@ async def test_deliver_sets_cursor(store, scope, tx):
     calls = []
     async with tx() as uow:
         ob.deliver(
-            uow, "ob-1", cursor=5, sink=lambda r: calls.append(r) or True
+            uow,
+            "ob-1",
+            cursor=5,
+            sink=lambda r: calls.append(r) or True,
         )
     msg = ob.get_message("ob-1")
     assert msg["state"] == "DELIVERED"
@@ -122,7 +126,10 @@ async def test_restart_resume_no_redelivery_below_cursor(store, scope, tx):
     calls = []
     async with tx() as uow:
         resumed.deliver(
-            uow, "ob-1", cursor=5, sink=lambda r: calls.append(r) or True
+            uow,
+            "ob-1",
+            cursor=5,
+            sink=lambda r: calls.append(r) or True,
         )
     assert calls == []
     assert resumed.get_message("ob-1")["delivery_cursor"] == 5

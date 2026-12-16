@@ -13,6 +13,7 @@ plaintext in the error.
 Skips when ``AGENTICX_TEST_PG_DSN`` is unset (no infra in CI).
 """
 
+# pylint: disable=redefined-outer-name
 from __future__ import annotations
 
 import os

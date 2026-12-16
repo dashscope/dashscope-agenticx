@@ -9,9 +9,8 @@ re-check reads the same facts.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
-from typing import Callable
 
 from .store import Journal, digest_of
 
@@ -65,7 +64,11 @@ class SpikeGateway:
         self.admissions.append((ctx.action_id, decision))
         if decision is Decision.REQUIRE_APPROVAL:
             approval_ref = f"approval:{ctx.action_id}"
-            return Admission(decision, approval_ref=approval_ref, reason="policy requires approval")
+            return Admission(
+                decision,
+                approval_ref=approval_ref,
+                reason="policy requires approval",
+            )
         if decision is Decision.DENY:
             return Admission(decision, reason="policy deny")
         return Admission(decision)
@@ -73,11 +76,13 @@ class SpikeGateway:
     def approve(self, approval_ref: str) -> None:
         def mut(state: dict) -> None:
             state["approvals"][approval_ref] = {"decision": "APPROVED"}
+
         self.journal.commit(mut)
 
     def deny_approval(self, approval_ref: str) -> None:
         def mut(state: dict) -> None:
             state["approvals"][approval_ref] = {"decision": "DENIED"}
+
         self.journal.commit(mut)
 
     def revoke(self, approval_ref: str) -> None:
@@ -90,7 +95,8 @@ class SpikeGateway:
         return entry["decision"] if entry else None
 
     def reverify_send(self, ctx: ActionContext) -> Admission:
-        """Sender-side re-verification at dispatch (auth freshness/revocation)."""
+        """Sender-side re-verification at dispatch (auth
+        freshness/revocation)."""
         if ctx.approval_ref:
             decision = self.approval_decision(ctx.approval_ref)
             if decision != "APPROVED":

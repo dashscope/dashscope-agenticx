@@ -2,6 +2,7 @@
 """DTO <-> schema round-trip: no hand-written drift between Python and the
 single-authority JSON Schemas (plan §4.0)."""
 
+# pylint: disable=unused-variable
 from __future__ import annotations
 
 import json
@@ -19,17 +20,21 @@ CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "contracts"
 
 def _validator(contract_id):
     schema = json.loads(
-        (CONTRACTS_DIR / "schemas" / "M0-B" / f"{contract_id}.schema.json").read_text(
-            encoding="utf-8"
-        )
+        (
+            CONTRACTS_DIR / "schemas" / "M0-B" / f"{contract_id}.schema.json"
+        ).read_text(
+            encoding="utf-8",
+        ),
     )
-    registry = Registry().with_resources([
-        (s["$id"], Resource.from_contents(s))
-        for s in (
-            json.loads(p.read_text(encoding="utf-8"))
-            for p in CONTRACTS_DIR.rglob("*.schema.json")
-        )
-    ])
+    registry = Registry().with_resources(
+        [
+            (s["$id"], Resource.from_contents(s))
+            for s in (
+                json.loads(p.read_text(encoding="utf-8"))
+                for p in CONTRACTS_DIR.rglob("*.schema.json")
+            )
+        ],
+    )
     return schema, Draft202012Validator(schema, registry=registry)
 
 
@@ -71,7 +76,9 @@ def test_runcontext_roundtrip_all_valid_fixtures():
 
 def test_runcontext_is_immutable():
     base = CONTRACTS_DIR / "fixtures" / "M0-B" / "RunContext" / "valid"
-    original = json.loads(next(iter(sorted(base.glob("*.json")))).read_text(encoding="utf-8"))
+    original = json.loads(
+        next(iter(sorted(base.glob("*.json")))).read_text(encoding="utf-8"),
+    )
     ctx = RunContext.from_dict(original)
     with pytest.raises(AttributeError):
         ctx.tenant_id = "other-tenant"

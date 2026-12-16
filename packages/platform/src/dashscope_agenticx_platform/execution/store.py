@@ -24,18 +24,20 @@ _CONTRACTS_DIR = Path(
     os.environ.get(
         "AGENTICX_CONTRACTS_DIR",
         str(Path(__file__).resolve().parents[3] / "contracts"),
-    )
+    ),
 )
 
 
 def _registry() -> Registry:
-    return Registry().with_resources([
-        (s["$id"], Resource.from_contents(s))
-        for s in (
-            json.loads(p.read_text(encoding="utf-8"))
-            for p in _CONTRACTS_DIR.rglob("*.schema.json")
-        )
-    ])
+    return Registry().with_resources(
+        [
+            (s["$id"], Resource.from_contents(s))
+            for s in (
+                json.loads(p.read_text(encoding="utf-8"))
+                for p in _CONTRACTS_DIR.rglob("*.schema.json")
+            )
+        ],
+    )
 
 
 _REGISTRY = _registry()
@@ -46,17 +48,26 @@ def validate_record(record: dict) -> None:
     contract_id = record["contract_id"]
     if contract_id not in _VALIDATORS:
         schema = json.loads(
-            (_CONTRACTS_DIR / "schemas" / "M0-B" / f"{contract_id}.schema.json")
-            .read_text(encoding="utf-8")
+            (
+                _CONTRACTS_DIR
+                / "schemas"
+                / "M0-B"
+                / f"{contract_id}.schema.json"
+            ).read_text(encoding="utf-8"),
         )
-        _VALIDATORS[contract_id] = Draft202012Validator(schema, registry=_REGISTRY)
+        _VALIDATORS[contract_id] = Draft202012Validator(
+            schema,
+            registry=_REGISTRY,
+        )
     errors = sorted(_VALIDATORS[contract_id].iter_errors(record), key=str)
     if errors:
         raise ValueError(f"{contract_id} record invalid: {errors[0].message}")
 
 
 def digest_of(content: Any) -> str:
-    raw = json.dumps(content, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    raw = json.dumps(content, sort_keys=True, ensure_ascii=False).encode(
+        "utf-8",
+    )
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
@@ -82,7 +93,9 @@ class Journal:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.commits = 0
         if not self.path.exists():
-            self._write({"objects": {}, "records": {}, "approvals": {}, "outbox": []})
+            self._write(
+                {"objects": {}, "records": {}, "approvals": {}, "outbox": []},
+            )
 
     def _read(self) -> dict:
         return json.loads(self.path.read_text(encoding="utf-8"))

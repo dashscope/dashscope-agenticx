@@ -70,7 +70,10 @@ async def test_unknown_then_late_actual(store, scope, tx):
     assert ledger.head_of("u-1")["settlement_state"] == "UNKNOWN"
     async with tx() as uow:
         ledger.settle_actual(
-            uow, "u-1-unknown", quantity=180, idempotency_key="k-a"
+            uow,
+            "u-1-unknown",
+            quantity=180,
+            idempotency_key="k-a",
         )
     assert ledger.total_quantity(task_id="t-1") == 180
 

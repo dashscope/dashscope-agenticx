@@ -6,6 +6,7 @@ Later batches flip entries to DRAFT/FROZEN/VERIFIED and must attach real
 schema/fixture artifacts; this test enforces referential integrity.
 """
 
+# pylint: disable=redefined-outer-name
 from __future__ import annotations
 
 import json

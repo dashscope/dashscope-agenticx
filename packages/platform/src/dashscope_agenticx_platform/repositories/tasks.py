@@ -66,7 +66,7 @@ class TaskRepository(ScopedRepository):
         # A duplicate submit key returns the original task; no second task.
         existing_id = self._by_idempotency.get(idempotency_key)
         if existing_id is not None:
-            return self._get(existing_id)
+            return self._get_required(existing_id)
 
         # Principal is the authenticated identity, never the client payload.
         for field in ("actor_id", "actor_type"):

@@ -44,7 +44,7 @@ class ToolActionRepository(ScopedRepository):
     ) -> dict:
         existing_id = self._by_idempotency.get(idempotency_key)
         if existing_id is not None:
-            return self._get(existing_id)
+            return self._get_required(existing_id)
         record = new_record(
             "ToolAction",
             self._scope,

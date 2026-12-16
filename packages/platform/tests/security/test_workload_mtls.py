@@ -12,6 +12,8 @@ workload's binding rejects a different binding (no impersonation / no copyable
 bearer). Infra-independent: pure crypto + stdlib TLS, always runs in CI.
 """
 
+# pylint: disable=redefined-outer-name
+
 from __future__ import annotations
 
 import socket

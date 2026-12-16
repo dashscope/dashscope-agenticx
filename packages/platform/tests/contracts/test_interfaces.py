@@ -7,6 +7,7 @@ sync/async mode. The in-memory UoW test double proves the participation/exit
 protocol; real multi-repository atomicity is M2/M4-A/M5-A evidence.
 """
 
+# pylint: disable=redefined-outer-name,use-implicit-booleaness-not-comparison
 from __future__ import annotations
 
 import inspect
@@ -39,28 +40,50 @@ def catalog():
 
 def test_catalog_matches_schema(catalog):
     schema = json.loads(
-        (CONTRACTS_DIR / "schemas" / "M0-B" / "CoreBackendInterfaces.schema.json").read_text(
-            encoding="utf-8"
-        )
+        (
+            CONTRACTS_DIR
+            / "schemas"
+            / "M0-B"
+            / "CoreBackendInterfaces.schema.json"
+        ).read_text(
+            encoding="utf-8",
+        ),
     )
     common = json.loads(
-        (CONTRACTS_DIR / "schemas" / "common" / "core.schema.json").read_text(encoding="utf-8")
+        (CONTRACTS_DIR / "schemas" / "common" / "core.schema.json").read_text(
+            encoding="utf-8",
+        ),
     )
-    registry = Registry().with_resources([
-        (schema["$id"], Resource.from_contents(schema)),
-        (common["$id"], Resource.from_contents(common)),
-    ])
-    errors = list(Draft202012Validator(schema, registry=registry).iter_errors(catalog))
+    registry = Registry().with_resources(
+        [
+            (schema["$id"], Resource.from_contents(schema)),
+            (common["$id"], Resource.from_contents(common)),
+        ],
+    )
+    errors = list(
+        Draft202012Validator(schema, registry=registry).iter_errors(catalog),
+    )
     assert not errors, errors[0].message if errors else ""
 
 
 def test_catalog_covers_plan_backends(catalog):
     names = {i["name"] for i in catalog["interfaces"]}
     required = {
-        "WorkspacePaths", "SessionStore", "TaskStore", "EventSink", "AuditSink",
-        "UsageSink", "CredentialResolver", "PolicyEvaluator", "ToolGateway",
-        "ModelGateway", "DataBoundaryGuard", "EgressGuard", "ObjectStore",
-        "UnitOfWork", "ExecutionControlHost",
+        "WorkspacePaths",
+        "SessionStore",
+        "TaskStore",
+        "EventSink",
+        "AuditSink",
+        "UsageSink",
+        "CredentialResolver",
+        "PolicyEvaluator",
+        "ToolGateway",
+        "ModelGateway",
+        "DataBoundaryGuard",
+        "EgressGuard",
+        "ObjectStore",
+        "UnitOfWork",
+        "ExecutionControlHost",
     }
     assert required <= names
 
@@ -76,22 +99,31 @@ def test_python_stubs_mirror_catalog(catalog):
             expected_params = [p["name"] for p in method["params"]]
             actual_params = [p for p in sig.parameters if p != "self"]
             assert actual_params == expected_params, (
-                f"{iface['name']}.{method['name']} params {actual_params} != {expected_params}"
+                f"{iface['name']}.{method['name']} params "
+                f"{actual_params} != {expected_params}"
             )
             is_async = inspect.iscoroutinefunction(fn)
             returns_iterator = "AsyncIterator" in method["returns"]
             if method["mode"] == "async":
-                assert is_async or returns_iterator, (
-                    f"{iface['name']}.{method['name']} should be async"
-                )
+                assert (
+                    is_async or returns_iterator
+                ), f"{iface['name']}.{method['name']} should be async"
             else:
-                assert not is_async, f"{iface['name']}.{method['name']} should be sync"
+                assert (
+                    not is_async
+                ), f"{iface['name']}.{method['name']} should be sync"
 
 
 def test_uow_participation_atomic_visibility():
     async def scenario():
         uow = InMemoryUnitOfWork()
-        await uow.begin({"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"})
+        await uow.begin(
+            {
+                "deployment_id": "dep-1",
+                "tenant_id": "t-1",
+                "workspace_id": "ws-1",
+            },
+        )
         actions = ParticipatingRepository("ToolActionRepository")
         audit = ParticipatingRepository("AuditRepository")
         actions.insert(uow, "action:1", {"state": "PREPARED"})
@@ -110,8 +142,16 @@ def test_uow_rollback_discards_all_participants():
     async def scenario():
         uow = InMemoryUnitOfWork()
         await uow.begin({})
-        ParticipatingRepository("ToolActionRepository").insert(uow, "action:1", {})
-        ParticipatingRepository("ReservationRepository").insert(uow, "res:1", {})
+        ParticipatingRepository("ToolActionRepository").insert(
+            uow,
+            "action:1",
+            {},
+        )
+        ParticipatingRepository("ReservationRepository").insert(
+            uow,
+            "res:1",
+            {},
+        )
         await uow.rollback()
         assert uow.store() == {}
         assert uow.state == "rolled_back"
@@ -161,6 +201,9 @@ def test_run_suspend_request_carries_refs_only():
     )
     assert "WAIT_APPROVAL" in str(req)
     fields = set(req.__dataclass_fields__)
-    assert not (fields & {"token", "secret", "password", "api_key", "body", "arguments"})
+    assert not (
+        fields
+        & {"token", "secret", "password", "api_key", "body", "arguments"}
+    )
     with pytest.raises(RunSuspendRequest):
         raise req

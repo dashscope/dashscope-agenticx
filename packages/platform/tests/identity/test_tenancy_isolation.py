@@ -8,6 +8,7 @@ and revocation is a status transition rather than a delete. These in-memory
 doubles mirror the PostgreSQL RLS contract until real infra is provisioned.
 """
 
+# pylint: disable=redefined-outer-name
 from __future__ import annotations
 
 import asyncio

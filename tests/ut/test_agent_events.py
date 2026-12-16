@@ -707,15 +707,16 @@ async def test_procedural_paths_are_opt_in_and_omit_raw_turn_data(
                             id="raw-provider-call-id",
                             name="run_command",
                             arguments={
-                                "command": "gh run view private-run --log-failed"
+                                "command": "gh run view private-run --log-failed",
                             },
-                        )
+                        ),
                     ],
                     finish_reason="tool_calls",
                 )
             else:
                 yield LLMChunk(
-                    delta_content="private-answer", finish_reason="stop"
+                    delta_content="private-answer",
+                    finish_reason="stop",
                 )
 
     tools = ToolRegistry()
@@ -725,7 +726,7 @@ async def test_procedural_paths_are_opt_in_and_omit_raw_turn_data(
             description="inspect run",
             func=lambda command: "private-tool-output [exit code: 1]",
             permission=PermissionLevel.AUTO,
-        )
+        ),
     )
     agent = Agent(
         Provider(),
@@ -736,7 +737,7 @@ async def test_procedural_paths_are_opt_in_and_omit_raw_turn_data(
     )
     # The CLI text projection must record paths even with factual memory off.
     output = "".join(
-        [text async for text in agent.run_stream("private-request")]
+        [text async for text in agent.run_stream("private-request")],
     )
     assert "private-answer" in output
     files = list((tmp_path / ".agenticx" / "procedural-paths").glob("*.json"))
@@ -790,7 +791,7 @@ async def test_procedural_path_records_refusal_without_running_tool(
                 id="raw-id",
                 name="run_command",
                 arguments={"command": "gh run rerun private-target"},
-            )
+            ),
         )
         assert "not allowed" in outcome
         yield "stopped"
@@ -815,7 +816,8 @@ async def test_procedural_path_records_refusal_without_running_tool(
 
 @pytest.mark.asyncio
 async def test_interrupted_procedural_path_is_not_complete(
-    monkeypatch, tmp_path
+    monkeypatch,
+    tmp_path,
 ):
     import json
 
@@ -868,7 +870,8 @@ def test_procedural_path_allows_only_safe_fields_and_bounds_events(tmp_path):
     recorder.verification(ok=False, withheld=True)
     for _ in range(300):
         recorder.observe(
-            AgentEventType.TOOL_STARTED, {"name": "custom-private-tool"}
+            AgentEventType.TOOL_STARTED,
+            {"name": "custom-private-tool"},
         )
     path = recorder.save("completed")
     text = path.read_text(encoding="utf-8")
@@ -978,7 +981,7 @@ def test_path_library_pins_verified_branch_and_preserves_old_snapshot(
     assert "private" not in str(card)
     early = library.freeze([first])
     second = library.promote(
-        {**receipt, "verify": ["checks.passed", "pages.zh.ok"]}
+        {**receipt, "verify": ["checks.passed", "pages.zh.ok"]},
     )
     assert second != first
     late = library.freeze([second])
@@ -1003,7 +1006,9 @@ def test_path_library_pins_verified_branch_and_preserves_old_snapshot(
     ],
 )
 def test_path_library_refuses_unverified_steps_or_mismatched_receipts(
-    reviewed_path_trace, changes, message
+    reviewed_path_trace,
+    changes,
+    message,
 ):
     library, trace, receipt = reviewed_path_trace
     assert (
@@ -1015,10 +1020,13 @@ def test_path_library_refuses_unverified_steps_or_mismatched_receipts(
 
 
 @pytest.mark.parametrize(
-    "field, value", [("turn_state", "interrupted"), ("truncated_events", 1)]
+    "field, value",
+    [("turn_state", "interrupted"), ("truncated_events", 1)],
 )
 def test_path_library_does_not_promote_incomplete_trace(
-    reviewed_path_trace, field, value
+    reviewed_path_trace,
+    field,
+    value,
 ):
     import json
 
@@ -1031,7 +1039,7 @@ def test_path_library_does_not_promote_incomplete_trace(
             {
                 **receipt,
                 "trace_sha256": library.trace_digest(receipt["run_id"]),
-            }
+            },
         )
 
 
@@ -1054,7 +1062,8 @@ def test_path_library_detects_tampering_in_pinned_card(reviewed_path_trace):
 
 
 def test_path_library_refuses_receipt_or_storage_outside_workspace(
-    reviewed_path_trace, tmp_path
+    reviewed_path_trace,
+    tmp_path,
 ):
     import json
 

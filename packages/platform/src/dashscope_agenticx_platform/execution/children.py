@@ -29,7 +29,14 @@ class ChildRegistry:
     def _key(self, delegation_action_id: str, slot: int) -> str:
         return f"child:{self.identity.run_id}:{delegation_action_id}:{slot}"
 
-    def spawn(self, delegation_action_id: str, slot: int, child_task_id: str, child_run_id: str, depth: int = 1) -> dict:
+    def spawn(
+        self,
+        delegation_action_id: str,
+        slot: int,
+        child_task_id: str,
+        child_run_id: str,
+        depth: int = 1,
+    ) -> dict:
         key = self._key(delegation_action_id, slot)
         existing = self.journal.get_record(key)
         if existing is not None:
@@ -52,17 +59,22 @@ class ChildRegistry:
             "depth": depth,
             "created_at": _now(),
         }
-        self.journal.commit(lambda state: self.journal.put_record(state, key, record))
+        self.journal.commit(
+            lambda state: self.journal.put_record(state, key, record),
+        )
         self.spawned += 1
         return record
 
     def start(self, key: str) -> None:
         def mut(state: dict) -> None:
             state["records"][key]["state"] = "RUNNING"
+
         self.journal.commit(mut)
 
     def complete(self, key: str, result: dict) -> None:
-        """Child result + durable pending-wakeup Outbox row in ONE transaction."""
+        """Child result + durable pending-wakeup Outbox row in ONE
+        transaction."""
+
         def mut(state: dict) -> None:
             child = state["records"][key]
             child["state"] = "SUCCEEDED"
@@ -77,11 +89,22 @@ class ChildRegistry:
                     suspension["state"] = "WAKE_PENDING"
                     suspension["updated_at"] = _now()
                     state["outbox"].append(
-                        {"kind": "wakeup", "suspension_id": suspension["suspension_id"], "revision": suspension["revision"]}
+                        {
+                            "kind": "wakeup",
+                            "suspension_id": suspension["suspension_id"],
+                            "revision": suspension["revision"],
+                        },
                     )
+
         self.journal.commit(mut)
 
-    def register_parent_wait(self, suspension_id: str, child_keys: list[str], checkpoint_ref: dict, cursor_ref: str) -> dict:
+    def register_parent_wait(
+        self,
+        suspension_id: str,
+        child_keys: list[str],
+        checkpoint_ref: dict,
+        cursor_ref: str,
+    ) -> dict:
         identity = self.identity
 
         def mut(state: dict) -> None:
@@ -114,11 +137,18 @@ class ChildRegistry:
             self.journal.put_record(state, suspension_id, suspension)
             if all_done:
                 state["outbox"].append(
-                    {"kind": "wakeup", "suspension_id": suspension_id, "revision": 0}
+                    {
+                        "kind": "wakeup",
+                        "suspension_id": suspension_id,
+                        "revision": 0,
+                    },
                 )
 
         self.journal.commit(mut)
-        return self.journal.get_record(suspension_id)
+        record = self.journal.get_record(suspension_id)
+        if record is None:
+            raise KeyError(f"suspension {suspension_id} not committed")
+        return record
 
     def deliver_wakeup(self, suspension_id: str, revision: int) -> bool:
         """Idempotent Outbox consumer. True only for the first delivery."""
@@ -144,4 +174,5 @@ class ChildRegistry:
             suspension["state"] = "RESOLVED"
             suspension["revision"] += 1
             suspension["updated_at"] = _now()
+
         self.journal.commit(mut)

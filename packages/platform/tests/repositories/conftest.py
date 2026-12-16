@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Shared fixtures for M4-A repository tests (in-memory, no DB)."""
 
+# pylint: disable=redefined-outer-name
 from __future__ import annotations
 
 import pytest

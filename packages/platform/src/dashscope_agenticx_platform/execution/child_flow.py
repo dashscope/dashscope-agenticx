@@ -98,6 +98,8 @@ class ChildFanout:
 
     def start(self, uow, child_ref_id: str) -> dict:
         child = self._children.get_child(child_ref_id)
+        if child is None:
+            raise KeyError(f"unknown child {child_ref_id}")
         self.guard_new_write(child["root_task_id"])
         return self._children.start(uow, child_ref_id)
 
@@ -106,6 +108,8 @@ class ChildFanout:
 
     def resume(self, uow, child_ref_id: str) -> dict:
         child = self._children.get_child(child_ref_id)
+        if child is None:
+            raise KeyError(f"unknown child {child_ref_id}")
         self.guard_new_write(child["root_task_id"])
         return self._children.resume(uow, child_ref_id)
 

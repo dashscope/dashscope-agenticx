@@ -8,11 +8,16 @@ strands the parent. Outbox wakeup delivery is idempotent per suspension
 revision; either side may restart between steps.
 """
 
+# pylint: disable=redefined-outer-name,unused-variable,protected-access
 from __future__ import annotations
 
 import pytest
 
-from dashscope_agenticx_platform.execution import ChildRegistry, Journal, digest_of
+from dashscope_agenticx_platform.execution import (
+    ChildRegistry,
+    Journal,
+    digest_of,
+)
 
 
 @pytest.fixture
@@ -24,7 +29,9 @@ def env(tmp_path, identity):
         "scope": identity.scope,
         "task_id": identity.task_id,
         "run_id": identity.run_id,
-        "deployment_recovery_generation": identity.deployment_recovery_generation,
+        "deployment_recovery_generation": (
+            identity.deployment_recovery_generation
+        ),
         "revision": 0,
         "previous_revision": None,
         "fencing_token": identity.fencing_token,
@@ -34,15 +41,29 @@ def env(tmp_path, identity):
         "execution_environment_ref": identity.environment_ref,
         "environment_generation": 1,
         "workspace_revision": 0,
-        "model_history_ref": {"ref": "sha256:" + "0" * 64, "digest": "sha256:" + "0" * 64, "schema_version": 1},
+        "model_history_ref": {
+            "ref": "sha256:" + "0" * 64,
+            "digest": "sha256:" + "0" * 64,
+            "schema_version": 1,
+        },
         "pending_action_refs": [],
         "completed_result_refs": [],
         "artifact_manifest_ref": None,
         "content_digests": ["sha256:" + "0" * 64],
         "state": "COMMITTED",
     }
-    journal.commit(lambda state: journal.put_record(state, "checkpoint:run-spike:0", checkpoint))
-    ref = {"ref": "checkpoint:run-spike:0", "digest": digest_of(checkpoint), "schema_version": 1}
+    journal.commit(
+        lambda state: journal.put_record(
+            state,
+            "checkpoint:run-spike:0",
+            checkpoint,
+        ),
+    )
+    ref = {
+        "ref": "checkpoint:run-spike:0",
+        "digest": digest_of(checkpoint),
+        "schema_version": 1,
+    }
     return journal, identity, ref
 
 
@@ -85,9 +106,16 @@ def test_f3_child_completes_before_registration(env):
     reg.start(key)
     reg.complete(key, {"answer": 42})
     # Registration re-checks the already-committed child fact in the same tx.
-    suspension = reg.register_parent_wait("susp-1", [key], ref, "children:susp-1")
+    suspension = reg.register_parent_wait(
+        "susp-1",
+        [key],
+        ref,
+        "children:susp-1",
+    )
     assert suspension["state"] == "WAKE_PENDING"
-    assert any(w["suspension_id"] == "susp-1" for w in journal.state()["outbox"])
+    assert any(
+        w["suspension_id"] == "susp-1" for w in journal.state()["outbox"]
+    )
     assert reg.deliver_wakeup("susp-1", 0) is True
     assert journal.get_record("susp-1")["state"] == "RESUMING"
     reg.resolve("susp-1")
@@ -100,7 +128,12 @@ def test_f3_registration_before_completion(env):
     key = reg._key("deleg-1", 0)
     reg.spawn("deleg-1", 0, "child-task", "child-run-1")
     reg.start(key)
-    suspension = reg.register_parent_wait("susp-1", [key], ref, "children:susp-1")
+    suspension = reg.register_parent_wait(
+        "susp-1",
+        [key],
+        ref,
+        "children:susp-1",
+    )
     assert suspension["state"] == "WAITING"
     # Completion side merges the wakeup durably; parent does not sleep forever.
     reg.complete(key, {"answer": 42})

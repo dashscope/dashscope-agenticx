@@ -3,6 +3,7 @@
 no workspace override, never PUBLISHED, read-only (no execution/publication).
 """
 
+# pylint: disable=redefined-outer-name
 from __future__ import annotations
 
 import pytest

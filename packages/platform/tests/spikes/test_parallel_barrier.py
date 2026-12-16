@@ -8,6 +8,7 @@ the original order. A control exception inside gather is never rendered as
 tool text nor closed as Cancelled.
 """
 
+# pylint: disable=unused-variable
 from __future__ import annotations
 
 import pytest
@@ -23,12 +24,23 @@ from dashscope_agenticx_platform.execution import (
 from helpers import final_response, response_with_calls, tool_call
 
 
-def _host(tmp_path, identity, agent_factory, responses, rules, effects, concurrency_safe=None):
+def _host(
+    tmp_path,
+    identity,
+    agent_factory,
+    responses,
+    rules,
+    effects,
+    concurrency_safe=None,
+):
     build, fake = agent_factory(responses)
     journal = Journal(tmp_path / "journal.json")
     gateway = SpikeGateway(journal, rules=rules)
     host = SpikeControlHost(
-        journal, gateway, identity, build,
+        journal,
+        gateway,
+        identity,
+        build,
         effects=effects,
         concurrency_safe=concurrency_safe or set(),
         call_counter=lambda: len(fake.calls),
@@ -38,7 +50,8 @@ def _host(tmp_path, identity, agent_factory, responses, rules, effects, concurre
 
 def _tool_order(journal, run_id):
     checkpoints = [
-        r for r in journal.records_of("RunCheckpointManifest")
+        r
+        for r in journal.records_of("RunCheckpointManifest")
         if r["run_id"] == run_id and r["state"] == "COMMITTED"
     ]
     latest = max(checkpoints, key=lambda r: r["revision"])
@@ -47,7 +60,12 @@ def _tool_order(journal, run_id):
 
 
 @pytest.mark.asyncio
-async def test_parallel_readonly_ordered_pairing(tmp_path, identity, agent_factory, side_effects):
+async def test_parallel_readonly_ordered_pairing(
+    tmp_path,
+    identity,
+    agent_factory,
+    side_effects,
+):
     responses = [
         response_with_calls(
             tool_call("read_note", "a", "tc-0"),
@@ -57,8 +75,13 @@ async def test_parallel_readonly_ordered_pairing(tmp_path, identity, agent_facto
         final_response("ok"),
     ]
     host, journal, gateway, fake = _host(
-        tmp_path, identity, agent_factory, responses,
-        rules={}, effects={"read_note": "read"}, concurrency_safe={"read_note"},
+        tmp_path,
+        identity,
+        agent_factory,
+        responses,
+        rules={},
+        effects={"read_note": "read"},
+        concurrency_safe={"read_note"},
     )
     outcome = await host.run_turn("read three")
     assert outcome.status == "completed"
@@ -72,7 +95,12 @@ async def test_parallel_readonly_ordered_pairing(tmp_path, identity, agent_facto
 
 
 @pytest.mark.asyncio
-async def test_mixed_batch_is_serial(tmp_path, identity, agent_factory, side_effects):
+async def test_mixed_batch_is_serial(
+    tmp_path,
+    identity,
+    agent_factory,
+    side_effects,
+):
     responses = [
         response_with_calls(
             tool_call("read_note", "a", "tc-0"),
@@ -81,8 +109,12 @@ async def test_mixed_batch_is_serial(tmp_path, identity, agent_factory, side_eff
         final_response("ok"),
     ]
     host, journal, gateway, fake = _host(
-        tmp_path, identity, agent_factory, responses,
-        rules={}, effects={"read_note": "read", "write_note": "write"},
+        tmp_path,
+        identity,
+        agent_factory,
+        responses,
+        rules={},
+        effects={"read_note": "read", "write_note": "write"},
         concurrency_safe={"read_note"},
     )
     outcome = await host.run_turn("mixed")
@@ -94,7 +126,12 @@ async def test_mixed_batch_is_serial(tmp_path, identity, agent_factory, side_eff
 
 
 @pytest.mark.asyncio
-async def test_pending_approval_serial_reuses_completed_sibling(tmp_path, identity, agent_factory, side_effects):
+async def test_pending_approval_serial_reuses_completed_sibling(
+    tmp_path,
+    identity,
+    agent_factory,
+    side_effects,
+):
     responses = [
         response_with_calls(
             tool_call("read_note", "a", "tc-0"),
@@ -103,7 +140,10 @@ async def test_pending_approval_serial_reuses_completed_sibling(tmp_path, identi
         final_response("ok"),
     ]
     host, journal, gateway, fake = _host(
-        tmp_path, identity, agent_factory, responses,
+        tmp_path,
+        identity,
+        agent_factory,
+        responses,
         rules={"write_note": Decision.REQUIRE_APPROVAL},
         effects={"read_note": "read", "write_note": "write"},
         concurrency_safe={"read_note"},
@@ -131,7 +171,12 @@ async def test_pending_approval_serial_reuses_completed_sibling(tmp_path, identi
 
 
 @pytest.mark.asyncio
-async def test_sender_suspend_inside_gather_not_rendered_as_text(tmp_path, identity, agent_factory, side_effects):
+async def test_sender_suspend_inside_gather_not_rendered_as_text(
+    tmp_path,
+    identity,
+    agent_factory,
+    side_effects,
+):
     responses = [
         response_with_calls(
             tool_call("read_note", "a", "tc-0"),
@@ -151,13 +196,21 @@ async def test_sender_suspend_inside_gather_not_rendered_as_text(tmp_path, ident
         def reverify_send(self, ctx):
             if ctx.action_id.endswith(":a1") and not self.failed_once:
                 self.failed_once = True
-                return Admission(Decision.REQUIRE_APPROVAL, approval_ref=f"approval:{ctx.action_id}", reason="sender re-check")
+                return Admission(
+                    Decision.REQUIRE_APPROVAL,
+                    approval_ref=f"approval:{ctx.action_id}",
+                    reason="sender re-check",
+                )
             return super().reverify_send(ctx)
 
     gateway = FlakyGateway(journal, rules={})
     host = SpikeControlHost(
-        journal, gateway, identity, build,
-        effects={"read_note": "read"}, concurrency_safe={"read_note"},
+        journal,
+        gateway,
+        identity,
+        build,
+        effects={"read_note": "read"},
+        concurrency_safe={"read_note"},
         call_counter=lambda: len(fake.calls),
     )
     outcome = await host.run_turn("read three")

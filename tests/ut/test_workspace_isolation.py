@@ -10,9 +10,17 @@ from pathlib import Path
 import pytest
 
 from dashscope_agenticx import workspace
-from dashscope_agenticx.audit import AuditLogger, bind_audit_logger, get_audit_logger
+from dashscope_agenticx.audit import (
+    AuditLogger,
+    bind_audit_logger,
+    get_audit_logger,
+)
 from dashscope_agenticx.platforms.local.memory import _workspace_memory_dir
-from dashscope_agenticx.skills.manager import SkillManager, bind_skill_manager, get_skill_manager
+from dashscope_agenticx.skills.manager import (
+    SkillManager,
+    bind_skill_manager,
+    get_skill_manager,
+)
 from dashscope_agenticx.skills.store import get_skills_dir
 from dashscope_agenticx.tools.checkpoint import _checkpoint_dir
 from dashscope_agenticx.utils.paths import validate_write_path
@@ -46,8 +54,14 @@ def test_unbound_default_matches_legacy():
 
 
 def test_two_contexts_do_not_share_directories(tmp_path):
-    a = workspace.WorkspacePaths.from_root(tmp_path / "a", tool_root=tmp_path / "a")
-    b = workspace.WorkspacePaths.from_root(tmp_path / "b", tool_root=tmp_path / "b")
+    a = workspace.WorkspacePaths.from_root(
+        tmp_path / "a",
+        tool_root=tmp_path / "a",
+    )
+    b = workspace.WorkspacePaths.from_root(
+        tmp_path / "b",
+        tool_root=tmp_path / "b",
+    )
     with workspace.bind_workspace_paths(a):
         assert get_skills_dir() == a.skills_dir
         assert _workspace_memory_dir() == a.memory_dir

@@ -9,6 +9,7 @@ released; resume rebuilds from durable records, reuses the original batch
 continues the loop with the legitimate replan call.
 """
 
+# pylint: disable=redefined-outer-name,unused-variable
 from __future__ import annotations
 
 import pytest
@@ -32,7 +33,10 @@ def host(tmp_path, identity, agent_factory, side_effects):
     ]
     build, fake = agent_factory(responses)
     journal = Journal(tmp_path / "journal.json")
-    gateway = SpikeGateway(journal, rules={"write_note": Decision.REQUIRE_APPROVAL})
+    gateway = SpikeGateway(
+        journal,
+        rules={"write_note": Decision.REQUIRE_APPROVAL},
+    )
     host = SpikeControlHost(
         journal,
         gateway,
@@ -118,7 +122,12 @@ async def test_revoked_approval_blocks_sender(host):
 
 
 @pytest.mark.asyncio
-async def test_allow_path_runs_without_suspension(tmp_path, identity, agent_factory, side_effects):
+async def test_allow_path_runs_without_suspension(
+    tmp_path,
+    identity,
+    agent_factory,
+    side_effects,
+):
     responses = [
         response_with_calls(tool_call("write_note", "fast", "tc-1")),
         final_response("ok"),
@@ -127,7 +136,10 @@ async def test_allow_path_runs_without_suspension(tmp_path, identity, agent_fact
     journal = Journal(tmp_path / "journal.json")
     gateway = SpikeGateway(journal, rules={"write_note": Decision.ALLOW})
     host = SpikeControlHost(
-        journal, gateway, identity, build,
+        journal,
+        gateway,
+        identity,
+        build,
         effects={"write_note": "write"},
         call_counter=lambda: len(fake.calls),
     )

@@ -41,15 +41,15 @@ def create_admin_app(
         return verifier.principal(claims)
 
     @app.exception_handler(OidcVerificationError)
-    async def _unauth(request: Request, exc: OidcVerificationError):
+    async def _unauth(_request: Request, _exc: OidcVerificationError):
         return JSONResponse({"error": "unauthenticated"}, status_code=401)
 
     @app.exception_handler(AdminDenied)
-    async def _forbidden(request: Request, exc: AdminDenied):
+    async def _forbidden(_request: Request, exc: AdminDenied):
         return JSONResponse({"error": "forbidden", "reason": str(exc)}, 403)
 
     @app.exception_handler(ScopeViolation)
-    async def _scope(request: Request, exc: ScopeViolation):
+    async def _scope(_request: Request, exc: ScopeViolation):
         return JSONResponse({"error": "forbidden", "reason": str(exc)}, 403)
 
     @app.post("/admin/tenants")

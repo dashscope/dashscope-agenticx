@@ -7,6 +7,8 @@ STAGING content. Restore verifies digests. Checkpoint publish CAS-verifies
 generation/fencing/previous_revision and a READY unexpired lease.
 """
 
+# pylint: disable=redefined-outer-name,unused-variable
+# pylint: disable=use-implicit-booleaness-not-comparison
 from __future__ import annotations
 
 import pytest
@@ -23,7 +25,12 @@ from dashscope_agenticx_platform.execution import (
 def committer(tmp_path, identity):
     journal = Journal(tmp_path / "journal.json")
     workspace = tmp_path / "ws"
-    return WorkspaceCommitter(journal, identity, workspace), journal, workspace, identity
+    return (
+        WorkspaceCommitter(journal, identity, workspace),
+        journal,
+        workspace,
+        identity,
+    )
 
 
 def _manifest(identity, revision=0, previous=None):
@@ -33,7 +40,9 @@ def _manifest(identity, revision=0, previous=None):
         "scope": identity.scope,
         "task_id": identity.task_id,
         "run_id": identity.run_id,
-        "deployment_recovery_generation": identity.deployment_recovery_generation,
+        "deployment_recovery_generation": (
+            identity.deployment_recovery_generation
+        ),
         "revision": revision,
         "previous_revision": previous,
         "fencing_token": identity.fencing_token,
@@ -43,7 +52,11 @@ def _manifest(identity, revision=0, previous=None):
         "execution_environment_ref": identity.environment_ref,
         "environment_generation": 1,
         "workspace_revision": 0,
-        "model_history_ref": {"ref": "sha256:" + "0" * 64, "digest": "sha256:" + "0" * 64, "schema_version": 1},
+        "model_history_ref": {
+            "ref": "sha256:" + "0" * 64,
+            "digest": "sha256:" + "0" * 64,
+            "schema_version": 1,
+        },
         "pending_action_refs": [],
         "completed_result_refs": [],
         "artifact_manifest_ref": None,
@@ -80,7 +93,7 @@ def test_crash_between_stage_and_commit_discards(committer):
 
 def test_commit_cas_rejects_stale_revision(committer):
     wc, journal, workspace, identity = committer
-    first = wc.commit(wc.stage("a.txt", "a"), expected_revision=0)
+    wc.commit(wc.stage("a.txt", "a"), expected_revision=0)
     second = wc.stage("b.txt", "b")
     with pytest.raises(FencingConflict):
         wc.commit(second, expected_revision=0)
@@ -107,14 +120,24 @@ def test_committed_content_survives_rebuild(committer):
 def test_checkpoint_publish_cas(committer):
     wc, journal, workspace, identity = committer
     lease = {"state": "READY", "fencing_token": 1, "generation": 1}
-    published = cas_publish_checkpoint(journal, identity, _manifest(identity), lease)
+    published = cas_publish_checkpoint(
+        journal,
+        identity,
+        _manifest(identity),
+        lease,
+    )
     assert published["state"] == "COMMITTED"
     # Second checkpoint must chain previous_revision and supersede the first.
     second = cas_publish_checkpoint(
-        journal, identity, _manifest(identity, revision=1, previous=0), lease
+        journal,
+        identity,
+        _manifest(identity, revision=1, previous=0),
+        lease,
     )
     assert second["state"] == "COMMITTED"
-    assert journal.get_record("checkpoint:run-spike:0")["state"] == "SUPERSEDED"
+    assert (
+        journal.get_record("checkpoint:run-spike:0")["state"] == "SUPERSEDED"
+    )
 
 
 def test_checkpoint_publish_rejects_stale_fencing(committer):
@@ -136,7 +159,12 @@ def test_checkpoint_publish_rejects_wrong_previous(committer):
     lease = {"state": "READY", "fencing_token": 1, "generation": 1}
     cas_publish_checkpoint(journal, identity, _manifest(identity), lease)
     with pytest.raises(FencingConflict):
-        cas_publish_checkpoint(journal, identity, _manifest(identity, revision=1, previous=None), lease)
+        cas_publish_checkpoint(
+            journal,
+            identity,
+            _manifest(identity, revision=1, previous=None),
+            lease,
+        )
 
 
 def test_checkpoint_publish_rejects_non_ready_lease(committer):

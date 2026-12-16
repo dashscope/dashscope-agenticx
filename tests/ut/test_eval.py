@@ -721,7 +721,8 @@ class TestLoadEvalSuiteObjectFormat:
     def test_unknown_schema_version_rejected(self, tmp_path):
         path = tmp_path / "suite.json"
         path.write_text(
-            json.dumps({"schema_version": 2, "cases": []}), encoding="utf-8"
+            json.dumps({"schema_version": 2, "cases": []}),
+            encoding="utf-8",
         )
         with pytest.raises(ValueError, match="schema_version"):
             load_eval_suite(path)
@@ -741,7 +742,8 @@ class TestLoadEvalSuiteObjectFormat:
     def test_non_list_cases_rejected(self, tmp_path):
         path = tmp_path / "suite.json"
         path.write_text(
-            json.dumps({"schema_version": 1, "cases": {}}), encoding="utf-8"
+            json.dumps({"schema_version": 1, "cases": {}}),
+            encoding="utf-8",
         )
         with pytest.raises(ValueError, match="cases"):
             load_eval_suite(path)

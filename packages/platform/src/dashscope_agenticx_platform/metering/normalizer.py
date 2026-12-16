@@ -51,7 +51,8 @@ class ProviderUsageNormalizer:
     """Collapse raw snapshots of one call into per-attempt usage facts."""
 
     def normalize(
-        self, snapshots: list[UsageSnapshot]
+        self,
+        snapshots: list[UsageSnapshot],
     ) -> list[NormalizedUsage]:
         groups: dict[tuple[str, str], list[UsageSnapshot]] = {}
         for snap in snapshots:

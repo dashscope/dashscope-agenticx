@@ -37,7 +37,8 @@ class RecoveryLocked(ContractError):
 
 
 class ControlUnsupported(ContractError):
-    """Inner dynamic approval/delegation is not supported; raised BEFORE dispatch."""
+    """Inner dynamic approval/delegation is not supported; raised BEFORE
+    dispatch."""
 
     code = "control_unsupported"
 

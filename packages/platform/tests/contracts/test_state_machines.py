@@ -6,6 +6,7 @@ Checks structural rules, transition-table completeness per plan §4.0.1
 cross-layer mapping invariants, and legal/illegal transition fixtures.
 """
 
+# pylint: disable=redefined-outer-name
 from __future__ import annotations
 
 import json
@@ -17,11 +18,28 @@ CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "contracts"
 SM_PATH = CONTRACTS_DIR / "state_machines" / "M0-B.json"
 
 REQUIRED_ENTITIES = {
-    "Task", "Run", "ToolAction", "ToolBatchRecord", "SuspensionRecord",
-    "EnvironmentLease", "RunCheckpointManifest", "CheckpointUploadLease",
-    "DispatchClaim", "ChildExecutionRef",
+    "Task",
+    "Run",
+    "ToolAction",
+    "ToolBatchRecord",
+    "SuspensionRecord",
+    "EnvironmentLease",
+    "RunCheckpointManifest",
+    "CheckpointUploadLease",
+    "DispatchClaim",
+    "ChildExecutionRef",
 }
-TRANSITION_KEYS = {"from", "to", "trigger", "actor", "preconditions", "cas", "tx_writes", "side_effects", "recovery"}
+TRANSITION_KEYS = {
+    "from",
+    "to",
+    "trigger",
+    "actor",
+    "preconditions",
+    "cas",
+    "tx_writes",
+    "side_effects",
+    "recovery",
+}
 
 
 @pytest.fixture(scope="module")
@@ -37,13 +55,21 @@ def test_real_document_matches_contract_schema(sm):
     from jsonschema import Draft202012Validator
     from referencing import Registry, Resource
 
-    schema_path = CONTRACTS_DIR / "schemas" / "M0-B" / "TaskRunStateMachine.schema.json"
+    schema_path = (
+        CONTRACTS_DIR / "schemas" / "M0-B" / "TaskRunStateMachine.schema.json"
+    )
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    common = json.loads((CONTRACTS_DIR / "schemas" / "common" / "core.schema.json").read_text(encoding="utf-8"))
-    registry = Registry().with_resources([
-        (schema["$id"], Resource.from_contents(schema)),
-        (common["$id"], Resource.from_contents(common)),
-    ])
+    common = json.loads(
+        (CONTRACTS_DIR / "schemas" / "common" / "core.schema.json").read_text(
+            encoding="utf-8",
+        ),
+    )
+    registry = Registry().with_resources(
+        [
+            (schema["$id"], Resource.from_contents(schema)),
+            (common["$id"], Resource.from_contents(common)),
+        ],
+    )
     validator = Draft202012Validator(schema, registry=registry)
     errors = list(validator.iter_errors(sm))
     assert not errors, errors[0].message if errors else ""
@@ -53,7 +79,9 @@ def test_states_and_transitions_well_formed(sm):
     for name, entity in sm["entities"].items():
         states = entity["states"]
         assert states, name
-        assert any(s.get("terminal") for s in states.values()), f"{name} has no terminal state"
+        assert any(
+            s.get("terminal") for s in states.values()
+        ), f"{name} has no terminal state"
         for tr in entity["transitions"]:
             assert TRANSITION_KEYS <= set(tr), (name, tr.get("trigger"))
             assert tr["from"] in states, (name, tr["from"])
@@ -68,27 +96,55 @@ def test_states_and_transitions_well_formed(sm):
 
 def test_terminal_states_have_no_outgoing(sm):
     for name, entity in sm["entities"].items():
-        terminal = {s for s, meta in entity["states"].items() if meta.get("terminal")}
+        terminal = {
+            s for s, meta in entity["states"].items() if meta.get("terminal")
+        }
         for tr in entity["transitions"]:
-            assert tr["from"] not in terminal, f"{name}: outgoing transition from terminal {tr['from']}"
+            assert (
+                tr["from"] not in terminal
+            ), f"{name}: outgoing transition from terminal {tr['from']}"
 
 
 def test_run_states_match_plan_minimum(sm):
-    required = {"QUEUED", "RUNNING", "WAITING_APPROVAL", "WAITING_EXTERNAL", "VERIFYING",
-                "SUCCEEDED", "FAILED", "CANCELLED", "NEEDS_RECONCILIATION"}
+    required = {
+        "QUEUED",
+        "RUNNING",
+        "WAITING_APPROVAL",
+        "WAITING_EXTERNAL",
+        "VERIFYING",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+        "NEEDS_RECONCILIATION",
+    }
     assert required <= set(sm["entities"]["Run"]["states"])
 
 
 def test_action_states_match_plan_minimum(sm):
-    required = {"PROPOSED", "WAITING_APPROVAL", "PREPARED", "DISPATCHED", "SUCCEEDED",
-                "FAILED", "DENIED", "CANCELLED", "UNKNOWN"}
+    required = {
+        "PROPOSED",
+        "WAITING_APPROVAL",
+        "PREPARED",
+        "DISPATCHED",
+        "SUCCEEDED",
+        "FAILED",
+        "DENIED",
+        "CANCELLED",
+        "UNKNOWN",
+    }
     assert required <= set(sm["entities"]["ToolAction"]["states"])
 
 
 def test_cross_layer_map_invariants(sm):
     mappings = {(m["from"], m["to"]) for m in sm["cross_layer_map"]}
-    assert ("SuspensionRecord.reason=WAIT_CHILDREN", "Run.WAITING_EXTERNAL") in mappings
-    assert ("SuspensionRecord.reason=WAIT_APPROVAL", "Run.WAITING_APPROVAL") in mappings
+    assert (
+        "SuspensionRecord.reason=WAIT_CHILDREN",
+        "Run.WAITING_EXTERNAL",
+    ) in mappings
+    assert (
+        "SuspensionRecord.reason=WAIT_APPROVAL",
+        "Run.WAITING_APPROVAL",
+    ) in mappings
     rules = " ".join(m["rule"] for m in sm["cross_layer_map"])
     assert "output_blocked" in rules
     assert "UNVERIFIED" in rules
@@ -105,8 +161,12 @@ def test_f3_wakeup_merge_present(sm):
 
 def test_no_send_right_before_claim(sm):
     forbidden = sm["entities"]["ToolAction"]["forbidden"]
-    assert any(f["from"] == "PREPARED" and f["to"] == "SUCCEEDED" for f in forbidden)
-    assert any(f["from"] == "UNKNOWN" and f["to"] == "DISPATCHED" for f in forbidden)
+    assert any(
+        f["from"] == "PREPARED" and f["to"] == "SUCCEEDED" for f in forbidden
+    )
+    assert any(
+        f["from"] == "UNKNOWN" and f["to"] == "DISPATCHED" for f in forbidden
+    )
 
 
 def test_failure_windows_cover_spec_matrix(sm):
@@ -133,5 +193,13 @@ def test_transition_fixtures(sm, fixture_kind, expected):
     assert files, f"no {fixture_kind} transition fixtures"
     for path in files:
         case = json.loads(path.read_text(encoding="utf-8"))
-        actual = _transition_legal(sm, case["entity"], case["from"], case["trigger"], case["to"])
-        assert actual == expected, f"{path.name}: legal={actual}, expected={expected}"
+        actual = _transition_legal(
+            sm,
+            case["entity"],
+            case["from"],
+            case["trigger"],
+            case["to"],
+        )
+        assert (
+            actual == expected
+        ), f"{path.name}: legal={actual}, expected={expected}"

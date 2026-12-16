@@ -95,7 +95,9 @@ class TestSdkSurfaceGolden:
 class TestCliCommandsGolden:
     def test_top_level_commands(self):
         golden = _golden("cli_commands.json")
-        assert cli_constants._TOP_LEVEL_COMMANDS == golden["top_level_commands"]
+        assert (
+            cli_constants._TOP_LEVEL_COMMANDS == golden["top_level_commands"]
+        )
 
     def test_expert_commands(self):
         golden = _golden("cli_commands.json")
@@ -143,7 +145,9 @@ def isolated_config(tmp_path, monkeypatch):
     monkeypatch.setattr(config_mod, "CONFIG_FILE", global_dir / "config.toml")
     monkeypatch.setattr(config_mod, "WORKSPACE_DIR", workspace_dir)
     monkeypatch.setattr(
-        config_mod, "WORKSPACE_CONFIG_FILE", workspace_dir / "config.toml"
+        config_mod,
+        "WORKSPACE_CONFIG_FILE",
+        workspace_dir / "config.toml",
     )
     return {"global": global_dir, "workspace": workspace_dir}
 
@@ -169,17 +173,22 @@ class TestConfigPriorityGolden:
         assert config.tongyi_api_key == "env-key"
 
     def test_explicit_env_model_provider_override_workspace(
-        self, isolated_config, monkeypatch
+        self,
+        isolated_config,
+        monkeypatch,
     ):
         _write_workspace(
-            isolated_config, 'provider = "tongyi"\nmodel = "qwen3.8-flash"\n'
+            isolated_config,
+            'provider = "tongyi"\nmodel = "qwen3.8-flash"\n',
         )
         monkeypatch.setenv("AGENTICX_MODEL", "qwen3.7-max")
         config = Config.load()
         assert config.model == "qwen3.7-max"
 
     def test_first_run_provider_autoselect_anthropic(
-        self, isolated_config, monkeypatch
+        self,
+        isolated_config,
+        monkeypatch,
     ):
         monkeypatch.setenv("ANTHROPIC_API_KEY", "env-key")
         config = Config.load()
@@ -187,7 +196,9 @@ class TestConfigPriorityGolden:
         assert config.model == "claude-sonnet-4-20250514"
 
     def test_first_run_dashscope_wins_over_anthropic(
-        self, isolated_config, monkeypatch
+        self,
+        isolated_config,
+        monkeypatch,
     ):
         monkeypatch.setenv("DASHSCOPE_API_KEY", "k1")
         monkeypatch.setenv("ANTHROPIC_API_KEY", "k2")
@@ -195,40 +206,49 @@ class TestConfigPriorityGolden:
         assert config.provider == "tongyi"
 
     def test_saved_workspace_provider_wins_over_autoselect(
-        self, isolated_config, monkeypatch
+        self,
+        isolated_config,
+        monkeypatch,
     ):
         _write_workspace(
-            isolated_config, 'provider = "tongyi"\nmodel = "qwen3.8-flash"\n'
+            isolated_config,
+            'provider = "tongyi"\nmodel = "qwen3.8-flash"\n',
         )
         monkeypatch.setenv("ANTHROPIC_API_KEY", "k2")
         config = Config.load()
         assert config.provider == "tongyi"
 
     def test_dashscope_provider_normalizes_to_tongyi(
-        self, isolated_config, monkeypatch
+        self,
+        isolated_config,
+        monkeypatch,
     ):
         monkeypatch.setenv("AGENTICX_PROVIDER", "dashscope")
         config = Config.load()
         assert config.provider == "tongyi"
 
     def test_sdk_load_config_explicit_key_fills_missing(
-        self, isolated_config
+        self,
+        isolated_config,
     ):
         config = sdk.load_config(api_key="explicit-key")
         assert config.api_key == "explicit-key"
 
     def test_sdk_load_config_saved_key_wins_over_explicit(
-        self, isolated_config
+        self,
+        isolated_config,
     ):
         _write_global(isolated_config, 'tongyi_api_key = "saved-key"\n')
         config = sdk.load_config(api_key="explicit-key")
         assert config.api_key == "saved-key"
 
     def test_sdk_load_config_args_are_defaults_not_overrides(
-        self, isolated_config
+        self,
+        isolated_config,
     ):
         _write_workspace(
-            isolated_config, 'provider = "tongyi"\nmodel = "qwen3.7-max"\n'
+            isolated_config,
+            'provider = "tongyi"\nmodel = "qwen3.7-max"\n',
         )
         config = sdk.load_config(provider="openai", model="gpt-4o")
         assert config.provider == "tongyi"

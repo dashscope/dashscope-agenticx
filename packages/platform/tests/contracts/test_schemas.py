@@ -47,7 +47,10 @@ def _fixture_files(entry, kind):
 @pytest.mark.parametrize("entry", _entries(), ids=lambda e: e["id"])
 def test_schema_is_valid_draft202012(entry):
     schema = _load_schema(entry)
-    assert schema["$id"] == f"urn:agenticx:contract:{entry['batch']}:{entry['id']}:{schema['properties']['schema_version']['const']}"
+    assert schema["$id"] == (
+        f"urn:agenticx:contract:{entry['batch']}:{entry['id']}:"
+        f"{schema['properties']['schema_version']['const']}"
+    )
     assert schema["properties"]["contract_id"]["const"] == entry["id"]
 
 
@@ -71,7 +74,9 @@ def test_invalid_fixtures_rejected(entry):
     assert files, f"{entry['id']} has no invalid fixtures"
     for path in files:
         instance = json.loads(path.read_text(encoding="utf-8"))
-        assert list(validator.iter_errors(instance)), f"{path.name} should have been rejected"
+        assert list(
+            validator.iter_errors(instance),
+        ), f"{path.name} should have been rejected"
 
 
 @pytest.mark.parametrize("entry", _entries(), ids=lambda e: e["id"])
@@ -92,15 +97,26 @@ def test_enum_coverage(entry):
                 seen[name].add(instance[name])
     for name, values in enums.items():
         missing = set(values) - seen[name]
-        assert not missing, f"{entry['id']}.{name} enum values never exercised: {missing}"
+        assert (
+            not missing
+        ), f"{entry['id']}.{name} enum values never exercised: {missing}"
 
 
 @pytest.mark.parametrize("entry", _entries(), ids=lambda e: e["id"])
 def test_no_plaintext_secret_properties(entry):
     schema = _load_schema(entry)
-    forbidden = {"token", "secret", "password", "api_key", "access_token", "refresh_token"}
+    forbidden = {
+        "token",
+        "secret",
+        "password",
+        "api_key",
+        "access_token",
+        "refresh_token",
+    }
     props = set(schema.get("properties", {}))
-    assert not (props & forbidden), f"{entry['id']} exposes secret-bearing properties"
+    assert not (
+        props & forbidden
+    ), f"{entry['id']} exposes secret-bearing properties"
 
 
 def test_schema_refs_resolve():

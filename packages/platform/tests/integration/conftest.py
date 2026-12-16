@@ -14,6 +14,7 @@ them isolated; no global truncate is required. Record builders live in
 ``pg_records``.
 """
 
+# pylint: disable=redefined-outer-name
 from __future__ import annotations
 
 import os
@@ -30,6 +31,7 @@ def pg_dsn() -> str:
     dsn = os.environ.get("AGENTICX_TEST_PG_DSN")
     if not dsn:
         pytest.skip("AGENTICX_TEST_PG_DSN not set; real-Postgres infra absent")
+    assert dsn is not None
     return dsn
 
 

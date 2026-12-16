@@ -54,7 +54,7 @@ class AuditRepository(ScopedRepository):
     ) -> dict:
         existing = self._by_idempotency.get(idempotency_key)
         if existing is not None:
-            return self._get(existing)
+            return self._get_required(existing)
         record = {
             "schema_version": 1,
             "contract_id": self.entity,
@@ -119,7 +119,7 @@ class OutboxRepository(ScopedRepository):
     ) -> dict:
         existing = self._by_idempotency.get(idempotency_key)
         if existing is not None:
-            return self._get(existing)
+            return self._get_required(existing)
         record = {
             "schema_version": 1,
             "contract_id": self.entity,

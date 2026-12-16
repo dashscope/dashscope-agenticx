@@ -86,6 +86,12 @@ class ScopedRepository:
     def _get(self, rid: str) -> dict | None:
         return self._store.get(self._scope, self.entity, rid)
 
+    def _get_required(self, rid: str) -> dict:
+        record = self._get(rid)
+        if record is None:
+            raise KeyError(f"{self.entity} {rid} not found in scope")
+        return record
+
     def _list(self) -> list[dict]:
         return self._store.list(self._scope, self.entity)
 
@@ -109,9 +115,7 @@ class ScopedRepository:
         mutate: Callable[[dict], None] | None = None,
     ) -> dict:
         """Validate ownership + CAS + frozen transition, then stage it."""
-        record = self._get(rid)
-        if record is None:
-            raise KeyError(f"{self.entity} {rid} not found in scope")
+        record = self._get_required(rid)
         if (
             fencing_token is not None
             and "fencing_token" in record
