@@ -305,6 +305,15 @@ class DispatchClaimRepository(ScopedRepository):
             fencing_token=fencing_token,
         )
 
+    def reconcile_no_send(self, uow, claim_id, *, fencing_token) -> dict:
+        return self._transition(
+            uow,
+            claim_id,
+            "reconciliation_proves_no_send",
+            "NO_SEND_PROVEN",
+            fencing_token=fencing_token,
+        )
+
     def prove_no_send(self, uow, claim_id, *, fencing_token) -> dict:
         return self._transition(
             uow,

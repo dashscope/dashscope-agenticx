@@ -4,35 +4,40 @@
 Maps the §9 / C01-C07 obligations onto the 1.0 core without modifying the
 Core agent loop:
 
-- C01 immutable ``RunContext`` + a default entry factory (:func:`build_isolated_runtime`).
+- C01 immutable ``RunContext`` + a default entry factory
+  (:func:`build_isolated_runtime`).
 - C02 backend injection — session/skill/hook/audit/credential backends are
   injected through the core ``RuntimeBuilder``/``RuntimeContext`` seams.
-- C03 module-global remediation — directory/credential/tool-root sources consult
-  the bound ``WorkspacePaths`` (core ``workspace`` module) instead of import-time
-  constants; unbound legacy behavior is unchanged.
+- C03 module-global remediation — directory/credential/tool-root sources
+  consult the bound ``WorkspacePaths`` (core ``workspace`` module) instead of
+  import-time constants; unbound legacy behavior is unchanged.
 - C04 explicit execution environment — ``WorkspacePaths.tool_root`` confines
   file/shell tools per context.
-- C06 Agent execution boundary / checkpoint adaptation and C07 RunSuspendRequest
-  propagation + ResumeTicket reentry are formalized by :func:`platform_agent_factory`,
-  which wraps the M0-C ``SpikeControlHost`` post-construction injection seam.
+- C06 Agent execution boundary / checkpoint adaptation and C07
+  RunSuspendRequest propagation + ResumeTicket reentry are formalized by
+  :func:`platform_agent_factory`, which wraps the M0-C ``SpikeControlHost``
+  post-construction injection seam.
 
-The invasive ``agent.py``/``engine.py`` hardening (R2 gather swallow, R3 failure
-message pollution, R5 mid-batch resume seam) is deferred until those files are
-clean; this kernel uses injection + post-construction assignment only.
+The invasive ``agent.py``/``engine.py`` hardening (R2 gather swallow, R3
+failure message pollution, R5 mid-batch resume seam) is deferred until those
+files are clean; this kernel uses injection + post-construction assignment
+only.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from dashscope_agenticx.config import Config
 from dashscope_agenticx.runtime import Runtime, RuntimeBuilder
 from dashscope_agenticx.workspace import WorkspacePaths
 
 from .contracts.dto import RunContext
-from .execution.host import PlatformExecutor, PlatformToolCoordinator
+
+if TYPE_CHECKING:
+    from .execution.host import PlatformExecutor, PlatformToolCoordinator
 
 
 @dataclass
@@ -51,7 +56,9 @@ class IsolatedRuntime:
         oneshot: bool = False,
     ) -> Any:
         return self.runtime.create_agent(
-            system_prompt, session_id, oneshot=oneshot
+            system_prompt,
+            session_id,
+            oneshot=oneshot,
         )
 
     def activate(self, *, tool_registry=None):
@@ -110,7 +117,8 @@ def platform_agent_factory(
     ctx = isolated.runtime.context
 
     def build(
-        executor: PlatformExecutor, coordinator: PlatformToolCoordinator
+        executor: PlatformExecutor,
+        coordinator: PlatformToolCoordinator,
     ) -> Any:
         from dashscope_agenticx.agent import Agent
 
