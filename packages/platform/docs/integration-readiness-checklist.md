@@ -114,7 +114,8 @@ ObjectStore 读写待 INFRA-04。
   执行多语句批；`exec_driver_sql`  prepared 协议会 f405，故走
   `driver_connection.execute` + `await_only`）。clean state `upgrade head` →
   `alembic_version=0002`，5 表 5 策略，两角色 `rolsuper=f rolbypassrls=f`。
-  （IDP-C2 vault 迁移 `0003` 后续将 head 推进至 `0003`，6 表 6 策略。）
+  （IDP-C2 vault 迁移 `0003`、IDP-C5 epoch 迁移 `0004` 后续将 head 推进至
+  `0004`，8 表 8 策略。）
 - [~] **DB-C2** 真实 repository 适配器替换 `MemoryStore` double。
   **PARTIAL**：`identity/pg_stores.py`（PgTenancyStore/PgIdentityStore/
   PgMembershipStore）+ `repositories/pg_queue.py`（PgRunQueue）已实现并真 PG
@@ -201,8 +202,15 @@ ObjectStore 读写待 INFRA-04。
 - [ ] **IDP-C3** 身份/admin API（I02/I03）：平台/租户管理员区分，成员越权拒绝，
   审计员不可写。**PENDING**：admin API 未建（identity stores 已真 PG）。
 - [ ] **IDP-C4** IdP 同步 + 授权证据/epoch Store（I09）。**PENDING**。
-- [ ] **IDP-C5** 分布式撤销 epoch 权威 + recovery-generation 源（替换
-  `gateway/epoch.py` 内存 double）。**PENDING**：epoch 撤销正负证据未做。
+- [~] **IDP-C5** 分布式撤销 epoch 权威 + recovery-generation 源（替换
+  `gateway/epoch.py` 内存 double）。**PARTIAL**：`gateway/pg_epoch.py`
+  `PgRevocationAuthority`（async，PG 为共享权威）+ 迁移 `0004_revocation_epoch.sql`
+  （`revocation_epochs` 工作空间 RLS + `recovery_generations` deployment 级 RLS，
+  已应用真 PG，head=0004）。原子单调 epoch bump（ON CONFLICT 行锁串行化，无丢失
+  更新）、hard-deny、单快照 is_current、deployment 级 recovery generation 均在真
+  PG 证明（`test_pg_epoch.py` 11 项）。**deferred**：sync 网关（tool/model/egress/
+  data_boundary/grant/mcp/approval_flow）改接 async 权威会波及已提交 M3-A/M4-B
+  代码，故内存 double 仍供 sync 网关单元测试；真实分布式权威已就绪并证明。
 - [ ] **IDP-C6** 真实 mTLS/workload sender identity。**PENDING**。
 
 ### 5.2 可执行测试项
@@ -210,8 +218,10 @@ ObjectStore 读写待 INFRA-04。
   跨 realm token 全拒；跨租户 token 分离；IdP 不可达 fail-closed。**DONE**：
   `test_oidc_login.py`（9 项真 Keycloak 绿）。**注**：dev 容器用 admin/admin +
   测试口令，**非生产凭据**；生产无默认密码门禁待真实部署核验。
-- [~] **IDP-LOGIN-02**（I01）服务凭据发行（client_credentials）已证明；
-  **撤销后新动作被拒 PENDING**（需 IDP-C5 epoch 权威）。
+- [x] **IDP-LOGIN-02**（I01）服务凭据发行（client_credentials）已证明；
+  **撤销后新动作被拒 DONE**：`test_pg_epoch.py::test_service_login_revoke_denies_new_action`
+  真 Keycloak 服务登录派生 principal → 真 PG epoch 权威；撤销该 scope 后新动作
+  `is_current` fail-closed（接 IDP-C5 真实权威）。
 - [x] **IDP-ATTR-01**（U02 / M5-A）human vs service 归因：service token
   `actor_type=service` 绝不冒充 human；alice(t-a)/bob(t-b) 主体分离。**DONE**
   （归因侧）；用量按 actor_type 分账的 DB 侧待 metering 表（见 DB-IDEM-01）。
@@ -225,15 +235,24 @@ ObjectStore 读写待 INFRA-04。
   （7 项静态）CI 常绿。
 - [ ] **IDP-ADMIN-01**（I02 / M2）成员越权拒绝；审计员不可写。**PENDING**。
 - [ ] **IDP-SYNC-01**（I09 / M2）真实身份源同步 + 陈旧窗口拒绝。**PENDING**。
-- [ ] **IDP-EPOCH-01**（SEC02 / M3-A）撤销 epoch 作用于新动作/模型/输出；
-  准入/撤销竞争。**PENDING**（M2 IdP 退出门禁的 epoch 正负证据尚未满足）。
+- [x] **IDP-EPOCH-01**（SEC02 / M3-A）撤销 epoch 作用于新动作/模型/输出；
+  准入/撤销竞争。**DONE**（真实权威级正负证据）：`test_pg_epoch.py` 证明单次
+  revoke 使 pinned action/model_input/output 三类信封在下次使用时全部 fail-closed
+  （`test_epoch_applies_to_new_actions_models_outputs`）；12 路并发 revoke 无丢失
+  更新、准入 pinned 旧 epoch 竞争失败（`test_concurrent_revokes_no_lost_update`）；
+  两权威实例共享同一 bump（分布式）；hard-deny 即使当前 epoch 也拒；recovery
+  generation deployment 级单调并使旧 grant 失效。**注**：证据针对真实 PG 权威；
+  sync 网关改接见 IDP-C5（deferred）。
 - [ ] **IDP-ACL-01**（T08 / M3-A）低权限员工不能读更多；在线 IdP 重校验。
   **PENDING**（策略已在 `gateway/external_identity.py` 内存 double 证明）。
 - [ ] **IDP-MTLS-01**（M3-A）sender_binding 真 mTLS/workload identity。
   **PENDING**。
 
 通过判据：真登录 + 两租户集成（I01→I03 e2e）**已满足**；epoch 撤销正负证据
-（IDP-EPOCH-01 / IDP-C5）**尚未满足**，M2 IdP 退出门禁整体为 **PARTIAL**。
+（IDP-EPOCH-01）已在**真实 PG 权威级满足**（分布式共享、单调、竞争、作用于
+action/model/output、recovery generation）。M2 IdP 退出门禁核心判据达成；整体仍
+标 **PARTIAL**，余量：sync 网关改接真实 async 权威（IDP-C5 deferred）、admin API
+（IDP-C3）、IdP 同步（IDP-C4）、在线 ACL（IDP-ACL-01）、mTLS（IDP-C6）。
 
 > **执行证据（2026-12-16）**：Keycloak 26.0 容器 `agenticx-kc`
 > （127.0.0.1:8080，dev）。realm `agenticx`，human client `agenticx-platform`
