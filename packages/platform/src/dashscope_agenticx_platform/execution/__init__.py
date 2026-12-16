@@ -25,6 +25,11 @@ from .control import SpikeControlHost, TurnOutcome
 from .files import WorkspaceCommitter, cas_publish_checkpoint
 from .gateway import ActionContext, Admission, Decision, SpikeGateway
 from .host import PlatformExecutor, PlatformToolCoordinator, RunIdentity
+from .no_send_proof import (
+    NoSendProofAuthority,
+    NoSendProofRejected,
+    PreSendGuard,
+)
 from .recovery import RecoveryAuthority
 from .scheduler import RunScheduler
 from .sender import UniqueSender
@@ -37,6 +42,9 @@ __all__ = [
     "BusinessReconciliation",
     "CheckpointRecovery",
     "ChildFanout",
+    "NoSendProofAuthority",
+    "NoSendProofRejected",
+    "PreSendGuard",
     "RecoveryAuthority",
     "RunScheduler",
     "UniqueSender",
