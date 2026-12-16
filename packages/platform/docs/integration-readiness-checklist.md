@@ -578,3 +578,62 @@ Date: 2026-12-16 · 范围：M6 **不依赖基础设施**的部分（内存策�
 
 红线：以上内存证明的是**策略/权威逻辑**，不替代真实持久化/上传/评测/UI 验收；
 对应 infra 门禁未过前 M6 整体保持 **PARTIAL**。
+
+---
+
+## 14. M7 Memory/学习/监察交付状态
+
+Date: 2026-12-16 · 范围：M7 **不依赖基础设施**的部分（内存策略/权威逻辑）。
+
+**已交付（DONE，内存 double 证明策略/权威逻辑）**：
+- `memory/`（P01–P05）：MemoryRecord 指针化 + verified 仅来自 Oracle 业务结果/
+  用户纠正/授权人工策展（derived 永不 verified）、来源信任准入、policy 非记忆、
+  supersedes 原子置 SUPERSEDED、非 VALID 永不复活；MemoryPolicy 校验
+  （per_item<=total、OFF 零预算）；确定性 rank+trim（必要事实先保留永不被裁、
+  放不下显式降级、dedup NONE/FINGERPRINT/SOURCE_REVISION 不丢必要事实、
+  version/digest pin、TTL、time_budget 降级、scope/权限/版本/撤销 epoch 入
+  cache_key 不跨租户命中）；P05 条件整理 + 独立 purpose + 同源撤销/过期同事务
+  失效传播；MemoryRegistry（UoW staging、revision CAS）。
+- `learning/`（L01–L03/S05–S08/S11）：S11 单一事实源准入（AUTO_ALLOWED 仅
+  root business 非 child；全部非 business kind + 所有 child run 排除；学习输出
+  永不为源；人工选择需授权且不放松自动规则）+ dedup_key 幂等 + 防递归参数化测试；
+  LearningPolicy/Trigger 校验 + 节流（cooldown/interval/max_jobs）+ 快照 digest
+  钉死；Candidate 生成（声称成功不 verified、错误事实只生成候选）、权限 diff
+  超授权拒绝、脱敏、留出独立/无自批准、publish/rollback/revoke 复用 M6 guard +
+  冻结 Candidate 状态机、修订/合并/失效新版本；LearningJob 独立 LOW 队列 + 预算
+  预留 + UNKNOWN 对账不自动重放 + 超时取消；Episode 提炼证据不足显式跳过。
+- `inspector/`（SEC08/SEC09）：AnalysisRecord 校验 + 独立 security_analysis 预算
+  （业务预算禁用）、RULE_FACT/MODEL_SPECULATION/HUMAN_CONCLUSION 分离
+  （高置信推测仍非事实证明）、proposal 永不直接处置（requires_human_review、
+  非 NONE 需 target、containment 需 approved_runbook）、UNKNOWN/TIMEOUT 对账
+  不计零用量不盲重试；InspectorBinding 工具白名单（仅 evidence_read/case_proposal，
+  禁业务写/凭据/改政策/删日志/任意执行）、正文访问需授权、service 身份、
+  enabled=false 永不关强制门禁、冻结排除规则；SEC09 投毒检测（凭据/内网/伪造来源/
+  跨租户标签/撤销来源/证据提示注入），注入证据不能扩工具白名单或翻转人审。
+
+测试：`tests/memory`(119)、`tests/learning`(137)、`tests/inspector`(101)，
+M7 新增 357 项。全平台套件 1407 passed/78 skipped。复用冻结 M0-E schema +
+Candidate/LearningJob/Verification 状态机 + M0-B TaskKind 单一枚举；**未改** Core
+与已签出文件。
+
+**PARTIAL / deferred（需 infra，未宣称已验收）**：
+- [ ] **M7-DB-01** MemoryRecord/MemoryPolicy/Candidate/LearningJob/Trigger/
+  AnalysisRecord 的真实 PostgreSQL 持久化（当前全部 STAGE 进 InMemoryUnitOfWork，
+  RLS 隔离仅内存 partition 证明）。依赖：M4/M5 资产/学习表迁移 + 真 UoW。
+- [ ] **M7-OBJ-01** memory content_ref/candidate artifact/holdout 测试集的真实
+  ObjectStore 持久化（当前仅 ref/digest + 内存 object double）。依赖：ObjectStore。
+- [ ] **M7-QUEUE-01** 独立 LOW 优先级学习队列的真实调度/并发 drain/取消/超额停止
+  （当前 max_jobs/cooldown 仅策略判定，未跑真实队列 worker）。依赖：队列后端。
+- [ ] **M7-LLM-01** 真实模型候选生成/整理/监察分析生产者（当前生成/提炼/分析为
+  确定性逻辑 + 传入证据，未接 ModelGateway 真实模型）。依赖：受控模型工厂 +
+  ProducerManifest（13.1 清单本阶段新增生产者仍 unverified）。
+- [ ] **M7-EVAL-01** 留出集独立评测真实执行 + 至少一个授权轨迹人工策展候选通过
+  冻结独立测试并由另一用户复用（当前 guard 校验 facts，未跑真实评测/复用闭环）。
+  依赖：expert_evaluation 生产者 + 独立评测隔离。
+- [ ] **M7-SEM-01** 语义检索可配置后端（当前默认轻量确定性检索）。依赖：检索后端。
+- [ ] **M7-SEC08-01** 真实 Inspector 分析最小授权证据/只读工具/独立预算/UNKNOWN
+  对账端到端 + SEC09 真实来源/标签/撤销/投毒联调。依赖：HTTP + 安全服务 + Sink。
+
+红线：内存证明的是**策略/权威逻辑**，不替代真实持久化/队列/模型生成/评测/监察
+验收；自动候选通过率/泛化/经济收益是预冻结实验目标，不拿手工策展示例冒充自动
+成功。对应 infra 门禁未过前 M7 整体保持 **PARTIAL**。
