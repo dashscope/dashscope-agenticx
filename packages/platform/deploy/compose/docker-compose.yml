@@ -1,0 +1,64 @@
+# Static M9 reference artifact (authored, NOT executed here).
+# All sha256 digests are build-time placeholders: the release
+# pipeline must pin immutable pre-release artifacts before deploy.
+name: agenticx-reference-full
+services:
+  api:
+    depends_on: &id001
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      interval: 10s
+      retries: 3
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz')
+      timeout: 3s
+    image: registry.example.com/agenticx/api@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: unless-stopped
+  migrate:
+    command:
+    - python
+    - -m
+    - dashscope_agenticx_platform.db.migrate
+    image: registry.example.com/agenticx/api@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: 'no'
+  web:
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      interval: 10s
+      retries: 3
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request as u; u.urlopen('http://127.0.0.1:3000/healthz')
+      timeout: 3s
+    image: registry.example.com/agenticx/web@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: unless-stopped
+  worker:
+    depends_on: *id001
+    healthcheck:
+      interval: 10s
+      retries: 3
+      test:
+      - CMD
+      - python
+      - -c
+      - import pathlib,sys; sys.exit(0 if pathlib.Path('/tmp/worker-alive').exists()
+        else 1)
+      timeout: 3s
+    image: registry.example.com/agenticx/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    restart: unless-stopped
+x-artifact-digests:
+  config: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  images:
+    api: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    web: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    worker: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  package: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  schema: sha256:0000000000000000000000000000000000000000000000000000000000000000

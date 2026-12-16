@@ -1,0 +1,11 @@
+# syntax=docker/dockerfile:1
+FROM python:3.14-slim@sha256:0000000000000000000000000000000000000000000000000000000000000000
+WORKDIR /app
+# F6: immutable pre-release artifacts only; no live source checkout.
+COPY dist/ /app/dist/
+RUN pip install --no-cache-dir /app/dist/*.whl \
+    && useradd --create-home appuser
+USER appuser
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
+    CMD python -c "import pathlib,sys; sys.exit(0 if pathlib.Path('/tmp/worker-alive').exists() else 1)"
+CMD ["python", "-m", "dashscope_agenticx_platform.kernel"]

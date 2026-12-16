@@ -637,3 +637,71 @@ Candidate/LearningJob/Verification 状态机 + M0-B TaskKind 单一枚举；**�
 红线：内存证明的是**策略/权威逻辑**，不替代真实持久化/队列/模型生成/评测/监察
 验收；自动候选通过率/泛化/经济收益是预冻结实验目标，不拿手工策展示例冒充自动
 成功。对应 infra 门禁未过前 M7 整体保持 **PARTIAL**。
+
+---
+
+## 15. M9 部署/恢复/可观测/容量交付状态
+
+Date: 2026-12-16 · 范围：M9 **不依赖基础设施**的部分（部署/交付/凭据/可观测/
+恢复/容量 策略与契约逻辑 + 静态部署制品模板）。
+
+**已交付（DONE，内存 double + 冻结 schema 证明策略/权威逻辑）**：
+- `deploy/manifest.py`（A01/F6）：DeliveryManifest 校验 + 能力否认
+  （SDK-only/local_sdk_compat 无可靠后端不得宣称企业全量 →
+  enterprise_claim_without_backend；reference_full 交付同一组件/服务，
+  绝不第二套 Agent Loop/事实源；host_replaceable_ports 仅同契约验证后复用；
+  可选厂商依赖在授权下调用 ≠ 模型数据出客户域）；F6 不可变制品 digest 绑定
+  （bind_artifacts/verify_artifact_digest，镜像/包/schema/配置钉死，mismatch 拒绝）。
+- `deploy/recovery.py`（A06/R04）：RecoveryManifest 校验 + 独立权威
+  check_startup（generation 缺失/不一致/轮转签名未验 → RECOVERY_LOCKED，
+  旧 Grants/Sessions/服务凭据/环境不能复活）；previous_generation <
+  deployment_recovery_generation；冻结生命周期边 RECOVERY_LOCKED →
+  INVENTORY_IN_PROGRESS → RESYNC_IN_PROGRESS → NORMAL；guard_normal 强制
+  startup_verification.verified + admin_signout + authorization_resynced +
+  budget_cursor_reconciled + scheduling_open，auto_cross_domain_resume 恒 false；
+  external_receipt_inventory MISSING/UNKNOWN/原 key 不可恢复 → 经
+  original_operation_missing_exit（BLOCKED_BY_AUTH/MANUAL_RECONCILIATION/
+  GAP_REPORT）交责任人，绝不为抹平而新铸 operation；R04 首版带期限维护窗
+  （停新准入、drain/安全隔离在途、对账 UNKNOWN、保留待批、声明 RPO/RTO/停顿/
+  人工责任，不承诺滚动升级）；guard_rollback 回滚不删新数据、RC→正式不重复迁移。
+- `deploy/credentials.py`（A03）：RAM/STS/KMS/RRSA 凭据适配契约守卫——
+  拒长期全权限 key、secret 不入镜像/日志（scan_sensitive + redact）、
+  短时效最小权限 STS/RRSA、凭据绑定 scope 跨租户拒用、独立恢复权威/签名按
+  generation 轮转（旧 generation 不能复活）。
+- `deploy/observability.py`（A05）：OTel/ARMS/SLS 适配契约 + 脱敏——
+  Task/Run 关联 id、span/日志禁高基数敏感正文（redact_span）、Sink 失败
+  FAILED+retryable 不静默丢弃不阻塞前台（outbox 语义）、独立 purpose 计量
+  （security_analysis/learning 与业务分离，永不计入业务完成）。
+- `deploy/capacity.py`（A06）：确定性准入/公平/限流策略——per-tenant 公平
+  （max-min fair_share + 轮转，无租户饿死）、并发上限、硬预算超额真阻断、
+  UNKNOWN 结算（settle_unknown 绝不按 TTL 盲放、绝不永久无解释冻结）。
+- `deploy/templates.py` + `deploy/compose/`（A01）：静态 compose/Dockerfile/
+  healthcheck 制品生成 + 结构校验（API/Worker/Web 独立镜像、迁移 + 健康检查、
+  从不可变预发布制品 + 部署 manifest 启动、digest 钉死占位、无内联 secret）；
+  制品已 authored 但**未执行**（真实容器启动 deferred）。
+- `deploy/_schema.py`：复用 assets._schema._registry 的本地通用 Draft2020-12
+  校验器（任意 batch），**未改**已签出的 assets/_schema.py。
+
+测试：`tests/deploy`(156)，M9 新增 156 项。复用冻结 M0-B DeliveryManifest +
+M0-D RecoveryManifest/Reservation + common core；**未改** Core 与已签出文件。
+
+**PARTIAL / deferred（需 infra，未宣称已验收）**：
+- [ ] **M9-CLOUD-01** 真实阿里云参考架构 provisioning（A02 VPC/ACK/OSS/
+  网络/隔离）+ 真实云测试环境部署。依赖：云账号 + 基础设施。
+- [ ] **M9-SANDBOX-01** A04 真实生产沙箱后端/网络隔离执行。依赖：沙箱运行时。
+- [ ] **M9-LOAD-01** A06 真实负载/并发/公平/限流压测 + 失败注入/备份恢复演练
+  （当前 capacity/recovery 为确定性策略判定，未跑真实 worker/云资源）。
+  依赖：队列/DB/ObjectStore + 云环境。
+- [ ] **M9-OBS-01** A05 真实 OTel/ARMS/SLS Sink 端到端 + 脱敏/关联/purpose 计量
+  联调（当前为契约守卫 + redact 逻辑，未接真实 Sink）。依赖：可观测后端。
+- [ ] **M9-CRED-01** A03 真实 RAM/STS/KMS/RRSA 凭据签发/轮转/租户映射联调
+  （当前为契约守卫，未接真实云凭据服务）。依赖：云 IdP/凭据服务。
+- [ ] **M9-COMPOSE-01** A01 真实容器构建/启动/健康检查/迁移演练（当前制品
+  authored 未执行）。依赖：Docker/容器运行时。
+- [ ] **M9-SEC-01** SEC11/SEC12 跨模块安全验收真实端到端。依赖：HTTP + 安全
+  服务 + 云环境。
+
+红线：内存证明的是**部署/恢复/凭据/可观测/容量 策略与权威逻辑**，不替代真实
+云 provisioning/沙箱/压测/失败注入/Sink/凭据签发/容器启动验收；静态 compose/
+Dockerfile 制品已 authored 但未执行，不拿模板冒充已部署。对应 infra 门禁未过前
+M9 整体保持 **PARTIAL**。
