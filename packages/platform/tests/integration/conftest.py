@@ -5,7 +5,7 @@ These tests are GATED on ``AGENTICX_TEST_PG_DSN`` (the ``agenticx_app``
 business
 role DSN). When it is unset the whole integration suite skips, so CI without a
 database stays green. The target database must already be migrated to head
-(0002) with the two roles created; migrations run as the
+(0003) with the two roles created; migrations run as the
 migrator/superuser, not
 as the app role under test.
 

@@ -114,6 +114,7 @@ ObjectStore 读写待 INFRA-04。
   执行多语句批；`exec_driver_sql`  prepared 协议会 f405，故走
   `driver_connection.execute` + `await_only`）。clean state `upgrade head` →
   `alembic_version=0002`，5 表 5 策略，两角色 `rolsuper=f rolbypassrls=f`。
+  （IDP-C2 vault 迁移 `0003` 后续将 head 推进至 `0003`，6 表 6 策略。）
 - [~] **DB-C2** 真实 repository 适配器替换 `MemoryStore` double。
   **PARTIAL**：`identity/pg_stores.py`（PgTenancyStore/PgIdentityStore/
   PgMembershipStore）+ `repositories/pg_queue.py`（PgRunQueue）已实现并真 PG
@@ -188,8 +189,15 @@ ObjectStore 读写待 INFRA-04。
   authlib 1.9 传递依赖、非弃用 JOSE 库；`authlib.jose` 已 deprecated）+ httpx
   取 JWKS。`tests/integration/test_oidc_rls_e2e.py` 证明 Keycloak 登录派生
   principal → `set_scope` 喂真 PG → RLS 按 principal 隔离两租户。
-- [ ] **IDP-C2** 凭据 vault 加密 / key wrapping（cryptography，I05/I09）。
-  **PENDING**：cryptography 51.0.1 已装（B06），vault 适配器未写。
+- [x] **IDP-C2** 凭据 vault 加密 / key wrapping（cryptography，I05）。
+  **DONE**：`security/envelope.py` `EnvelopeCipher`（AES-256-GCM 信封加密：
+  每凭据随机 DEK 加密 secret，DEK 由调用方注入的 KEK 包裹；仅持久化
+  wrapped_dek/ciphertext/nonce，明文与解包 DEK 永不落库）+
+  `identity/pg_vault.py` `PgCredentialVault`（实现 `CredentialResolver`，
+  store/describe/revoke 仅返回元数据，resolve 为可信 sender 路径返回材料）。
+  迁移 `0003_credential_vault.sql`（credentials 表，FORCE RLS 工作空间隔离，
+  DML-only grant，已 alembic upgrade head 应用至真 PG，head=0003）。
+  KEK 注入/env-KMS 与密钥轮换（多 KEK）待真实部署；I09 同步见 IDP-C4。
 - [ ] **IDP-C3** 身份/admin API（I02/I03）：平台/租户管理员区分，成员越权拒绝，
   审计员不可写。**PENDING**：admin API 未建（identity stores 已真 PG）。
 - [ ] **IDP-C4** IdP 同步 + 授权证据/epoch Store（I09）。**PENDING**。
@@ -207,7 +215,14 @@ ObjectStore 读写待 INFRA-04。
 - [x] **IDP-ATTR-01**（U02 / M5-A）human vs service 归因：service token
   `actor_type=service` 绝不冒充 human；alice(t-a)/bob(t-b) 主体分离。**DONE**
   （归因侧）；用量按 actor_type 分账的 DB 侧待 metering 表（见 DB-IDEM-01）。
-- [ ] **IDP-VAULT-01**（I05 / M2）凭据引用跨租户解析拒绝；无明文。**PENDING**。
+- [x] **IDP-VAULT-01**（I05 / M2）凭据引用跨租户解析拒绝；无明文。**DONE**：
+  `tests/integration/test_pg_vault.py`（10 项真 PG 绿）证明信封 round-trip、
+  store/describe 仅元数据（无 secret/ciphertext）、跨租户与跨工作空间 resolve
+  拒绝（知悉精确 ref+purpose 仍 `CredentialNotFound`，不泄露存在性）、错 purpose
+  fail-closed、撤销为状态转换、缺失 `app.*` 零行、RLS WITH CHECK 拒跨租户
+  INSERT、篡改密文 fail-closed 且异常无明文。`tests/security/test_envelope.py`
+  （9 项，无基础设施）+ `tests/migrations/test_vault_migration_structure.py`
+  （7 项静态）CI 常绿。
 - [ ] **IDP-ADMIN-01**（I02 / M2）成员越权拒绝；审计员不可写。**PENDING**。
 - [ ] **IDP-SYNC-01**（I09 / M2）真实身份源同步 + 陈旧窗口拒绝。**PENDING**。
 - [ ] **IDP-EPOCH-01**（SEC02 / M3-A）撤销 epoch 作用于新动作/模型/输出；
