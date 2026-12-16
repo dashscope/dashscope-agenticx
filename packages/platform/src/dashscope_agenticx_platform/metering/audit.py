@@ -77,7 +77,8 @@ class AuditRepository(ScopedRepository):
         self._insert(uow, audit_id, record)
         uow.stage(
             lambda: self._by_idempotency.__setitem__(
-                idempotency_key, audit_id
+                idempotency_key,
+                audit_id,
             ),
         )
         return dict(record)
@@ -176,3 +177,6 @@ class OutboxRepository(ScopedRepository):
 
     def get_message(self, outbox_id: str) -> dict | None:
         return self._get(outbox_id)
+
+    def list_messages(self) -> list[dict]:
+        return self._list()

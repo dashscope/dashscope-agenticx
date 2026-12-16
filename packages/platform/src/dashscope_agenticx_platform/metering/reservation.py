@@ -223,3 +223,6 @@ class ReservationRepository(ScopedRepository):
 
     def get_reservation(self, reservation_id: str) -> dict | None:
         return self._get(reservation_id)
+
+    def list_reservations(self) -> list[dict]:
+        return self._list()

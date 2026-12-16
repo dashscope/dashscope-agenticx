@@ -127,7 +127,8 @@ class UsageLedger(ScopedRepository):
         self._insert(uow, usage_id, record)
         uow.stage(
             lambda: self._by_idempotency.__setitem__(
-                idempotency_key, usage_id
+                idempotency_key,
+                usage_id,
             ),
         )
         return dict(record)
@@ -160,7 +161,8 @@ class UsageLedger(ScopedRepository):
         self._insert(uow, usage_id, fresh)
         uow.stage(
             lambda: self._by_idempotency.__setitem__(
-                idempotency_key, usage_id
+                idempotency_key,
+                usage_id,
             ),
         )
         return dict(fresh)
@@ -255,6 +257,10 @@ class UsageLedger(ScopedRepository):
             r["supersedes_ref"] for r in records if r.get("supersedes_ref")
         }
         return [r for r in records if r["usage_id"] not in superseded]
+
+    def lineage_heads(self) -> list[dict]:
+        """Public head projection for reconciliation/cost reports (M5-B)."""
+        return self._heads()
 
     def total_quantity(
         self,
