@@ -24,6 +24,7 @@ SVC_CLIENT = "agenticx-svc-a"
 AUDIENCE = "agenticx-platform"
 HUMAN_PASSWORD = "alice-pass-123"
 BOB_PASSWORD = "bob-pass-123"
+ROLE_PASSWORD = "role-pass-123"
 
 
 def _admin_token(c: httpx.Client, base: str) -> str:
@@ -134,12 +135,29 @@ def _hardcoded_mapper(claim, value):
     }
 
 
-def _ensure_user(c, h, base, realm, username, tenant, workspace, password):
+def _ensure_user(
+    c,
+    h,
+    base,
+    realm,
+    username,
+    tenant,
+    workspace,
+    password,
+    extra_attrs=None,
+):
     items = c.get(
         f"{base}/admin/realms/{realm}/users",
         headers=h,
         params={"username": username, "exact": "true"},
     ).json()
+    attributes = {
+        "deployment_id": DEP,
+        "tenant_id": tenant,
+        "workspace_id": workspace,
+        "actor_type": "human",
+    }
+    attributes.update(extra_attrs or {})
     rep = {
         "username": username,
         "enabled": True,
@@ -148,12 +166,7 @@ def _ensure_user(c, h, base, realm, username, tenant, workspace, password):
         "firstName": username.capitalize(),
         "lastName": "Test",
         "requiredActions": [],
-        "attributes": {
-            "deployment_id": DEP,
-            "tenant_id": tenant,
-            "workspace_id": workspace,
-            "actor_type": "human",
-        },
+        "attributes": attributes,
         "credentials": [
             {"type": "password", "value": password, "temporary": False},
         ],
@@ -213,6 +226,7 @@ def provision(base: str, realm: str = "agenticx") -> dict:
             "tenant_id",
             "workspace_id",
             "actor_type",
+            "platform_admin",
         ):
             _add_mapper(c, h, base, realm, api_uuid, _user_attr_mapper(attr))
 
@@ -277,6 +291,20 @@ def provision(base: str, realm: str = "agenticx") -> dict:
             HUMAN_PASSWORD,
         )
         _ensure_user(c, h, base, realm, "bob", "t-b", "ws-b1", BOB_PASSWORD)
+        # I02 admin-role users: member, auditor (VIEWER), platform admin.
+        _ensure_user(c, h, base, realm, "carol", "t-a", "ws-a1", ROLE_PASSWORD)
+        _ensure_user(c, h, base, realm, "dave", "t-a", "ws-a1", ROLE_PASSWORD)
+        _ensure_user(
+            c,
+            h,
+            base,
+            realm,
+            "root",
+            "t-a",
+            "ws-a1",
+            ROLE_PASSWORD,
+            extra_attrs={"platform_admin": "true"},
+        )
 
     return {
         "issuer": f"{base}/realms/{realm}",
@@ -287,5 +315,8 @@ def provision(base: str, realm: str = "agenticx") -> dict:
         "svc_client_secret": svc_secret,
         "alice_password": HUMAN_PASSWORD,
         "bob_password": BOB_PASSWORD,
+        "carol_password": ROLE_PASSWORD,
+        "dave_password": ROLE_PASSWORD,
+        "root_password": ROLE_PASSWORD,
         "token_url": f"{base}/realms/{realm}/protocol/openid-connect/token",
     }

@@ -199,8 +199,20 @@ ObjectStore 读写待 INFRA-04。
   迁移 `0003_credential_vault.sql`（credentials 表，FORCE RLS 工作空间隔离，
   DML-only grant，已 alembic upgrade head 应用至真 PG，head=0003）。
   KEK 注入/env-KMS 与密钥轮换（多 KEK）待真实部署；I09 同步见 IDP-C4。
-- [ ] **IDP-C3** 身份/admin API（I02/I03）：平台/租户管理员区分，成员越权拒绝，
-  审计员不可写。**PENDING**：admin API 未建（identity stores 已真 PG）。
+- [x] **IDP-C3** 身份/admin API（I02/I03）：平台/租户管理员区分，成员越权拒绝，
+  审计员不可写。**DONE**：`identity/admin_authz.py` `AdminAuthorizer`（真实
+  OIDC principal + `PgMembershipStore` RLS 角色）+ `api/admin.py`
+  `create_admin_app`（FastAPI：POST /admin/tenants、POST /admin/memberships、
+  GET /admin/identities；每路由先 OidcVerifier 验签→principal，再 AdminAuthorizer
+  鉴权，后触 PG store；验签失败 401，鉴权/scope 失败 403，绝不返回凭证明文）。
+  权限模型：平台管理员（verified `platform_admin` claim）独占建/管租户；租户
+  OWNER/ADMIN 仅管本租户成员，MEMBER 不可授予/升权，仅 OWNER 可授 OWNER/ADMIN
+  （ADMIN 不可自升），VIEWER 审计员只读，跨租户经 RLS 不可见→fail-closed。
+  `oidc.py` principal 增 `platform_admin`；`kc_provision.py` 增 carol(MEMBER)/
+  dave(VIEWER)/root(platform-admin) 用户。真 Keycloak 令牌 + 真 PG membership
+  经 httpx ASGITransport 在进程内证明（`test_idp_admin.py` 8 项）。
+  **deferred**：I03 完整管理面（租户/工作空间 CRUD、身份生命周期）与生产
+  uvicorn 部署/路由挂载待后续；当前为 I02 鉴权门禁最小可证面。
 - [x] **IDP-C4** IdP 同步 + 授权证据/epoch Store（I09）。**DONE**：
   `identity/sync.py` `IdpSynchronizer`（真实 Keycloak admin API 拉取用户 →
   `PgIdentityStore` 身份 + `PgAuthorizationEvidenceStore` 授权证据 upsert；
@@ -243,7 +255,12 @@ ObjectStore 读写待 INFRA-04。
   INSERT、篡改密文 fail-closed 且异常无明文。`tests/security/test_envelope.py`
   （9 项，无基础设施）+ `tests/migrations/test_vault_migration_structure.py`
   （7 项静态）CI 常绿。
-- [ ] **IDP-ADMIN-01**（I02 / M2）成员越权拒绝；审计员不可写。**PENDING**。
+- [x] **IDP-ADMIN-01**（I02 / M2）成员越权拒绝；审计员不可写。**DONE**：
+  `tests/integration/test_idp_admin.py`（8 项真 Keycloak 令牌 + 真 PG membership
+  经 httpx ASGITransport 绿）证明：平台管理员 root 建租户 200 / 租户 OWNER alice
+  建租户 403；MEMBER carol 授予 403；OWNER alice 授 MEMBER 200；ADMIN carol 升
+  OWNER 403 但授 MEMBER 200；VIEWER dave 读 200 / 写 403；跨租户 bob 管 ws-a1
+  写/读均 403；无/坏令牌 401；AdminAuthorizer 平台/租户/升权/审计员直判。
 - [x] **IDP-SYNC-01**（I09 / M2）真实身份源同步 + 陈旧窗口拒绝。**DONE**：
   `tests/integration/test_idp_sync.py`（8 项真 Keycloak+PG 绿）证明真实源同步
   写入身份+新鲜证据（subject_ref 与 IdP sub 一致）、实测陈旧窗口拒绝过期/回拨/
@@ -267,9 +284,11 @@ ObjectStore 读写待 INFRA-04。
 通过判据：真登录 + 两租户集成（I01→I03 e2e）**已满足**；epoch 撤销正负证据
 （IDP-EPOCH-01）已在**真实 PG 权威级满足**（分布式共享、单调、竞争、作用于
 action/model/output、recovery generation）；I09 真实身份源/授权 Store 同步与
-陈旧窗口（IDP-SYNC-01）**已满足**（含 IdP 停用→bump epoch）。M2 IdP 退出门禁
-核心判据达成；整体仍标 **PARTIAL**，余量：admin API（IDP-C3/I02）、sync 网关
-改接真实 async 权威（IDP-C5 deferred）、在线 ACL（IDP-ACL-01）、mTLS（IDP-C6）。
+陈旧窗口（IDP-SYNC-01）**已满足**（含 IdP 停用→bump epoch）；I02 admin API
+平台/租户管理员区分、成员越权拒绝、ADMIN 不可升 OWNER、审计员只读、跨租户拒、
+401（IDP-ADMIN-01）**已满足**（真 Keycloak 令牌 + 真 PG）。M2 IdP 退出门禁
+核心判据达成；整体仍标 **PARTIAL**，余量：sync 网关改接真实 async 权威
+（IDP-C5 deferred）、在线 ACL（IDP-ACL-01）、mTLS（IDP-C6）。
 
 > **执行证据（2026-12-16）**：Keycloak 26.0 容器 `agenticx-kc`
 > （127.0.0.1:8080，dev）。realm `agenticx`，human client `agenticx-platform`

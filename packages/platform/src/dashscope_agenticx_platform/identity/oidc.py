@@ -124,4 +124,5 @@ class OidcVerifier:
             "actor_type": actor_type,
             "issuer_ref": claims.get("iss", self._issuer),
             "subject_ref": subject,
+            "platform_admin": claims.get("platform_admin") in ("true", True),
         }
