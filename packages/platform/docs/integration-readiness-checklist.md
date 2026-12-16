@@ -1,0 +1,434 @@
+# DB / IdP / SLS 联调任务清单与验收 Checklist
+
+Status: **DB + IdP 联调已执行（PARTIAL）— SLS/HTTP/沙箱待 infra** · Date: 2026-12-16
+Owner: Coding Agent · Reviewer: zhansheng.lzs (B06 FROZEN 已签出；DB+IdP 授权执行)
+Authority: 开发计划 `md/agenticx-1.1.0-development-plan.md`（I/J/U/T/S 门禁）、
+安全专题 `md/agenticx-1.1.0-agent-security-foundation-spec.md` §10（SEC01–12）、
+B06 依赖清单 `docs/baselines/B06-dependency-manifest.md`、迁移
+`migrations/README.md`，以及 M2/M4-A/M5-A/M3-A/M4-B/M3-B/M5-B 各卡片的
+**Deferred** 段。本文件把每个"真实退出门禁"拆成**可执行测试项**，并逐条标注
+它对应的卡片 deferred 项与计划门禁编号。
+
+> 本清单只描述"联调要做什么、怎么验"。当前所有里程碑均为 **PARTIAL（内存
+> double 上证明策略/权威逻辑）**，本清单列出的真实门禁**尚未满足**。内存 double
+> 当初按真实隔离契约编写（`_scope_key` ↔ RLS 谓词、UoW staging ↔ 真实事务、
+> 状态机读冻结 JSON），因此联调 = **在同一契约后把 double 换成真适配器 + 证明
+> 下列门禁**，不是重新设计。
+
+---
+
+## 0. 硬约束（执行前必须遵守）
+
+- **B06 冻结前不得 install 任何依赖**（B06 §0.4 / 各卡片 deferred 末条）。
+  真适配器要 import `asyncpg/sqlalchemy/alembic/authlib/fastapi`，这些当前未装；
+  写适配器代码本身也 gated 在冻结 + install 之后。
+- **Core 不可改**：`src/dashscope_agenticx/**` 不动；平台依赖不得泄漏进 Core base。
+- **不改 `pyproject.toml` / `package.json`**，除非走 B06 增补 + 签出。
+- **不造假证明**：不用 SQLite 冒充 PostgreSQL RLS；不用临时 allow / 假审计 /
+  Mock 安全控制替代节点验收（计划 M3-B 退出门禁明文禁止）。
+- **SLS SDK 不在 B06**：需一次 B06 增补 + 签出才能加（见 §6）。
+- **push & PR 仍需用户显式确认**；本清单执行不改变该门禁。
+
+---
+
+## 1. 环境就绪评估（本机实测，2026-12-16）
+
+| 组件 | 状态 | 说明 |
+| --- | --- | --- |
+| 网络 → pypi.org | **可达 (200)** | `uv`/`pip` 可拉包 |
+| 网络 → docker.io / ghcr.io | **可达 (401 鉴权挑战)** | 可拉镜像 |
+| Docker CLI | 存在 (`/opt/homebrew/bin/docker`) | 走 **colima** |
+| Docker daemon | **未运行** | `~/.colima/default/docker.sock` 连不上；需 `colima start` |
+| 本地 postgres/psql/initdb | ** absent** | 无原生 PG，需容器或远程实例 |
+| `uv` / `brew` / `pip` | 存在 | 可装依赖（需授权 + B06 冻结） |
+| Python 驱动 | `cryptography`/`pydantic`/`sqlite3` 在；`asyncpg`/`sqlalchemy`/`alembic`/`authlib`/`fastapi`/`uvicorn`/`redis`/`oss2` **均 absent** | 待 B06 冻结后装 |
+| SLS / Aliyun 凭据 | **未提供** | 需用户云账号（见 §6 / §11） |
+
+结论：**技术上本机可完成大部分联调**（网络通 + colima 可起 PG/Keycloak 容器），
+但属于系统级改动且推翻"不装依赖"约束，**必须先拿到用户明确授权 + 过 B06 冻结**。
+SLS 真实投递需用户阿里云凭据，无法凭空 provision。
+
+---
+
+## 2. 阶段 0 — B06 依赖冻结门禁（任何 install 前）
+
+对应：M2/M4-A/M5-A/M3-A deferred 末条 "B06 final freeze before ANY install"；
+计划 B06 行 "本地与 CI 安装一致，不导入旧 site-packages"。
+
+代码/文档工作：
+- [ ] **B06-01** resolve 平台依赖 → 生成 hash 锁文件（`uv.lock` 或
+  `requirements --hash`）：`fastapi/uvicorn/pydantic/pydantic-settings/
+  python-multipart`、`sqlalchemy[asyncio]>=2.0.30/asyncpg/alembic/greenlet`、
+  `authlib/cryptography/httpx`；可选 `redis(defer)/oss2(M9)/structlog/
+  opentelemetry(M9)`；测试 `testcontainers[postgres]`（可选）。
+- [ ] **B06-02** `pip-audit`（PyPI）+ `npm audit`（前端）干净，无未处置漏洞。
+- [ ] **B06-03** 生成 `cyclonedx-bom` SBOM，记录精确版本。
+- [ ] **B06-04** SLS SDK 增补条目（若做真实 SLS）：版本 + 理由 + 签出。
+- [ ] **B06-05** 隔离 venv（`PYTHONNOUSERSITE=1`），不导入旧 site-packages；
+  本地 == CI 同一锁文件。
+- [ ] **B06-06** Reviewer 签出 → 状态 DRAFT→**FROZEN** → 才允许 install。
+
+通过判据：锁文件 + SBOM + audit 干净 + 签出齐全；`pip install` 仅从锁文件装。
+**未过此门禁，后续所有阶段不得开始。**
+
+---
+
+## 3. 阶段 1 — 基础设施 provisioning
+
+对应：M2 deferred "Real PostgreSQL 16 provisioning / real cluster roles"；
+B06 "PostgreSQL 16 frozen / Keycloak container IdP / local-FS ObjectStore"。
+
+- [x] **INFRA-01** PostgreSQL 16 实例。**DONE**：colima 容器 `agenticx-pg`
+  （`postgres:16`，127.0.0.1:5432，db agenticx）。
+- [x] **INFRA-02** 双角色。**DONE**：`agenticx_migrator` + `agenticx_app`
+  （`rolsuper=f rolbypassrls=f`，仅 DML grant，DDL 被拒 42501）。
+- [x] **INFRA-03** Keycloak 容器 + realm/client/测试用户。**DONE**：
+  `agenticx-kc`（Keycloak 26.0，127.0.0.1:8080），realm agenticx，两租户
+  human（alice/bob）+ service client。
+- [ ] **INFRA-04** ObjectStore：M2 用本地 FS 参考适配器（OSS 推到 M9）。
+  **PENDING**。
+- [ ] **INFRA-05**（SLS 联调才需）阿里云 SLS project/logstore + 凭据，或本地
+   stand-in Sink。**PENDING**（需用户阿里云凭据；stand-in 只证 outbox/审计）。
+
+通过判据：PG 可连、双角色权限正确、Keycloak 可发 token——**已满足**；
+ObjectStore 读写待 INFRA-04。
+
+---
+
+## 4. 阶段 2 — DB（PostgreSQL）联调
+
+对应 deferred：
+- M2 "Alembic env wiring / `alembic upgrade head` / real cluster roles /
+  **real-Postgres RLS two-tenant connection proof**"。
+- M4-A "Real PostgreSQL persistence + multi-repository atomicity (real tx) /
+  Real 2-worker tenant-fair queue (SKIP LOCKED) / real lease expiry under load /
+  J03/J08 per-boundary kill/restart / orphan-object GC / cross-store recovery"。
+- M5-A "Real PostgreSQL atomic ledger writes + concurrent settlement under load"。
+- M5-B "Real PostgreSQL persistence of manifest/usage/reservation/audit/case +
+  cross-store UoW"。
+
+### 4.1 代码工作
+- [x] **DB-C1** Alembic env 接线（asyncpg/SQLAlchemy），`alembic upgrade head`
+  执行 `migrations/0001_identity_tenancy.sql` + `migrations/0002_run_queue.sql`。
+  **DONE**：`migrations/env.py` + `versions/0001,0002`（raw asyncpg simple-query
+  执行多语句批；`exec_driver_sql`  prepared 协议会 f405，故走
+  `driver_connection.execute` + `await_only`）。clean state `upgrade head` →
+  `alembic_version=0002`，5 表 5 策略，两角色 `rolsuper=f rolbypassrls=f`。
+- [~] **DB-C2** 真实 repository 适配器替换 `MemoryStore` double。
+  **PARTIAL**：`identity/pg_stores.py`（PgTenancyStore/PgIdentityStore/
+  PgMembershipStore）+ `repositories/pg_queue.py`（PgRunQueue）已实现并真 PG
+  证明。`repositories/{tasks,actions,approvals,batches,checkpoints}`、
+  `metering/{usage,reservation,audit}`、`security/cases` 仍为 double——**需先
+  增补对应表迁移**（当前仅 identity+queue SQL），属 M4/M5 DB 持久化 deferred。
+- [~] **DB-C3** 真实 `UnitOfWork` 包一个 DB 事务。**PARTIAL**：`db/pg.py`
+  `scoped_transaction` 已把 identity/queue 每次操作包进真事务；跨 store
+  （动作+Audit+Reservation+Outbox+Case）同一真实事务待 M4/M5 表就绪。
+- [x] **DB-C4** 每事务从已认证 principal 设
+  `app.deployment_id/tenant_id/workspace_id`（喂 RLS）。**DONE**：
+  `set_config(..., true)` 事务局部，连接归还池前自动失效，不泄漏给下一借用者。
+- [x] **DB-C5** `claim_next_run()` 真 `FOR UPDATE SKIP LOCKED` + fencing bump。
+  **DONE**：4 worker 并发 drain 24 run，无重复认领，fencing 0→1。
+  **陷阱**：函数 `RETURNS task_runs` 复合类型，无 QUEUED 行时 UPDATE 影响 0 行
+  → 返回 NULL 复合，`SELECT *` 展开成**一行全 NULL**（非零行）；适配器以
+  `run_id IS NULL` 判"无可认领"，否则死循环。
+
+### 4.2 可执行测试项（真 PostgreSQL，非内存）
+- [x] **DB-RLS-01**（I03 / M2）两租户 × 两 workspace × human/service 矩阵：
+  自 scope 可见、跨租户/跨 workspace 不可见。**DONE**：
+  `tests/integration/test_pg_rls_isolation.py`（11 项，真 PG 0.6s 绿）。
+- [x] **DB-RLS-02**（I03 / M2）缺 `app.*` setting → NULL 谓词 → **零行可见**
+  （fail-closed）；`agenticx_app` 无 `BYPASSRLS`、DDL 被拒（42501）；跨租户
+  INSERT 被 RLS WITH CHECK 拒（42501）。**DONE**。（`SET ROLE` 提权未单测：
+  app 角色非超级且无成员授予，结构上不可提权。）
+- [ ] **DB-RLS-03**（I03）JOIN / 统计 / 导出路径不漏他租户行。**PENDING**：
+  当前 list 为单表查询；多表 JOIN/聚合导出路径待补测。
+- [ ] **DB-TX-01**（M4-A/M5-B）动作 + Audit + Reservation + Outbox 同事务；
+  注入 Audit 失败 → **整笔回滚**。**PENDING**：需 M4/M5 表迁移。
+- [ ] **DB-TX-02**（M5-A）并发结算/预留竞争不重复扣减；超额预留真阻止。
+  **PENDING**：需 metering 表迁移。
+- [~] **DB-Q-01**（J02 / M4-A）≥2 Worker 真 SKIP LOCKED：重复投递不双跑、
+  fencing bump。**PARTIAL DONE**：`test_pg_queue.py` 证明 4 worker 无重复认领
+  + scope 限制 + fencing 0→1。**过期租约回收 / 旧 Worker 复活写被 fencing 拒**
+  待 lease 列 + 带 fencing 的写路径（当前 task_runs 无 lease/heartbeat 列）。
+- [ ] **DB-Q-02**（J02）负载下 lease 过期 + 续约：在途 Run 不被误抢。
+  **PENDING**：需 lease schema。
+- [ ] **DB-REC-01**（J03 / M4-A）每边界 kill/restart + Checkpoint 持久恢复。
+  **PENDING**：需 checkpoint 表 + 进程监督。
+- [ ] **DB-REC-02**（J08 / M4-A）环境丢失 / 孤立对象 / 坏 digest → GC + 恢复。
+  **PENDING**：需 M4 表 + 环境存储。
+- [ ] **DB-IDEM-01**（U02 / M5-A）乱序/重复投递不重复计费；服务主体不冒充人员。
+  **PENDING**：需 ledger 表（DB 约束侧）；归因逻辑已在内存 double 证明。
+
+通过判据：两租户 RLS 连接证明（DB-RLS-01/02）是 M2 硬门禁——**已满足**。
+队列权威无重复认领（DB-Q-01 核心）——**已满足**；lease/恢复/计费/跨 store
+原子性随 M4/M5 表迁移后续联调。
+
+> **执行证据（2026-12-16）**：postgres:16.16 容器 `agenticx-pg`
+> （127.0.0.1:5432，db agenticx），`agenticx_app` 经 TCP 连接。
+> `AGENTICX_TEST_PG_DSN` 设置时 `tests/integration` **14 passed**；未设置时
+> 14 项干净跳过，全套 **901 passed, 22 skipped**（CI 无 DB 仍绿）。
+
+---
+
+## 5. 阶段 3 — IdP（Keycloak OIDC）联调
+
+对应 deferred：
+- M2 "Real IdP (Keycloak) login (I01) + iss/aud/sig/exp verification / credential
+  vault encryption / key wrapping (I05/I09) / identity/admin API (I02/I03) /
+  IdP sync"。
+- M5-A "Real IdP attribution (human vs service principal proof)"。
+- M3-A "Real distributed revocation-epoch authority + recovery-generation source /
+  real Connector source-ACL enforcement and online IdP re-verification /
+  real mTLS/workload identity sender_binding"。
+- M5-B "real IdP trusted-identity source"。
+
+### 5.1 代码工作
+- [x] **IDP-C1** 真实登录 I01：iss/aud/sig/exp 校验；登录结果喂 `app.*`
+  （接 DB-C4）。**DONE**：`identity/oidc.py` `OidcVerifier`（**joserfc**——
+  authlib 1.9 传递依赖、非弃用 JOSE 库；`authlib.jose` 已 deprecated）+ httpx
+  取 JWKS。`tests/integration/test_oidc_rls_e2e.py` 证明 Keycloak 登录派生
+  principal → `set_scope` 喂真 PG → RLS 按 principal 隔离两租户。
+- [ ] **IDP-C2** 凭据 vault 加密 / key wrapping（cryptography，I05/I09）。
+  **PENDING**：cryptography 51.0.1 已装（B06），vault 适配器未写。
+- [ ] **IDP-C3** 身份/admin API（I02/I03）：平台/租户管理员区分，成员越权拒绝，
+  审计员不可写。**PENDING**：admin API 未建（identity stores 已真 PG）。
+- [ ] **IDP-C4** IdP 同步 + 授权证据/epoch Store（I09）。**PENDING**。
+- [ ] **IDP-C5** 分布式撤销 epoch 权威 + recovery-generation 源（替换
+  `gateway/epoch.py` 内存 double）。**PENDING**：epoch 撤销正负证据未做。
+- [ ] **IDP-C6** 真实 mTLS/workload sender identity。**PENDING**。
+
+### 5.2 可执行测试项
+- [x] **IDP-LOGIN-01**（I01 / M2）真 Keycloak 登录成功；错 aud/过期/坏签名/
+  跨 realm token 全拒；跨租户 token 分离；IdP 不可达 fail-closed。**DONE**：
+  `test_oidc_login.py`（9 项真 Keycloak 绿）。**注**：dev 容器用 admin/admin +
+  测试口令，**非生产凭据**；生产无默认密码门禁待真实部署核验。
+- [~] **IDP-LOGIN-02**（I01）服务凭据发行（client_credentials）已证明；
+  **撤销后新动作被拒 PENDING**（需 IDP-C5 epoch 权威）。
+- [x] **IDP-ATTR-01**（U02 / M5-A）human vs service 归因：service token
+  `actor_type=service` 绝不冒充 human；alice(t-a)/bob(t-b) 主体分离。**DONE**
+  （归因侧）；用量按 actor_type 分账的 DB 侧待 metering 表（见 DB-IDEM-01）。
+- [ ] **IDP-VAULT-01**（I05 / M2）凭据引用跨租户解析拒绝；无明文。**PENDING**。
+- [ ] **IDP-ADMIN-01**（I02 / M2）成员越权拒绝；审计员不可写。**PENDING**。
+- [ ] **IDP-SYNC-01**（I09 / M2）真实身份源同步 + 陈旧窗口拒绝。**PENDING**。
+- [ ] **IDP-EPOCH-01**（SEC02 / M3-A）撤销 epoch 作用于新动作/模型/输出；
+  准入/撤销竞争。**PENDING**（M2 IdP 退出门禁的 epoch 正负证据尚未满足）。
+- [ ] **IDP-ACL-01**（T08 / M3-A）低权限员工不能读更多；在线 IdP 重校验。
+  **PENDING**（策略已在 `gateway/external_identity.py` 内存 double 证明）。
+- [ ] **IDP-MTLS-01**（M3-A）sender_binding 真 mTLS/workload identity。
+  **PENDING**。
+
+通过判据：真登录 + 两租户集成（I01→I03 e2e）**已满足**；epoch 撤销正负证据
+（IDP-EPOCH-01 / IDP-C5）**尚未满足**，M2 IdP 退出门禁整体为 **PARTIAL**。
+
+> **执行证据（2026-12-16）**：Keycloak 26.0 容器 `agenticx-kc`
+> （127.0.0.1:8080，dev）。realm `agenticx`，human client `agenticx-platform`
+> （password grant）+ service client `agenticx-svc-a`（client_credentials），
+> audience/attribute/hardcoded claim mappers，用户 alice(t-a)/bob(t-b)。
+> provisioning 见 `tests/integration/kc_provision.py`（幂等；Keycloak 26 需
+> `unmanagedAttributePolicy=ENABLED` 否则自定义属性被丢弃；partial PUT 会清空
+> 省略字段，须发完整 user rep）。`oidc_config` 为 **session 级** fixture（只
+> provision 一次）。`OidcVerifier` 默认 `leeway=30` 容忍 IdP/主机钟差——否则
+> joserfc 的 `iat` 校验会偶发拒"issued in the future"的新 token（联调中发现
+> 并修复的真实 flaky 根因）。
+> 设 `AGENTICX_TEST_PG_DSN` + `AGENTICX_TEST_OIDC_BASE` 时 `tests/integration`
+> **25 passed**（14 DB + 9 OIDC + 2 e2e，连跑 3 次稳定）；未设时 25 项干净跳过，
+> 全套 **901 passed, 33 skipped**。
+
+---
+
+## 6. 阶段 4 — SLS / Outbox / Sink + SEC06 持久游标 + U08
+
+对应 deferred：
+- M5-A "real transactional outbox + at-least-once Sink delivery/retry"。
+- M5-B "Real SLS/Sink delivery of the Outbox / real distributed cursor
+  persistence for SEC06 / real live-provider re-query / late-actual (U08) /
+  real price-table versioning + currency (U03) / real ObjectStore retention/
+  delete + trace export"。
+- 计划 U05 "Audit 权威记录与 Outbox/SLS 等可选 Sink；所有被策略要求审计的动作
+  失败关闭；投递幂等"。
+
+> **SLS 定位**：SLS 是**可选投递侧**，权威审计是 DB 里的 AuditRecord。SLS 挂了
+> 不能丢审计。SLS SDK 需 B06 增补（B06-04）。无阿里云凭据时可用本地 stand-in
+> Sink 证 outbox/审计/SEC06 门禁，但**不宣称真实 SLS 投递已验收**。
+
+### 6.1 代码工作
+- [ ] **SLS-C1** 真实事务性 outbox：outbox 行与业务事实**同 DB 事务**；
+  at-least-once 投递 + 重试；失败 Sink → FAILED+retryable，不丢消息。
+- [ ] **SLS-C2** SLS Sink 适配器插入 `OutboxRepository.deliver(uow, ..., sink)`
+  seam（需 B06-04 SDK）；或本地 stand-in Sink。
+- [ ] **SLS-C3** SEC06 分布式游标持久化（替换靠 outbox delivery_cursor 重建）；
+  `SecuritySupervisor.resume()` 从持久 store 续读。
+- [ ] **SLS-C4** U08 live-provider re-query + late-actual ingestion pipeline。
+- [ ] **SLS-C5** U03 价目表版本化 + 币种报表。
+- [ ] **SLS-C6** ObjectStore retention/delete + trace export（真 ObjectStore）。
+
+### 6.2 可执行测试项
+- [ ] **SLS-OUTBOX-01**（U05 / M5-A）投递幂等：同 event_id 重复投递不重复生效。
+- [ ] **SLS-OUTBOX-02**（U05 / M5-A）Sink 失败 → FAILED+retryable，重试后送达；
+  权威 AuditRecord 不丢。
+- [ ] **SLS-AUDIT-01**（U05 / SEC06）所有被策略要求审计的动作，审计失败**按政策
+  关闭**（真 Sink 挂掉时拒绝动作，非静默放行）。
+- [ ] **SLS-SEC06-01**（SEC06 / M5-B）持久 store 上：单调游标 / event_id 去重 /
+  迟到关联不丢不回退 / 重启续读 / 积压告警全过。
+- [ ] **SLS-SEC06-02**（SEC06 / M5-B）处理失败 → 游标**不越过**未处理事件，
+  重试不静默跳过。
+- [ ] **SLS-U08-01**（U08 / M5-A/B）UNKNOWN 不按 TTL 盲释放、不永久无说明冻结、
+  不重复扣减；live-provider re-query + 迟到 actual 按 revision delta 替换。
+- [ ] **SLS-U03-01**（U03 / M5-B）价目版本 + 币种正确；missing 可见；Task 完成
+  不按 Run 计数。
+- [ ] **SLS-TRACE-01**（U06/U09 / M5-B）真 ObjectStore retention/delete + 导出；
+  跨租户导出拒绝；撤销内容不可恢复/不重放。
+
+通过判据：审计 fail-closed + 投递幂等 + SEC06 持久续读全绿（M5-B 退出门禁）。
+
+---
+
+## 7. 阶段 5 — HTTP 网关 + 业务 E2E（SEC02/03/04/07 / T09 / J12）
+
+对应 deferred：
+- M3-A "Real HTTP gateway server + basic authorization transport / real remote
+  business DB / shared-UoW for T09 / real credential vault / network policy T03 /
+  real rate-limit storage / PREPARED ToolAction + Audit/Reservation/Outbox
+  persistence + TrustedSender PREPARED→DispatchClaim CAS"。
+- M4-B "Real DB persistence + cross-store UoW / real HTTP business E2E
+  (SEC02/03/04/07) / J12 real independent-process supervision / heartbeat /
+  real ObjectStore snapshots / real multi-worker cluster liveness / lease
+  renewal / real distributed recovery-generation / real UniqueSender
+  DispatchClaim → live tool/process"。
+
+### 7.1 代码工作
+- [ ] **HTTP-C1** 真 HTTP 网关 server（fastapi/uvicorn）+ 授权传输；T10a 网关侧
+  Grant/sender/revocation。
+- [ ] **HTTP-C2** T09 真远程业务 DB / shared-UoW（preview/apply/receipt/
+  compensate）；OperationLedger 去重/回执窗口。
+- [ ] **HTTP-C3** T03 真凭据 vault / 网络政策；真 rate-limit storage。
+- [ ] **HTTP-C4** PREPARED ToolAction + Audit/Reservation/Outbox 持久化 +
+  TrustedSender PREPARED→DispatchClaim CAS（复用 M4-A repository，无第二套
+  批准事实、无 in-process 旁路）。
+- [ ] **HTTP-C5** J12 真独立进程监督 / heartbeat liveness / 真 ObjectStore
+  快照 / generation / 引用约束 GC / root 取消。
+- [ ] **HTTP-C6** UniqueSender DispatchClaim → 真 tool/process 后端接线。
+
+### 7.2 可执行测试项
+- [ ] **HTTP-SEC-01**（SEC02/03/04 / M4-B）真 HTTP 业务首 E2E：受限数据入模/
+  输出均被闸门控制；撤销 epoch 作用于新动作/模型/输出。
+- [ ] **HTTP-SEC-02**（SEC07 / M4-B）子 Run/审批恢复不继承失效 allow；审计失败
+  按政策关闭。
+- [ ] **HTTP-T09-01**（T09 / J09 / F4）同 key 不重复效果；异 payload 拒绝；
+  补偿冲突不覆盖新状态；回执过期/回调迟到/回档后不二次生效。
+- [ ] **HTTP-J12-01**（J12 / M4-B）独立进程/持久状态重接/快照重建；generation；
+  引用约束 GC；T10a Grant 撤销/root 取消（不声称生产代码隔离）。
+- [ ] **HTTP-SENDER-01**（T06 / M4-B）PREPARED→DispatchClaim 唯一 Sender；
+  验准入后 send 前暂停/接管/撤销 + NoSendProof；deny 不被 AUTO/auto_approve 绕过。
+- [ ] **HTTP-REC-01**（J04/J10/J11 / F3）先批后挂 / 先子完成后登记 / Outbox
+  重复 / 任一方重启：不丢唤醒、不重复恢复。
+- [ ] **HTTP-RATE-01**（T06 / U04）真 rate-limit storage：限流公平、超时不盲目
+  重放写动作。
+
+通过判据：M4-B 退出门禁（杀 Worker/重启/重复投递结果可解释；未知写入不自动
+重做；SEC02/03/04/07 首 E2E 正负证据）。
+
+---
+
+## 8. 阶段 6 — M3-B 生产沙箱 / 网络（T05/T10b，较重，单列）
+
+对应 deferred：
+- M3-B "T10b real production SandboxBackend / Supervisor adapter, actual network
+  whitelist + isolation/attack/reconnect/snapshot/root-cancel/GC / real MCP stdio
+  process lifecycle / real HTTP MCP server identity/target/network enforcement /
+  real dependency build/scan pipeline / real connector ACL / network DLP /
+  ObjectStore evidence / real mTLS workload sender identity + signed-attestation
+  persistence for NoSendProof / real DB persistence of lifecycle/proof records"。
+
+> 此阶段需真实生产执行隔离后端 + 网络攻击测试，比 DB/IdP/SLS 更重，建议在
+> DB/IdP/SLS 联调通过后单独排期。计划明文：至少一种真实生产执行隔离后端通过
+> 网络/攻击/恢复测试，且不存在代码/MCP 旁路。
+
+- [ ] **SBX-01**（T05/T10b）真生产 SandboxBackend：任意代码不能读宿主/元数据/
+  其他租户；清理与取消；网络白名单 + 隔离/攻击/重连/快照/root-取消/GC。
+- [ ] **SBX-02**（T04）真 MCP stdio 进程生命周期（spawn/heartbeat/crash/cancel）；
+  真 HTTP MCP server identity/target/network enforcement；混租 Session 拒绝。
+- [ ] **SBX-03**（T07）真依赖 build/scan pipeline（隔离构建环境、artifact digest、
+  scan/review 报告）；依赖 install 永不在控制面。
+- [ ] **SBX-04**（SEC04）真 connector ACL / network DLP / ObjectStore evidence；
+  真 mTLS workload sender identity + NoSendProof signed-attestation 持久化。
+- [ ] **SBX-05**（M3-B）lifecycle/proof 记录真 DB 持久化 + cross-store UoW。
+
+通过判据：M3-B 退出门禁（开发者贡献工具→管理员绑定连接→专家调用→审批/审计/
+回滚闭环；DataEnvelope/ModelGateway/EgressGuard 覆盖所有本阶段后端，无旁路）。
+
+---
+
+## 9. 验收门禁总表（gate → 可执行测试 → deferred 来源 → infra 依赖）
+
+| 门禁 | 测试项 ID | 卡片 deferred 来源 | infra 依赖 |
+| --- | --- | --- | --- |
+| I03 RLS | DB-RLS-01/02/03 | M2 | PG16 + 双角色 |
+| J02 队列 | DB-Q-01/02 | M4-A | PG16 + ≥2 Worker |
+| J03/J08 恢复 | DB-REC-01/02 | M4-A | PG16 + ObjectStore + 进程 kill |
+| U02 账本 | DB-IDEM-01 / DB-TX-02 | M5-A | PG16 |
+| U04 配额 | DB-TX-02 / HTTP-RATE-01 | M5-A/B | PG16 + rate-limit storage |
+| U05 审计/Outbox | SLS-OUTBOX-01/02 / SLS-AUDIT-01 | M5-A/B | PG16 + Sink(SLS/stand-in) |
+| U08 UNKNOWN | SLS-U08-01 | M5-A/B | live provider |
+| U03 报表 | SLS-U03-01 | M5-B | 价目表 + 币种 |
+| U06/U09 轨迹 | SLS-TRACE-01 | M5-B | ObjectStore |
+| I01 登录 | IDP-LOGIN-01/02 | M2 | Keycloak |
+| I02/I03 管理 | IDP-ADMIN-01 | M2 | Keycloak + PG16 |
+| I05/I09 凭据/同步 | IDP-VAULT-01 / IDP-SYNC-01 | M2 | vault + IdP |
+| SEC02 epoch | IDP-EPOCH-01 / HTTP-SEC-01 | M3-A/M4-B | 分布式 epoch + HTTP |
+| T08 ACL | IDP-ACL-01 | M3-A | 在线 IdP + 业务源 |
+| SEC06 监测 | SLS-SEC06-01/02 | M5-B | 持久游标 + Sink |
+| SEC07 处置 | HTTP-SEC-02 | M4-B/M5-B | HTTP + 控制器 |
+| T09/J09 业务 | HTTP-T09-01 | M3-A/M4-B | 远程业务 DB |
+| J12 监督 | HTTP-J12-01 | M4-B | 独立进程 + ObjectStore |
+| T06 Sender | HTTP-SENDER-01 | M3-A/M4-B | 真 tool/process |
+| T05/T10b 沙箱 | SBX-01..05 | M3-B | 生产隔离后端 + 网络 |
+
+---
+
+## 10. 执行顺序与依赖
+
+```
+B06 冻结(§2) ──> install ──> INFRA(§3)
+   └─> DB 联调(§4)  [先打通 RLS 隔离 + 真 repository/UoW]
+         └─> IdP 联调(§5)  [登录喂 app.* + epoch 分布式]
+               └─> SLS/Outbox/SEC06(§6)
+                     └─> HTTP 网关 + 业务 E2E(§7)
+                           └─> M3-B 生产沙箱/网络(§8)  [单独排期]
+```
+
+每阶段跑通对应门禁后再进下一阶段；DB RLS 两租户证明是后续一切隔离的基础。
+
+---
+
+## 11. 我能做 / 需要你提供（诚实边界）
+
+**我能在本机做（需你授权 + 过 B06 冻结）**：
+- 装平台驱动（网络通，`uv`/`pip` 可用）；起 colima + 跑 `postgres:16` /
+  Keycloak 容器；写 Alembic env / SQLAlchemy 模型 / 真 repository/UoW 适配器 /
+  IdP 接线 / SLS Sink 适配器；跑 §4–§7 的真集成测试。
+
+**需要你提供 / 决定**：
+- **授权**：明确同意我 install 依赖 + 起 colima + 拉/跑容器（推翻"不装依赖"
+  约束，系统级改动）。
+- **B06 签出**：锁文件 + pip-audit + SBOM 后由你签出 FROZEN。
+- **SLS 凭据**：真实 SLS 投递需你的阿里云账号/project/logstore + 凭据；否则
+  只能用本地 stand-in Sink 证 outbox/审计/SEC06 门禁，**不宣称真实 SLS 已验收**。
+- **远程业务 DB（T09）**：真客户业务系统适配是明确集成工作，需靶系统可达。
+- **生产沙箱后端（T10b）**：真实隔离后端 + 网络攻击测试环境。
+
+**我做不了 / 不会做**：
+- 凭空 provision 阿里云 SLS / 客户存量系统（需你的凭据/靶）。
+- 用 SQLite 假证 PostgreSQL RLS；用 Mock 安全控制假证节点验收。
+
+---
+
+## 12. 诚实性红线
+
+- 内存 double 已证明的是**策略/权威逻辑**；本清单门禁证明的是**真实基础设施
+  上的隔离/持久/恢复/投递**。两者不可互相替代宣称。
+- 任一阶段未过门禁，对应里程碑保持 **PARTIAL**，不得宣称 full 退出门禁已满足。
+- stand-in Sink / 本地 ObjectStore 只证其能证的门禁，真实 SLS/OSS/生产沙箱
+  投递/隔离须各自单独验收。
+- M6/M7 生产者（expert_evaluation/skill_learning/diagnostic/maintenance/
+  security_analysis）仍 unverified，本清单不把它们算作已覆盖。

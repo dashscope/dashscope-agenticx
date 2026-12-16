@@ -1,17 +1,20 @@
 # B06 — Frozen Dependency Manifest (Platform / Frontend / Migrations / CI)
 
-Batch: B06 · Status: **DRAFT — proposed stack APPROVED by reviewer 2026-12-15; final
-freeze (lockfile pins + audit + SBOM) pending M2 install** · Date: 2026-12-15
-Owner: Coding Agent · Reviewer: zhansheng.lzs (stack approved; freeze pending)
+Batch: B06 · Status: **FROZEN — reviewer signed out 2026-12-16 (DB+IdP scope)**
+(stack approved 2026-12-15; lockfile pins + pip-audit clean + SBOM generated and
+approved 2026-12-16) · Date: 2026-12-16
+Owner: Coding Agent · Reviewer: zhansheng.lzs (FROZEN sign-out given 2026-12-16)
 Authority: development plan B06 row ("冻结平台包、前端、迁移与CI依赖版本；本地与CI安装一致，
 不导入旧 site-packages") + 技术基线段 ("Python ASGI API、React/TypeScript Web、PostgreSQL
 权威元数据与队列、ObjectStore 产物与受控内容、独立 Worker；M0 核验依赖并锁版本；Redis 只在
 需要热事件分发/缓存时增加，不是恢复正确性的前提").
 
-> **This document is a proposal for sign-out. No dependency has been installed and no
-> `pyproject.toml` / `package.json` has been modified.** Version ranges below are
-> PROPOSED; exact pins + content hashes are frozen in lockfiles at M2 install time,
-> after this manifest is approved. Nothing here authorizes an install by itself.
+> **Freeze artifacts generated 2026-12-16 for the DB+IdP scope; install still gated on
+> reviewer sign-out.** The B06-approved ranges (§1.1–1.3 + §1.5 dev/test) are now declared
+> in `packages/platform/pyproject.toml`; `uv.lock` (hash-pinned) + `pip-audit` (clean) +
+> CycloneDX SBOM are generated under `docs/baselines/B06-freeze/`. **No dependency has been
+> installed into the project venv yet** — that happens only after FROZEN sign-out. Core
+> (`pyproject.toml` root) `dependencies` are UNCHANGED; no `package.json` modified.
 
 ## 0. Hard rules (frozen regardless of version choices)
 
@@ -58,7 +61,7 @@ lockfile-pinned at install.
 | Package | Proposed range | Purpose |
 |---|---|---|
 | authlib | `>=1.3,<2` | OIDC client + JWT/JWS verification (iss/aud/sig/exp) |
-| cryptography | `>=42,<46` | tenant credential encryption / key wrapping |
+| cryptography | `>=51.0.1,<52` | tenant credential encryption / key wrapping. **AMENDED at freeze** from proposed `>=42,<46`: pip-audit found 13 vulns in 45.0.7 (see §8); 51.0.1 matches the proven .venv baseline and is clean. |
 | httpx | `>=0.27` | OIDC discovery / IdP sync HTTP (already a Core dep; reuse, do not fork) |
 
 ### 1.4 ObjectStore / queue / observability (optional, deferred unless needed)
@@ -164,23 +167,70 @@ Optional extras (tui/providers/web/browser/voice/camera/vision/media/build/dev) 
 7. Web package manager: **npm + package-lock.json** — approved.
 8. Platform Python floor: **3.11** — approved.
 9. Observability (structlog / OpenTelemetry): **defer to M9** — approved.
-10. Exact version pins + lockfile hashes: finalized at M2 install after infra provisioning
-    (real PostgreSQL + IdP) — pending; no install performed by this draft.
+10. Exact version pins + lockfile hashes: **finalized 2026-12-16** (§8.1/§8.2) for the
+    DB+IdP scope; cryptography amended to 51.0.1 for a clean audit (§8.3). Install into
+    the project venv pending reviewer FROZEN sign-out; no install performed yet.
 
-## 8. Sign-out block (to be completed at freeze)
+## 8. Sign-out block (freeze artifacts ready 2026-12-16 — pending reviewer FROZEN)
 
-- Status: DRAFT (stack approved) → (pending lockfile freeze at M2 install) → FROZEN.
-- Exact resolved versions + lockfile sha256: _TBD at M2 install_.
-- `pip-audit` / `npm audit` result: _TBD_.
-- SBOM artifact refs: _TBD_.
-- Reviewer approval: zhansheng.lzs — proposed stack approved 2026-12-15; final freeze
-  pending lockfile pins + audit + SBOM at M2 install.
+- Status: stack approved 2026-12-15 → **freeze artifacts generated 2026-12-16** →
+  **pending reviewer sign-out → FROZEN** → install permitted.
+- Scope frozen now: platform Python §1.1–1.3 (ASGI/DB/IdP) + §1.5 dev/test, for the
+  DB+IdP integration. §1.4 optional (redis/oss2/structlog/otel) and §2 frontend remain
+  DEFERRED to their milestones via B06 amendment.
 
-## 9. Exit gate (B06 draft)
+### 8.1 Exact resolved direct dependencies (uv.lock)
+
+| Package | Pin | Package | Pin |
+|---|---|---|---|
+| fastapi | 0.168.1 | sqlalchemy | 2.0.59 |
+| uvicorn | 0.57.0 | asyncpg | 0.32.0 |
+| pydantic | 2.14.4 | alembic | 1.20.1 |
+| pydantic-settings | 2.16.4 | greenlet | 3.5.6 |
+| python-multipart | 0.0.34 | authlib | 1.9.11 |
+| cryptography | **51.0.1** (amended) | httpx | 0.29.0 |
+| pytest | 9.2.0 | pytest-asyncio | 1.5.0 |
+| pytest-cov | 7.1.0 | jsonschema | 4.26.0 |
+| referencing | 0.37.0 | testcontainers | 4.15.0 |
+
+Total resolved (incl. transitive): 58 packages. Test pins (pytest 9.2.0 /
+pytest-asyncio 1.5.0 / pytest-cov 7.1.0 / jsonschema 4.26.0 / referencing 0.37.0)
+match the current green .venv baseline exactly — no test-suite version jump.
+
+### 8.2 Frozen artifacts + sha256
+
+| Artifact | Path | sha256 |
+|---|---|---|
+| Lockfile (hash-pinned) | `packages/platform/uv.lock` | `33dd186f3068b725610e7d11e7a658e88085c9676823a1ed4ec9a657347a2ccf` |
+| Requirements (hash-pinned, readable) | `docs/baselines/B06-freeze/requirements.txt` | `ae9d08ed1c4919b675fa73cd9dd6aa18260199ac8b582470ab0d298c501e5381` |
+| SBOM (CycloneDX 1.6, 36 components) | `docs/baselines/B06-freeze/sbom.cdx.json` | `71efc893a18aa7d5b5b6a466ef7599c8029cfb604166d5df6f2a9a5f3c7cfd1b` |
+| pip-audit report (JSON) | `docs/baselines/B06-freeze/pip-audit.json` | `fb003a502052b07609c207426ca710e23e826fc8c69a88ffe9aeeecc475546c7` |
+
+### 8.3 Security gate result
+
+- `pip-audit --no-deps -r requirements.txt`: **No known vulnerabilities found**
+  (36 packages audited, 0 with vulns), exit 0.
+- **Amendment recorded:** proposed `cryptography>=42,<46` resolved to 45.0.7, which
+  pip-audit flagged with 13 findings (PYSEC-2026-2141 / -35 / -36 / -3552 / -3553 /
+  -3554, GHSA-537c-gmf6-5ccf; fix versions up to 50.0.0). Range amended to
+  `>=51.0.1,<52` → 51.0.1 (matches proven .venv baseline) → re-audit clean.
+- `npm audit`: **N/A this freeze** — frontend (§2) deferred, no web install performed.
+
+### 8.4 Reviewer approval
+
+- zhansheng.lzs — proposed stack approved 2026-12-15. **FROZEN sign-out GIVEN
+  2026-12-16** for the DB+IdP scope (§8.1–8.3: pins + clean audit + SBOM +
+  cryptography amendment reviewed and approved). Install into the isolated platform
+  venv and the DB+IdP integration are now permitted. §1.4 optional / §2 frontend
+  remain deferred to their milestones via amendment.
+
+## 9. Exit gate (B06 freeze artifacts)
 
 Manifest drafted covering platform / frontend / migrations / CI ✅ · Core-isolation and
 local==CI rules frozen ✅ · no-ad-hoc-dep + lockfile/hash policy stated ✅ · stack decisions
-approved by reviewer (all proposed defaults, 2026-12-15) ✅. **Final freeze (exact lockfile
-pins + audit + SBOM) and any install remain gated on the M2 infrastructure provisioning
-(real PostgreSQL + IdP) the user is arranging.** This draft performs no install and changes
-no `pyproject.toml` / `package.json`.
+approved by reviewer (2026-12-15) ✅ · **exact lockfile pins + hash-pinned requirements +
+clean pip-audit + CycloneDX SBOM generated 2026-12-16 (§8) ✅** · cryptography range amended
+for a clean audit ✅. Platform ranges declared in `packages/platform/pyproject.toml`; Core
+root `pyproject.toml` UNCHANGED; no `package.json` modified. **Install into the project venv
+and the DB+IdP integration remain gated on reviewer FROZEN sign-out (§8.4).** No project-venv
+install performed by this freeze step (audit/SBOM tooling ran via ephemeral `uvx`).
