@@ -114,8 +114,8 @@ ObjectStore 读写待 INFRA-04。
   执行多语句批；`exec_driver_sql`  prepared 协议会 f405，故走
   `driver_connection.execute` + `await_only`）。clean state `upgrade head` →
   `alembic_version=0002`，5 表 5 策略，两角色 `rolsuper=f rolbypassrls=f`。
-  （IDP-C2 vault 迁移 `0003`、IDP-C5 epoch 迁移 `0004` 后续将 head 推进至
-  `0004`，8 表 8 策略。）
+  （IDP-C2 vault `0003`、IDP-C5 epoch `0004`、IDP-C4 授权证据 `0005` 后续将
+  head 推进至 `0005`，9 表 9 策略。）
 - [~] **DB-C2** 真实 repository 适配器替换 `MemoryStore` double。
   **PARTIAL**：`identity/pg_stores.py`（PgTenancyStore/PgIdentityStore/
   PgMembershipStore）+ `repositories/pg_queue.py`（PgRunQueue）已实现并真 PG
@@ -201,7 +201,17 @@ ObjectStore 读写待 INFRA-04。
   KEK 注入/env-KMS 与密钥轮换（多 KEK）待真实部署；I09 同步见 IDP-C4。
 - [ ] **IDP-C3** 身份/admin API（I02/I03）：平台/租户管理员区分，成员越权拒绝，
   审计员不可写。**PENDING**：admin API 未建（identity stores 已真 PG）。
-- [ ] **IDP-C4** IdP 同步 + 授权证据/epoch Store（I09）。**PENDING**。
+- [x] **IDP-C4** IdP 同步 + 授权证据/epoch Store（I09）。**DONE**：
+  `identity/sync.py` `IdpSynchronizer`（真实 Keycloak admin API 拉取用户 →
+  `PgIdentityStore` 身份 + `PgAuthorizationEvidenceStore` 授权证据 upsert；
+  Keycloak 属性为多值数组，取首值归一化）+ `AuthorizationFreshnessProfile`
+  （authority/mode/实测 max_auth_staleness_seconds，正窗口强制）。证据 Store
+  迁移 `0005_authorization_evidence.sql`（subject_ref/source_revision/
+  observed_at/valid_until/status，工作空间 FORCE RLS，DML-only，已应用真 PG，
+  head=0005）。IdP 停用/离职 → 同步器 bump scope revocation epoch（接 IDP-C5
+  `PgRevocationAuthority`）+ 证据置 REVOKED；`is_authorized` 对缺失/过期/撤销/
+  陈旧证据 fail-closed。epoch Store 见 IDP-C5。**deferred**：源对象/行列 ACL
+  同步协议与在线重验完整业务 E2E 在 T08/M4-B（IDP-ACL-01）。
 - [~] **IDP-C5** 分布式撤销 epoch 权威 + recovery-generation 源（替换
   `gateway/epoch.py` 内存 double）。**PARTIAL**：`gateway/pg_epoch.py`
   `PgRevocationAuthority`（async，PG 为共享权威）+ 迁移 `0004_revocation_epoch.sql`
@@ -234,7 +244,13 @@ ObjectStore 读写待 INFRA-04。
   （9 项，无基础设施）+ `tests/migrations/test_vault_migration_structure.py`
   （7 项静态）CI 常绿。
 - [ ] **IDP-ADMIN-01**（I02 / M2）成员越权拒绝；审计员不可写。**PENDING**。
-- [ ] **IDP-SYNC-01**（I09 / M2）真实身份源同步 + 陈旧窗口拒绝。**PENDING**。
+- [x] **IDP-SYNC-01**（I09 / M2）真实身份源同步 + 陈旧窗口拒绝。**DONE**：
+  `tests/integration/test_idp_sync.py`（8 项真 Keycloak+PG 绿）证明真实源同步
+  写入身份+新鲜证据（subject_ref 与 IdP sub 一致）、实测陈旧窗口拒绝过期/回拨/
+  缺失证据（fail-closed）、证据跨租户 RLS 隔离、重同步推进 source_revision 与
+  observed_at、证据无密钥；IdP 停用 alice → bump epoch + 证据 REVOKED +
+  `is_authorized` 拒（finally 恢复）。`test_evidence_migration_structure.py`
+  （7 项静态）CI 常绿。
 - [x] **IDP-EPOCH-01**（SEC02 / M3-A）撤销 epoch 作用于新动作/模型/输出；
   准入/撤销竞争。**DONE**（真实权威级正负证据）：`test_pg_epoch.py` 证明单次
   revoke 使 pinned action/model_input/output 三类信封在下次使用时全部 fail-closed
@@ -250,9 +266,10 @@ ObjectStore 读写待 INFRA-04。
 
 通过判据：真登录 + 两租户集成（I01→I03 e2e）**已满足**；epoch 撤销正负证据
 （IDP-EPOCH-01）已在**真实 PG 权威级满足**（分布式共享、单调、竞争、作用于
-action/model/output、recovery generation）。M2 IdP 退出门禁核心判据达成；整体仍
-标 **PARTIAL**，余量：sync 网关改接真实 async 权威（IDP-C5 deferred）、admin API
-（IDP-C3）、IdP 同步（IDP-C4）、在线 ACL（IDP-ACL-01）、mTLS（IDP-C6）。
+action/model/output、recovery generation）；I09 真实身份源/授权 Store 同步与
+陈旧窗口（IDP-SYNC-01）**已满足**（含 IdP 停用→bump epoch）。M2 IdP 退出门禁
+核心判据达成；整体仍标 **PARTIAL**，余量：admin API（IDP-C3/I02）、sync 网关
+改接真实 async 权威（IDP-C5 deferred）、在线 ACL（IDP-ACL-01）、mTLS（IDP-C6）。
 
 > **执行证据（2026-12-16）**：Keycloak 26.0 容器 `agenticx-kc`
 > （127.0.0.1:8080，dev）。realm `agenticx`，human client `agenticx-platform`
