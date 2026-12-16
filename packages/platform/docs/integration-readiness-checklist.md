@@ -167,8 +167,9 @@ ObjectStore 读写待 INFRA-04。
 
 > **执行证据（2026-12-16）**：postgres:16.16 容器 `agenticx-pg`
 > （127.0.0.1:5432，db agenticx），`agenticx_app` 经 TCP 连接。
-> `AGENTICX_TEST_PG_DSN` 设置时 `tests/integration` **14 passed**；未设置时
-> 14 项干净跳过，全套 **901 passed, 22 skipped**（CI 无 DB 仍绿）。
+> `AGENTICX_TEST_PG_DSN` + `AGENTICX_TEST_OIDC_BASE` 设置时 `tests/integration`
+> **70 passed**（DB + IdP 全门禁）；未设置时干净跳过，全套
+> **931 passed, 78 skipped**（CI 无基础设施仍绿）。
 
 ---
 
@@ -276,8 +277,18 @@ ObjectStore 读写待 INFRA-04。
   两权威实例共享同一 bump（分布式）；hard-deny 即使当前 epoch 也拒；recovery
   generation deployment 级单调并使旧 grant 失效。**注**：证据针对真实 PG 权威；
   sync 网关改接见 IDP-C5（deferred）。
-- [ ] **IDP-ACL-01**（T08 / M3-A）低权限员工不能读更多；在线 IdP 重校验。
-  **PENDING**（策略已在 `gateway/external_identity.py` 内存 double 证明）。
+- [x] **IDP-ACL-01**（T08 / M3-A）低权限员工不能读更多；在线 IdP 重校验。
+  **DONE**：`tests/integration/test_idp_acl.py`（8 项真 Keycloak+PG 绿）将真实
+  在线重验（`IdpSynchronizer.is_authorized` 读真 PG 授权证据 + 实测陈旧窗口）
+  与 T08 `ExternalIdentityEnforcer` 策略组合——enforcer 的 `evidence_fresh`
+  在每次 dispatch 由活权威喂入（非硬编码 bool）。证明：低权限员工 carol 即便
+  证据新鲜 + HTTP-200 式 binding 仍不可拓宽对象读 scope；IdP 停用→证据 REVOKED
+  + bump epoch→下次 dispatch 在线重验 fail-closed（finally 恢复）；陈旧窗口/
+  跨租户 RLS 不可见→dispatch 拒；admin_fallback 结构性禁、service_scoped 未知
+  source ACL 拒、delegation 未验拒（共享服务凭证绝不拓宽低权限读）。
+  **deferred**：生产 dispatch/retrieval/resume 路径改接 async 在线重验（enforcer
+  仍 sync，由调用方喂真实 bool）与真实业务源对象/行列 ACL 同步完整 E2E 在
+  T08/M4-B；当前为权威+enforcer 组合级可证面。
 - [ ] **IDP-MTLS-01**（M3-A）sender_binding 真 mTLS/workload identity。
   **PENDING**。
 
@@ -286,14 +297,17 @@ ObjectStore 读写待 INFRA-04。
 action/model/output、recovery generation）；I09 真实身份源/授权 Store 同步与
 陈旧窗口（IDP-SYNC-01）**已满足**（含 IdP 停用→bump epoch）；I02 admin API
 平台/租户管理员区分、成员越权拒绝、ADMIN 不可升 OWNER、审计员只读、跨租户拒、
-401（IDP-ADMIN-01）**已满足**（真 Keycloak 令牌 + 真 PG）。M2 IdP 退出门禁
-核心判据达成；整体仍标 **PARTIAL**，余量：sync 网关改接真实 async 权威
-（IDP-C5 deferred）、在线 ACL（IDP-ACL-01）、mTLS（IDP-C6）。
+401（IDP-ADMIN-01）**已满足**（真 Keycloak 令牌 + 真 PG）；T08 在线 ACL 低权限
+不可拓宽读 + 在线 IdP 重验 fail-closed（IDP-ACL-01）已在**权威+enforcer 组合级
+满足**（真 Keycloak+PG）。M2 IdP 退出门禁核心判据达成；整体仍标 **PARTIAL**，
+余量：sync 网关改接真实 async 权威（IDP-C5 deferred）、T08 生产 dispatch 路径
+改接在线重验 + 真实业务源 ACL 同步 E2E（deferred）、mTLS（IDP-C6）。
 
 > **执行证据（2026-12-16）**：Keycloak 26.0 容器 `agenticx-kc`
 > （127.0.0.1:8080，dev）。realm `agenticx`，human client `agenticx-platform`
 > （password grant）+ service client `agenticx-svc-a`（client_credentials），
-> audience/attribute/hardcoded claim mappers，用户 alice(t-a)/bob(t-b)。
+> audience/attribute/hardcoded claim mappers，用户 alice(t-a)/bob(t-b) +
+> carol(MEMBER)/dave(VIEWER)/root(platform-admin)（I02/T08 角色）。
 > provisioning 见 `tests/integration/kc_provision.py`（幂等；Keycloak 26 需
 > `unmanagedAttributePolicy=ENABLED` 否则自定义属性被丢弃；partial PUT 会清空
 > 省略字段，须发完整 user rep）。`oidc_config` 为 **session 级** fixture（只
@@ -301,8 +315,9 @@ action/model/output、recovery generation）；I09 真实身份源/授权 Store 
 > joserfc 的 `iat` 校验会偶发拒"issued in the future"的新 token（联调中发现
 > 并修复的真实 flaky 根因）。
 > 设 `AGENTICX_TEST_PG_DSN` + `AGENTICX_TEST_OIDC_BASE` 时 `tests/integration`
-> **25 passed**（14 DB + 9 OIDC + 2 e2e，连跑 3 次稳定）；未设时 25 项干净跳过，
-> 全套 **901 passed, 33 skipped**。
+> **70 passed**（14 DB + 9 OIDC + 2 e2e + 10 vault + 11 epoch + 8 sync +
+> 8 admin + 8 ACL，连跑 2 次稳定）；未设时干净跳过，全套
+> **931 passed, 78 skipped**。
 
 ---
 
