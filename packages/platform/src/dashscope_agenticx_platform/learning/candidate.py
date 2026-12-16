@@ -22,6 +22,7 @@ re-listed). Every mutation STAGES into the caller's UoW. No model/gateway/DB.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import partial
 
 from ..assets._schema import schema_errors
 from ..assets.contribution import redact, scan_sensitive
@@ -391,12 +392,7 @@ class CandidateRegistry:
                 "reason": reason,
             }
             uow.stage(
-                lambda r=ref, m=marker: self._store.put(
-                    self._scope,
-                    _DERIVED,
-                    r,
-                    m,
-                ),
+                partial(self._store.put, self._scope, _DERIVED, ref, marker),
             )
         return new
 
