@@ -24,6 +24,30 @@ Frozen dependency versions and the CI install matrix are recorded in
 `docs/baseline/` (B06). Platform deps (ASGI, DB, SSO, cloud adapters) must
 not enter the Core `dashscope-agenticx` base install.
 
+## Local enterprise Web preview
+
+From the repository root, with the platform development environment already
+available (no Node build, PostgreSQL, IdP, or API key needed):
+
+```bash
+PYTHONPATH="$PWD/src:$PWD/packages/platform/src" \
+  packages/platform/.venv/bin/python -m dashscope_agenticx_platform.web.preview
+```
+
+Open `http://127.0.0.1:8765` (override with `--port`). Sign in as `north-demo`
+or `south-demo` with password `demo-only`, then click **执行 Agent**. The same
+order/payment reconciliation runs through the real Core Agent Loop with a
+deterministic offline provider and two tenant-scoped read-only fixture tools.
+The north result is ¥5.00 unmatched (`N-102`); the south result is ¥143.00
+(`S-202`). Log out and switch accounts (or use a private window) to check
+that only the current account's task history and results are visible.
+
+This is a source-checkout, loopback-only preview: synthetic data, demo
+accounts, an in-process queue/worker, and in-memory task records discarded
+on restart. It proves neither real SSO nor PostgreSQL tenant isolation,
+external LLM calls, durable tasks, production authorization, or deployable
+Web Lite. Do not expose it through a proxy or use real credentials or data.
+
 ## Layout
 
 - `contracts/` — versioned JSON Schema/enums/fixtures registry (M0 batches)

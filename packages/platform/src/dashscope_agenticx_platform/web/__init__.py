@@ -6,6 +6,7 @@ control rules (session/context, navigation, authorization matrix, states,
 idempotent submit, SSE reconnect). The real React/TS frontend, real-API E2E
 and Web Lite startup are infra-dependent and deferred; the backend remains
 the authorization truth source — hiding a button is not a security test.
+See ``web.preview`` for the separate offline, loopback-only development UI.
 """
 
 from .authorization import (

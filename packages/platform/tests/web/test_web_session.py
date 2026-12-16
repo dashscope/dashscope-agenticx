@@ -5,8 +5,9 @@ credential hygiene (no token in URL/logs, no API key to the browser)."""
 # pylint: disable=redefined-outer-name
 from __future__ import annotations
 
-import pytest
+import time
 
+import pytest
 from dashscope_agenticx_platform.web import (
     DEFAULT_TENANT,
     WebRejected,
@@ -19,9 +20,12 @@ from dashscope_agenticx_platform.web import (
     switch_tenant,
     switch_workspace,
 )
+from dashscope_agenticx_platform.web.preview import create_preview_app
 from dashscope_agenticx_platform.web.session import guard_session_claims
+from fastapi.testclient import TestClient
 
 _SECRET = "sk-0123456789abcdef0123"
+_PREVIEW_HEADERS = {"X-AgenticX-Preview": "1"}
 
 
 def test_session_comes_from_verified_claims(make_claims, scope):
@@ -234,3 +238,109 @@ def test_cross_tenant_context_switch_is_rejected(session):
         switch_tenant(session, "t-2")
     assert exc.value.reason == "cross_tenant_context_rejected"
     assert switch_tenant(session, "t-1") is session
+
+
+def _preview_login(client, username):
+    return client.post(
+        "/api/login",
+        headers=_PREVIEW_HEADERS,
+        json={"username": username, "password": "demo-only"},
+    )
+
+
+def _preview_completed_run(client):
+    response = client.post("/api/runs", headers=_PREVIEW_HEADERS)
+    assert response.status_code == 202
+    assert response.json()["status"] == "QUEUED"
+    run_id = response.json()["id"]
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        response = client.get(f"/api/runs/{run_id}")
+        assert response.status_code == 200
+        run = response.json()
+        if run["status"] not in {"QUEUED", "RUNNING"}:
+            assert run["status"] == "SUCCEEDED", run
+            return run
+        time.sleep(0.02)
+    pytest.fail("preview worker did not finish")
+
+
+def test_preview_agent_runs_and_results_are_isolated():
+    with TestClient(
+        create_preview_app(), base_url="http://127.0.0.1"
+    ) as client:
+        assert client.get("/api/runs").status_code == 401
+        assert (
+            _preview_login(client, "north-demo").json()["scope"]["tenant_id"]
+            == "north"
+        )
+        north = _preview_completed_run(client)
+        assert north["result"]["report"]["variance_cents"] == 500
+        assert north["result"]["report"]["exception_ids"] == ["N-102"]
+        assert north["result"]["acceptance"] == "VERIFIED"
+        assert north["result"]["model_calls"] == 2
+        assert {event["tool"] for event in north["events"] if event["ok"]} == {
+            "demo_read_orders",
+            "demo_read_payments",
+        }
+
+        assert (
+            client.post("/api/logout", headers=_PREVIEW_HEADERS).status_code
+            == 204
+        )
+        assert client.get("/api/me").status_code == 401
+        assert (
+            _preview_login(client, "south-demo").json()["scope"]["tenant_id"]
+            == "south"
+        )
+        assert client.get("/api/runs").json()["runs"] == []
+        foreign = client.get(f"/api/runs/{north['id']}")
+        missing = client.get("/api/runs/nonexistent")
+        assert foreign.status_code == missing.status_code == 404
+        assert foreign.json() == missing.json()
+        south = _preview_completed_run(client)
+        assert south["result"]["report"]["variance_cents"] == 14300
+        assert south["result"]["report"]["exception_ids"] == ["S-202"]
+        assert south["result"]["acceptance"] == "VERIFIED"
+        assert [
+            run["id"] for run in client.get("/api/runs").json()["runs"]
+        ] == [south["id"]]
+
+
+def test_preview_rejects_identity_and_cross_origin_writes():
+    with TestClient(
+        create_preview_app(), base_url="http://127.0.0.1"
+    ) as client:
+        assert client.get("/").status_code == 200
+        assert client.get("/assets/preview.js").status_code == 200
+        assert client.get("/assets/preview.css").status_code == 200
+        assert (
+            client.get("/", headers={"Host": "example.org"}).status_code == 400
+        )
+        assert client.post("/api/login").status_code == 403
+        bad = client.post(
+            "/api/login",
+            headers=_PREVIEW_HEADERS,
+            json={"username": "north-demo", "password": "wrong"},
+        )
+        assert bad.status_code == 401
+        forged = client.post(
+            "/api/login",
+            headers=_PREVIEW_HEADERS,
+            json={
+                "username": "north-demo",
+                "password": "demo-only",
+                "tenant_id": "south",
+            },
+        )
+        assert forged.status_code == 422
+        assert forged.json() == {"detail": "invalid_request"}
+        logged_in = _preview_login(client, "north-demo")
+        assert "httponly" in logged_in.headers["Set-Cookie"].lower()
+        assert "samesite=strict" in logged_in.headers["Set-Cookie"].lower()
+        assert client.post("/api/runs").status_code == 403
+        forged_run = client.post(
+            "/api/runs", headers=_PREVIEW_HEADERS, json={"tenant_id": "south"}
+        )
+        assert forged_run.status_code == 400
+        assert client.get("/api/runs").json()["runs"] == []
