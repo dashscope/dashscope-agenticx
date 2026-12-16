@@ -534,3 +534,47 @@ B06 冻结(§2) ──> install ──> INFRA(§3)
   投递/隔离须各自单独验收。
 - M6/M7 生产者（expert_evaluation/skill_learning/diagnostic/maintenance/
   security_analysis）仍 unverified，本清单不把它们算作已覆盖。
+
+---
+
+## 13. M6 资产治理（Expert/Skill）交付状态
+
+Date: 2026-12-16 · 范围：M6 **不依赖基础设施**的部分（内存策略/权威逻辑）。
+
+**已交付（DONE，内存 double 证明策略/权威逻辑）**：
+- `assets/`：E01 严格 Verification（无 Oracle→UNVERIFIED、空检查不给满分、
+  COMMAND_ORACLE 须 authorized+isolated、PASS 须 evidence_ref）；E05/S04 冻结
+  Candidate 生命周期 + publish guard（seed 永不发布、无自审、holdout 独立、
+  权限 diff、灰度/回滚）+ rollback 保留在途版本 + revoke 须理由；E07 公共贡献
+  预览/脱敏/授权门禁 + 本地 PR bundle（默认不上传、评审前不持发布凭据、阻断
+  凭据/内网地址/原始企业轨迹）。
+- `skills/`：S01 SkillDefinition 校验 + 旧格式 Importer（只读 metadata/prompt，
+  绝不导入/执行 tools.py，compat 模式永不标 platform-verified）；S02 Registry/
+  Binding（不可变版本、跨 scope 隔离、digest 钉死、share-scope）；S10 requested
+  UNION vs effective 逐动作 INTERSECTION（不并作者权限）；依赖组合固定版本
+  （缺失/冲突/环/超深）；S03 activation/load/execution/acceptance 分离
+  （load≠业务成功、EXECUTED≠ACCEPTED）；S04 publish/revoke 停新动作不 swaps 在途。
+- `experts/`：E02 ExpertDefinition 跨字段不变量；E03 import/validate/不可变版本/
+  租户 Binding（复用 M2/E00a，无第二 resolver）；E04 配置双向编辑/diff/往返不丢
+  权限字段；E06 兼容矩阵（旧 SDK legacy 兼容、新能力包须最低 Runtime、未知/更旧
+  版本不假定适用）；E05 publish/revoke。
+
+测试：`tests/assets`、`tests/skills`、`tests/experts`（M6 新增 111 项）。
+命令：`PYTHONPATH=src:packages/platform/src packages/platform/.venv/bin/python
+-m pytest -q packages/platform/tests -o asyncio_mode=auto` → 1050 passed/78 skipped。
+复用冻结 M0-E schema + Candidate 状态机，**未改** Core 与已签出 `_TABLE_FILES`。
+
+**PARTIAL / deferred（需 infra，未宣称已验收）**：
+- [ ] **M6-DB-01** Expert/Skill Definition+Binding 的真实 PostgreSQL 持久化
+  （当前全部 STAGE 进 `InMemoryUnitOfWork`，RLS 隔离仅内存 partition 证明）。
+  依赖：M4/M5 资产表迁移 + 真 UoW（接 DB-C3）。
+- [ ] **M6-OBJ-01** method_body/artifact/schema 的真实受控 ObjectStore 持久化
+  （当前仅返回 body + ref/digest，未落对象存储）。依赖：ObjectStore（同 U06/U09）。
+- [ ] **M6-PR-01** E07 公共贡献真实 Git PR 上传（当前只物化本地 bundle，
+  `uploaded=False`）。依赖：远程 Git 凭据 + 靶仓库（需用户提供）。
+- [ ] **M6-EVAL-01** E05 真实评测 Task 执行/审批流（当前 publish guard 只校验
+  传入 facts，未跑真实评测生产者）。依赖：expert_evaluation 生产者（仍 unverified）。
+- [ ] **M6-UI-01** E04/E06 管理 Web UI（当前仅后端配置往返/兼容逻辑）。依赖：HTTP 网关 + 前端。
+
+红线：以上内存证明的是**策略/权威逻辑**，不替代真实持久化/上传/评测/UI 验收；
+对应 infra 门禁未过前 M6 整体保持 **PARTIAL**。
