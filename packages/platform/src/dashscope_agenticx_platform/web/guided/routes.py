@@ -21,7 +21,17 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from ...assets.lifecycle import (
+    PublishFacts,
+    PublishRejected,
+    guard_publish,
+    plan_rollback,
+)
 from ...contracts.errors import ContractError
+from ...experts.registry import ExpertRejected
+from ...learning.admission import LearningRejected
+from ...learning.candidate import build_candidate, permission_diff
+from ...skills.capabilities import AuthorizationGrant
 from ..authorization import (
     ActionContext,
     Approval,
@@ -40,13 +50,22 @@ from .composition import (
     Tx,
 )
 from .projection import (
+    EVAL_KIND,
     READ_KIND,
     WRITE_KIND,
     audit_timeline,
     queue_reason,
     task_view,
 )
-from .ticket_agent import seed_execution_ref
+from .ticket_agent import (
+    CANDIDATE_VERSION,
+    EXPERT_ID,
+    EXPERT_VERSION,
+    candidate_definition,
+    candidate_digest,
+    seed_execution_ref,
+    ticket_seed,
+)
 from .worker import APPROVAL_TTL_SECONDS, _audit, _now
 
 DISCLOSURE = (
@@ -56,6 +75,32 @@ DISCLOSURE = (
 _INTERFACES = {i["name"]: i for i in guided_interfaces()}
 _TICKET_FIELDS = ("ticket_id", "to_team", "expected_version")
 _SIDE_EFFECTS = ("ticket_ownership_change",)
+_TICKET_GRANT = AuthorizationGrant(
+    frozenset({"tickets.read"}),
+    frozenset({"tickets.read"}),
+    frozenset({"tickets.read"}),
+)
+_IN_FLIGHT_STATES = frozenset(
+    {
+        "QUEUED",
+        "RUNNING",
+        "VERIFYING",
+        "WAITING_APPROVAL",
+        "NEEDS_RECONCILIATION",
+    },
+)
+
+
+def _expert_ref(ctx: TenantContext) -> dict:
+    """New submits pin the active gray binding, else the controlled seed."""
+    if ctx.active_binding is None:
+        return seed_execution_ref(ctx.scope)
+    binding = ctx.expert_bindings[ctx.active_binding]
+    definition = ctx.experts.get(
+        binding["expert_id"],
+        binding["expert_version"],
+    )
+    return dict(definition["execution_ref"])
 
 
 def _expires(created_at: str) -> str:
@@ -148,6 +193,29 @@ class ConcurrencyUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     max_concurrent: int = Field(ge=1, le=8)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class CandidateBuild(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    requested_capabilities: list[str] = Field(
+        default_factory=lambda: ["tickets.read"],
+        max_length=8,
+    )
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class CandidateCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class CandidateReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    approve: bool
     idempotency_key: str = Field(min_length=1, max_length=128)
 
 
@@ -348,7 +416,7 @@ class GuidedBff:
                         task_id=task_id,
                         run_id=run_id,
                         idempotency_key=key,
-                        expert_ref=seed_execution_ref(ctx.scope),
+                        expert_ref=_expert_ref(ctx),
                         authenticated_principal={
                             "actor_id": actor,
                             "actor_type": "human",
@@ -512,7 +580,7 @@ class GuidedBff:
                         task_id=write_task_id,
                         run_id=write_run_id,
                         idempotency_key=operation_id,
-                        expert_ref=seed_execution_ref(ctx.scope),
+                        expert_ref=_expert_ref(ctx),
                         authenticated_principal={
                             "actor_id": actor,
                             "actor_type": "human",
@@ -787,6 +855,585 @@ class GuidedBff:
                 )
         return _submit_response(outcome, cid)
 
+    def _candidate(self, ctx: TenantContext, candidate_id: str) -> dict:
+        candidate = ctx.candidates.get(candidate_id, 1)
+        if candidate is None:
+            raise HTTPException(404, "candidate_not_found")
+        return candidate
+
+    def _evaluation(
+        self,
+        ctx: TenantContext,
+        candidate_id: str,
+    ) -> dict | None:
+        return next(
+            (
+                e
+                for e in ctx.store.list(ctx.scope, "Evaluation")
+                if e["candidate_id"] == candidate_id
+            ),
+            None,
+        )
+
+    @staticmethod
+    def _holdout(ctx: TenantContext) -> str:
+        return next(tid for tid in sorted(ctx.tickets) if tid.endswith("-003"))
+
+    async def build_candidate(self, request: Request, body: CandidateBuild):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_build_candidate",
+            ActionContext(
+                resource="candidate",
+                action="create",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) != "developer":
+            return _error(403, "denied", "Not available in this scope.", cid)
+        actor = session.actor["actor_id"]
+        candidate_id = f"cand-{ctx.scope['tenant_id']}-ticket"
+        holdout = self._holdout(ctx)
+        diff = permission_diff([body.requested_capabilities], _TICKET_GRANT)
+        try:
+            candidate = build_candidate(
+                scope=ctx.scope,
+                candidate_id=candidate_id,
+                candidate_type="EXPERT_CONFIG",
+                content_digest=candidate_digest(),
+                base_skill_digest=ticket_seed().expert_digest,
+                source_records=[f"task://holdout/{holdout}"],
+                permission_diff_ref={
+                    "ref": f"obj://permissions/{candidate_id}",
+                },
+                test_set_ref={"ref": f"obj://holdout/{holdout}"},
+                provenance="manual_authored",
+                diff=diff,
+            )
+        except LearningRejected as exc:
+            return _error(409, "candidate_rejected", exc.reason, cid)
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest(
+            {"requested_capabilities": sorted(body.requested_capabilities)},
+        )
+        ledger = ctx.submit_ledgers["guided_build_candidate"]
+        async with Tx(ctx.scope) as uow:
+            outcome = ledger.submit(
+                uow,
+                key,
+                digest,
+                response={"candidate_id": candidate_id, "version": 1},
+            )
+            if outcome.status == "COMMITTED":
+                ctx.candidates.register(uow, candidate)
+                uow.stage(
+                    lambda: ctx.candidate_generators.__setitem__(
+                        candidate_id,
+                        actor,
+                    ),
+                )
+                uow.stage(
+                    lambda: ctx.store.put(
+                        ctx.scope,
+                        "PermissionDiff",
+                        candidate_id,
+                        {
+                            "requested": sorted(diff.requested),
+                            "effective": sorted(diff.effective),
+                            "beyond": sorted(diff.beyond),
+                            "within_grant": diff.within_grant,
+                        },
+                    ),
+                )
+                _audit(
+                    ctx,
+                    uow,
+                    event_type="candidate_built",
+                    actor_id=actor,
+                    actor_type="human",
+                    idempotency_key=f"candidate_built:{candidate_id}",
+                    detail_ref=f"obj://candidates/{candidate_id}",
+                )
+        return _submit_response(outcome, cid)
+
+    async def evaluate_candidate(
+        self,
+        request: Request,
+        candidate_id: str,
+        body: CandidateCommand,
+    ):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_evaluate_candidate",
+            ActionContext(
+                resource="candidate",
+                action="validate",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) != "developer":
+            return _error(403, "denied", "Not available in this scope.", cid)
+        candidate = self._candidate(ctx, candidate_id)
+        if candidate["state"] != "DRAFT":
+            return _error(
+                409,
+                "conflict",
+                "Only a DRAFT candidate can start evaluation.",
+                cid,
+            )
+        actor = session.actor["actor_id"]
+        task_id = f"task-{uuid4().hex}"
+        run_id = f"run-{uuid4().hex}"
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest({"candidate_id": candidate_id, "version": 1})
+        ledger = ctx.submit_ledgers["guided_evaluate_candidate"]
+        try:
+            async with Tx(ctx.scope) as uow:
+                outcome = ledger.submit(
+                    uow,
+                    key,
+                    digest,
+                    response={"task_id": task_id, "run_id": run_id},
+                )
+                if outcome.status == "COMMITTED":
+                    ctx.candidates.submit_validation(uow, candidate_id, 1)
+                    ctx.tasks.submit(
+                        uow,
+                        task_id=task_id,
+                        run_id=run_id,
+                        idempotency_key=key,
+                        expert_ref=seed_execution_ref(ctx.scope),
+                        authenticated_principal={
+                            "actor_id": actor,
+                            "actor_type": "human",
+                        },
+                        request={"kind": EVAL_KIND},
+                    )
+                    uow.stage(
+                        lambda: ctx.inputs.__setitem__(
+                            task_id,
+                            {
+                                "candidate_id": candidate_id,
+                                "version": 1,
+                                "expert_version": CANDIDATE_VERSION,
+                                "ticket_id": self._holdout(ctx),
+                            },
+                        ),
+                    )
+                    _audit(
+                        ctx,
+                        uow,
+                        event_type="candidate_evaluation_requested",
+                        actor_id=actor,
+                        actor_type="human",
+                        idempotency_key=(
+                            f"candidate_evaluation_requested:{task_id}"
+                        ),
+                        task_id=task_id,
+                        run_id=run_id,
+                        detail_ref=f"obj://candidates/{candidate_id}",
+                    )
+        except ContractError:
+            ledger.release(key)
+            return _error(
+                409,
+                "expert_rejected",
+                "The expert reference was rejected.",
+                cid,
+            )
+        return _submit_response(outcome, cid)
+
+    async def candidate_detail(self, request: Request, candidate_id: str):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_candidate_detail",
+            ActionContext(
+                resource="candidate",
+                action="read",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) != "developer":
+            return _error(403, "denied", "Not available in this scope.", cid)
+        candidate = self._candidate(ctx, candidate_id)
+        return {
+            "candidate": candidate,
+            "evaluation": self._evaluation(ctx, candidate_id),
+            "generator_id": ctx.candidate_generators.get(candidate_id),
+        }
+
+    async def list_candidates(self, request: Request):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_list_candidates",
+            ActionContext(
+                resource="candidate",
+                action="read",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) != "approver":
+            return _error(403, "denied", "Not available in this scope.", cid)
+        records = sorted(
+            ctx.store.list(ctx.scope, "Candidate"),
+            key=lambda c: c["created_at"],
+            reverse=True,
+        )
+        return {
+            "items": [
+                {
+                    **record,
+                    "generator_id": ctx.candidate_generators.get(
+                        record["candidate_id"],
+                    ),
+                    "evaluation": self._evaluation(
+                        ctx,
+                        record["candidate_id"],
+                    ),
+                }
+                for record in records
+            ],
+        }
+
+    async def review_candidate(
+        self,
+        request: Request,
+        candidate_id: str,
+        body: CandidateReview,
+    ):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_review_candidate",
+            ActionContext(
+                resource="candidate",
+                action="approve",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) != "approver":
+            return _error(403, "denied", "Not available in this scope.", cid)
+        candidate = self._candidate(ctx, candidate_id)
+        if candidate["state"] != "REVIEW":
+            return _error(
+                409,
+                "conflict",
+                "Only a REVIEW candidate can be decided.",
+                cid,
+            )
+        actor = session.actor["actor_id"]
+        if ctx.candidate_generators.get(candidate_id) == actor:
+            return _error(403, "no_self_approval", "Self-review denied.", cid)
+        evaluation = self._evaluation(ctx, candidate_id)
+        if evaluation is None or evaluation["result"] != "PASS":
+            return _error(
+                409,
+                "conflict",
+                "An evidenced PASS evaluation is required.",
+                cid,
+            )
+        evaluation_ref = {
+            "ref": f"obj://evaluations/{evaluation['evaluation_id']}",
+            "digest": content_digest(evaluation),
+        }
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest({"approve": body.approve})
+        ledger = ctx.submit_ledgers["guided_review_candidate"]
+        async with Tx(ctx.scope) as uow:
+            outcome = ledger.submit(
+                uow,
+                key,
+                digest,
+                response={
+                    "candidate_id": candidate_id,
+                    "state": "APPROVED" if body.approve else "REJECTED",
+                },
+            )
+            if outcome.status == "COMMITTED":
+                ctx.candidates.review(
+                    uow,
+                    candidate_id,
+                    1,
+                    reviewer={"actor_id": actor, "actor_type": "human"},
+                    decision="APPROVED" if body.approve else "REJECTED",
+                    reason=None if body.approve else "owner_review_rejected",
+                    evaluation_ref=evaluation_ref,
+                )
+                _audit(
+                    ctx,
+                    uow,
+                    event_type="candidate_reviewed",
+                    actor_id=actor,
+                    actor_type="human",
+                    idempotency_key=f"candidate_reviewed:{candidate_id}",
+                    decision="ALLOW" if body.approve else "DENY",
+                    detail_ref=evaluation_ref["ref"],
+                )
+        return _submit_response(outcome, cid)
+
+    async def _publish_expert(
+        self,
+        ctx: TenantContext,
+        candidate_id: str,
+        facts: PublishFacts,
+        binding_id: str,
+    ) -> None:
+        # Each lifecycle edge reads committed state: one UoW per edge.
+        async with Tx(ctx.scope) as uow:
+            ctx.candidates.publish(uow, candidate_id, 1, facts)
+        async with Tx(ctx.scope) as uow:
+            ctx.experts.register(uow, candidate_definition(ctx.scope))
+        for trigger, to in (
+            ("submit_validation", "VALIDATING"),
+            ("validation_passed", "REVIEW"),
+            ("human_approve", "APPROVED"),
+        ):
+            async with Tx(ctx.scope) as uow:
+                ctx.experts.advance(
+                    uow,
+                    EXPERT_ID,
+                    CANDIDATE_VERSION,
+                    trigger,
+                    to,
+                )
+        async with Tx(ctx.scope) as uow:
+            ctx.experts.publish(uow, EXPERT_ID, CANDIDATE_VERSION, facts)
+        async with Tx(ctx.scope) as uow:
+            binding = ctx.experts.bind(
+                uow,
+                binding_id=binding_id,
+                expert_id=EXPERT_ID,
+                expert_version=CANDIDATE_VERSION,
+                environment_ref="env://guided-preview",
+            )
+            uow.stage(
+                lambda: ctx.expert_bindings.__setitem__(binding_id, binding),
+            )
+            uow.stage(lambda: setattr(ctx, "active_binding", binding_id))
+
+    async def publish_candidate(
+        self,
+        request: Request,
+        candidate_id: str,
+        body: CandidateCommand,
+    ):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_publish_candidate",
+            ActionContext(
+                resource="candidate",
+                action="publish",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) != "approver":
+            return _error(403, "denied", "Not available in this scope.", cid)
+        candidate = self._candidate(ctx, candidate_id)
+        if candidate["state"] != "APPROVED":
+            return _error(
+                409,
+                "conflict",
+                "Only an APPROVED candidate can publish.",
+                cid,
+            )
+        evaluation = self._evaluation(ctx, candidate_id)
+        if evaluation is None or evaluation["result"] != "PASS":
+            return _error(
+                409,
+                "publish_rejected",
+                "acceptance_not_verified",
+                cid,
+            )
+        verification = ctx.store.get(
+            ctx.scope,
+            "VerificationResult",
+            evaluation["verification_id"],
+        )
+        evidenced = (
+            verification is not None
+            and verification["result"] == "PASS"
+            and all(
+                c["passed"] and c["evidence_ref"] is not None
+                for c in verification["checks"]
+            )
+        )
+        reviewer = candidate["review"]["reviewer"]
+        facts = PublishFacts(
+            seed=False,
+            verification_result=evaluation["result"],
+            verification_evidenced=evidenced,
+            reviewer_id=reviewer["actor_id"],
+            reviewer_type=reviewer["actor_type"],
+            reviewer_authorized=True,
+            generator_id=ctx.candidate_generators.get(candidate_id) or "",
+            executable_tests_passed=evidenced,
+            is_new_version=True,
+            overwrites_production=False,
+            gray_binding=True,
+            rollback_available=True,
+            permission_diff_recorded=(
+                ctx.store.get(ctx.scope, "PermissionDiff", candidate_id)
+                is not None
+            ),
+            holdout_independent=True,
+        )
+        try:
+            guard_publish(facts)
+        except PublishRejected as exc:
+            return _error(409, "publish_rejected", exc.reason, cid)
+        actor = session.actor["actor_id"]
+        binding_id = f"bind-{ctx.scope['tenant_id']}-gray"
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest({"candidate_id": candidate_id, "version": 1})
+        ledger = ctx.submit_ledgers["guided_publish_candidate"]
+        async with Tx(ctx.scope) as uow:
+            outcome = ledger.submit(
+                uow,
+                key,
+                digest,
+                response={
+                    "expert_version": CANDIDATE_VERSION,
+                    "binding_id": binding_id,
+                },
+            )
+        if outcome.status != "COMMITTED":
+            return _submit_response(outcome, cid)
+        try:
+            await self._publish_expert(ctx, candidate_id, facts, binding_id)
+        except (LearningRejected, PublishRejected, ExpertRejected) as exc:
+            return _error(409, "publish_rejected", exc.reason, cid)
+        async with Tx(ctx.scope) as uow:
+            _audit(
+                ctx,
+                uow,
+                event_type="candidate_published",
+                actor_id=actor,
+                actor_type="human",
+                idempotency_key=f"candidate_published:{candidate_id}",
+                decision="ALLOW",
+                detail_ref=f"obj://bindings/{binding_id}",
+            )
+        return _submit_response(outcome, cid)
+
+    async def rollback_candidate(
+        self,
+        request: Request,
+        body: CandidateCommand,
+    ):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_rollback_candidate",
+            ActionContext(
+                resource="candidate",
+                action="rollback",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) != "approver":
+            return _error(403, "denied", "Not available in this scope.", cid)
+        if ctx.active_binding is None:
+            return _error(
+                409,
+                "conflict",
+                "No gray binding is active.",
+                cid,
+            )
+        binding = ctx.expert_bindings[ctx.active_binding]
+        in_flight = tuple(
+            sorted(
+                {
+                    r["expert_version"]
+                    for r in ctx.runs.list_runs()
+                    if r["state"] in _IN_FLIGHT_STATES
+                },
+            ),
+        )
+        try:
+            plan = plan_rollback(
+                binding["expert_version"],
+                EXPERT_VERSION,
+                in_flight,
+            )
+        except PublishRejected as exc:
+            return _error(409, "conflict", exc.reason, cid)
+        actor = session.actor["actor_id"]
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest({"rollback_to_version": EXPERT_VERSION})
+        ledger = ctx.submit_ledgers["guided_rollback_candidate"]
+        async with Tx(ctx.scope) as uow:
+            outcome = ledger.submit(
+                uow,
+                key,
+                digest,
+                response={
+                    "rollback_to_version": plan.rollback_to_version,
+                    "new_binding_version": plan.new_binding_version,
+                    "in_flight_versions": list(plan.in_flight_versions),
+                    "in_flight_unchanged": plan.in_flight_unchanged,
+                },
+            )
+            if outcome.status == "COMMITTED":
+                uow.stage(lambda: setattr(ctx, "active_binding", None))
+                _audit(
+                    ctx,
+                    uow,
+                    event_type="candidate_rolled_back",
+                    actor_id=actor,
+                    actor_type="human",
+                    idempotency_key=f"candidate_rolled_back:{key}",
+                    decision="ALLOW",
+                    detail_ref=f"rollback://{EXPERT_VERSION}",
+                )
+        return _submit_response(outcome, cid)
+
 
 def create_guided_router(
     state: GuidedState,
@@ -828,6 +1475,39 @@ def create_guided_router(
     router.add_api_route(
         "/admin/concurrency",
         bff.set_concurrency,
+        methods=["POST"],
+    )
+    router.add_api_route(
+        "/candidates",
+        bff.build_candidate,
+        methods=["POST"],
+        status_code=201,
+    )
+    router.add_api_route("/candidates", bff.list_candidates, methods=["GET"])
+    router.add_api_route(
+        "/candidates/rollback",
+        bff.rollback_candidate,
+        methods=["POST"],
+    )
+    router.add_api_route(
+        "/candidates/{candidate_id}",
+        bff.candidate_detail,
+        methods=["GET"],
+    )
+    router.add_api_route(
+        "/candidates/{candidate_id}/evaluate",
+        bff.evaluate_candidate,
+        methods=["POST"],
+        status_code=201,
+    )
+    router.add_api_route(
+        "/candidates/{candidate_id}/review",
+        bff.review_candidate,
+        methods=["POST"],
+    )
+    router.add_api_route(
+        "/candidates/{candidate_id}/publish",
+        bff.publish_candidate,
         methods=["POST"],
     )
     return router

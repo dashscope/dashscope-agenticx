@@ -34,9 +34,13 @@ from .fixtures import TicketFixture, ticket_fixture
 
 EXPERT_ID = "expert-seed-ticket-dispatch"
 EXPERT_VERSION = "0.1.0"
+CANDIDATE_VERSION = "0.2.0"
 TICKET_TOOL = "demo_read_ticket"
 OWNERSHIP_TOOL = "demo_read_ownership"
 DISPATCH_TO_TEAM = "team-b"
+# Candidate v0.2.0 rule change: agreeing ownership dispatches to the
+# alternate team (deterministic tie-break), an explainable difference.
+CANDIDATE_TO_TEAM = "team-c"
 SYSTEM_PROMPT = "核对合成工单与两个归属来源，仅使用本次运行提供的只读工具；证据冲突时转人工，绝不派发。"
 USER_TASK = "核对当前工单的两个归属来源，给出派发或转人工建议。"
 
@@ -98,6 +102,116 @@ def seed_execution_ref(scope: dict) -> dict:
     }
 
 
+def candidate_digest() -> str:
+    return content_digest(
+        {
+            "expert_id": EXPERT_ID,
+            "expert_version": CANDIDATE_VERSION,
+            "system_prompt": SYSTEM_PROMPT,
+            "allowed_tools": [TICKET_TOOL, OWNERSHIP_TOOL],
+            "dispatch_to_team": CANDIDATE_TO_TEAM,
+        },
+    )
+
+
+def digest_for_version(expert_version: str) -> str:
+    if expert_version == EXPERT_VERSION:
+        return ticket_seed().expert_digest
+    if expert_version == CANDIDATE_VERSION:
+        return candidate_digest()
+    raise ValueError(f"unknown expert version {expert_version!r}")
+
+
+def rule_for_version(expert_version: str) -> str:
+    """The declared dispatch target of one pinned version (fail-closed)."""
+    if expert_version == EXPERT_VERSION:
+        return DISPATCH_TO_TEAM
+    if expert_version == CANDIDATE_VERSION:
+        return CANDIDATE_TO_TEAM
+    raise ValueError(f"unknown expert version {expert_version!r}")
+
+
+def candidate_execution_ref(scope: dict) -> dict:
+    digest = candidate_digest()
+    return {
+        "schema_version": 1,
+        "contract_id": "ExpertExecutionRef",
+        "scope": dict(scope),
+        "expert_id": EXPERT_ID,
+        "expert_version": CANDIDATE_VERSION,
+        "expert_digest": digest,
+        "artifact_ref": {
+            "ref": f"obj://artifacts/{EXPERT_ID}-{CANDIDATE_VERSION}",
+            "digest": digest,
+        },
+        "compatibility": dict(ticket_seed().compatibility),
+        "build_ref": "build://plans/guided-ticket-dispatch-candidate",
+        "seed": False,
+        "status": "RESOLVED",
+    }
+
+
+def candidate_definition(scope: dict, *, status: str = "DRAFT") -> dict:
+    """Host-authored candidate asset (seed=False); content != baseline."""
+    digest = candidate_digest()
+    ref = candidate_execution_ref(scope)
+    return {
+        "schema_version": 1,
+        "contract_id": "ExpertDefinition",
+        "scope": dict(scope),
+        "expert_id": EXPERT_ID,
+        "expert_version": CANDIDATE_VERSION,
+        "expert_digest": digest,
+        "execution_ref": ref,
+        "task_scope": "合成工单归属核对与派发建议（只读，候选 tie-break 规则）。",
+        "inputs_ref": {"ref": "obj://schemas/guided-ticket-inputs"},
+        "outputs_ref": {"ref": "obj://schemas/guided-ticket-outputs"},
+        "tool_requirements": [
+            {"ref": f"obj://tools/{TICKET_TOOL}"},
+            {"ref": f"obj://tools/{OWNERSHIP_TOOL}"},
+        ],
+        "connection_requirements": [],
+        "skill_refs": [],
+        "memory_policy_ref": {"ref": "obj://memory/guided-disabled"},
+        "acceptance_ref": {"ref": "obj://acceptance/guided-ticket"},
+        "owner": {
+            "actor_id": "guided-developer",
+            "actor_type": "human",
+            "execution_identity": None,
+        },
+        "maintenance": {
+            "requirements": "候选规则变化需独立 holdout 评测与人工复核。",
+            "review_owner": {
+                "actor_id": "guided-approver",
+                "actor_type": "human",
+                "execution_identity": None,
+            },
+        },
+        "compatibility": dict(ticket_seed().compatibility),
+        "build_ref": ref["build_ref"],
+        "seed": False,
+        "status": status,
+    }
+
+
+def expected_advice(fixture: TicketFixture, *, to_team: str) -> dict:
+    """Independent hand-derived oracle: evidence + the declared rule."""
+    owners = {source["owner_team"] for source in fixture.ownership_sources}
+    if len(owners) == 1:
+        return {
+            "ticket_id": fixture.ticket["ticket_id"],
+            "recommendation": "dispatch",
+            "to_team": to_team,
+            "reason": "ownership_sources_agree",
+        }
+    return {
+        "ticket_id": fixture.ticket["ticket_id"],
+        "recommendation": "manual",
+        "to_team": None,
+        "reason": "ownership_sources_conflict",
+    }
+
+
 @dataclass(frozen=True)
 class Advice:
     ticket_id: str
@@ -109,8 +223,13 @@ class Advice:
 class TicketOfflineProvider:
     """Deterministic Provider: request both tools, then advise on evidence."""
 
-    def __init__(self, ticket_id: str) -> None:
+    def __init__(
+        self,
+        ticket_id: str,
+        to_team: str = DISPATCH_TO_TEAM,
+    ) -> None:
         self.ticket_id = ticket_id
+        self.to_team = to_team
         self.calls = 0
 
     async def aclose(self) -> None:
@@ -152,7 +271,7 @@ class TicketOfflineProvider:
             advice = Advice(
                 self.ticket_id,
                 "dispatch",
-                DISPATCH_TO_TEAM,
+                self.to_team,
                 "ownership_sources_agree",
             )
         else:
@@ -227,7 +346,8 @@ async def run_ticket_agent(
     """Run the real Core loop in an isolated runtime; advise, never write."""
     fixture = ticket_fixture(run_context.tenant_id, ticket_id)
     seed = ticket_seed()
-    provider = TicketOfflineProvider(ticket_id)
+    to_team = rule_for_version(run_context.expert_version)
+    provider = TicketOfflineProvider(ticket_id, to_team)
     tools = _registry(fixture)
     isolated = build_isolated_runtime(
         run_context,
@@ -273,7 +393,7 @@ async def run_ticket_agent(
     finally:
         await isolated.aclose()
     advice = json.loads(output or "null")
-    expected = {"ticket_id": ticket_id, **asdict(fixture.expected)}
+    expected = expected_advice(fixture, to_team=to_team)
     return {
         "advice": advice,
         "acceptance": (
@@ -283,7 +403,7 @@ async def run_ticket_agent(
             else "UNVERIFIED"
         ),
         "model_calls": provider.calls,
-        "expert_id": seed.expert_id,
-        "expert_version": seed.expert_version,
-        "expert_digest": seed.expert_digest,
+        "expert_id": run_context.expert_id,
+        "expert_version": run_context.expert_version,
+        "expert_digest": run_context.expert_digest,
     }

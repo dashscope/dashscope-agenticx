@@ -15,6 +15,7 @@ from ..states import record_state
 
 READ_KIND = "business"
 WRITE_KIND = "dispatch_write"
+EVAL_KIND = "expert_evaluation"
 
 # code -> (label, written). "written" is a business-effect fact, never a guess.
 _LABELS: dict[str, tuple[str, bool]] = {
@@ -29,10 +30,11 @@ _LABELS: dict[str, tuple[str, bool]] = {
     "advice_manual": ("建议转人工（未写入）", False),
     "accepted": ("已验收（已写入）", True),
     "executed_unverified": ("已执行（未验收）", False),
+    "evaluated": ("评测完成（未写入）", False),
 }
 
 
-def business_state(
+def business_state(  # pylint: disable=too-many-return-statements
     task: dict,
     run: dict,
     *,
@@ -44,7 +46,9 @@ def business_state(
     if state == "QUEUED":
         return "queued"
     if state in {"RUNNING", "VERIFYING"}:
-        return "executing" if task["kind"] == READ_KIND else "dispatching"
+        if task["kind"] == WRITE_KIND:
+            return "dispatching"
+        return "executing"
     if state == "WAITING_APPROVAL":
         return "awaiting_approval"
     if state == "NEEDS_RECONCILIATION":
@@ -54,6 +58,8 @@ def business_state(
     if state == "CANCELLED":
         return "cancelled"
     if state == "SUCCEEDED":
+        if task["kind"] == EVAL_KIND:
+            return "evaluated"
         if task["kind"] == READ_KIND:
             if advice is not None and advice["recommendation"] == "manual":
                 return "advice_manual"
@@ -224,6 +230,8 @@ def task_view(
             view["advice_detail"] = dict(advice)
         else:
             view["withheld"].append("advice_detail")
+    if task["kind"] == EVAL_KIND:
+        view["evaluation"] = (run.get("report") or {}).get("evaluation")
     return view
 
 

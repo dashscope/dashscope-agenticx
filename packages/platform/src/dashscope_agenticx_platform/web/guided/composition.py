@@ -26,8 +26,10 @@ from ...execution import (
     RunScheduler,
     UniqueSender,
 )
+from ...experts import ExpertRegistry, PublishedAssetResolver
 from ...experts.seed import ControlledSeedCatalog, SeedResolver
 from ...gateway import GrantAuthority, RevocationAuthority, ToolGateway
+from ...learning.candidate import CandidateRegistry
 from ...metering.audit import AuditRepository
 from ...repositories import (
     ApprovalRepository,
@@ -81,6 +83,7 @@ class Tx:
 class TenantContext:
     """One tenant's authoritative records + governance wiring."""
 
+    store: MemoryStore
     scope: dict
     tasks: TaskRepository
     runs: RunRepository
@@ -107,11 +110,18 @@ class TenantContext:
     policy: dict
     submit_ledgers: dict[str, IdempotencyLedger]
     seed_catalog: ControlledSeedCatalog
+    candidates: CandidateRegistry
+    experts: ExpertRegistry
     # Host-side glue staged into the submit UoW (in-memory, restart-lost):
     # read-task request payloads and write-task DispatchIntent records.
     inputs: dict[str, dict] = field(default_factory=dict)
     intents: dict[str, dict] = field(default_factory=dict)
     fault: dict = field(default_factory=dict)
+    # Candidate provenance + the gray binding new submissions pin (None =
+    # controlled seed). In-flight runs keep their submit-time pins.
+    candidate_generators: dict[str, str] = field(default_factory=dict)
+    expert_bindings: dict[str, dict] = field(default_factory=dict)
+    active_binding: str | None = None
 
 
 def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
@@ -121,11 +131,13 @@ def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
         "workspace_id": f"{tenant_id}-ops",
     }
     seed_catalog = ticket_seed_catalog()
-    resolver = SeedResolver(
+    seeds = SeedResolver(
         seed_catalog,
         runtime_version="1.1.0",
         python_version=None,
     )
+    experts = ExpertRegistry(store, scope)
+    resolver = PublishedAssetResolver(experts, seeds)
     tasks = TaskRepository(store, scope, resolver)
     runs = RunRepository(store, scope)
     actions = ToolActionRepository(store, scope)
@@ -160,6 +172,7 @@ def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
         if interface["interface_kind"] == "command"
     }
     return TenantContext(
+        store=store,
         scope=scope,
         tasks=tasks,
         runs=runs,
@@ -190,6 +203,8 @@ def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
         },
         submit_ledgers=submit_ledgers,
         seed_catalog=seed_catalog,
+        candidates=CandidateRegistry(store, scope),
+        experts=experts,
     )
 
 

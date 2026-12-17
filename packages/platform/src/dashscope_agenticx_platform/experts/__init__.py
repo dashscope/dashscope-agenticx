@@ -24,6 +24,7 @@ from .config import (
     to_form,
 )
 from .definition import validate_expert_definition
+from .published_resolver import PublishedAssetResolver
 from .registry import ExpertRegistry, ExpertRejected
 from .seed import (
     ControlledSeedCatalog,
@@ -42,6 +43,7 @@ __all__ = [
     "ControlledSeedCatalog",
     "ExpertRegistry",
     "ExpertRejected",
+    "PublishedAssetResolver",
     "ResolutionResult",
     "SeedBuildFactory",
     "SeedDefinition",

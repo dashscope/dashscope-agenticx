@@ -13,17 +13,24 @@ and this worker enforce TTL/duty separation; disclosed in the handbook).
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from ...assets.verification import Check, OracleSpec, verify
 from ...contracts.dto import RunContext
 from ...contracts.errors import ContractError
 from ...gateway import REQUIRE_APPROVAL
+from ..dto import content_digest
 from .accounts import WORKER_ID, WORKER_IDENTITY_REF
 from .composition import DISPATCH_TOOL_REF, GuidedState, TenantContext, Tx
-from .projection import READ_KIND
-from .ticket_agent import run_ticket_agent
+from .projection import EVAL_KIND, READ_KIND
+from .ticket_agent import (
+    EXPERT_VERSION,
+    digest_for_version,
+    run_ticket_agent,
+)
 
 APPROVAL_TTL_SECONDS = 300
 LEASE_SECONDS = 60
@@ -187,6 +194,8 @@ class GuidedWorker:
             task, run = claimed["task"], claimed["run"]
             if task["kind"] == READ_KIND:
                 await self._execute_read(ctx, task, run)
+            elif task["kind"] == EVAL_KIND:
+                await self._execute_evaluation(ctx, task, run)
             else:
                 await self._suspend_for_approval(ctx, task, run)
 
@@ -267,6 +276,176 @@ class GuidedWorker:
                 task_id=task["task_id"],
                 run_id=run["run_id"],
                 decision="ALLOW" if verified else "DENY",
+            )
+
+    async def _execute_evaluation(
+        self,
+        ctx: TenantContext,
+        task: dict,
+        run: dict,
+    ) -> None:
+        info = ctx.inputs[task["task_id"]]
+        holdout = info["ticket_id"]
+        base = self._run_context(ctx, task, run)
+        events: list[dict] = []
+        reports: dict[str, dict] = {}
+        try:
+            with TemporaryDirectory() as tmp:
+                for label, version in (
+                    ("baseline", EXPERT_VERSION),
+                    ("candidate", info["expert_version"]),
+                ):
+                    variant = replace(
+                        base,
+                        expert_version=version,
+                        expert_digest=digest_for_version(version),
+                    )
+                    reports[label] = await asyncio.wait_for(
+                        run_ticket_agent(
+                            variant,
+                            holdout,
+                            Path(tmp) / label,
+                            events.append,
+                        ),
+                        timeout=AGENT_TIMEOUT_SECONDS,
+                    )
+        except Exception:
+            await self._fail_run(ctx, task, run, reason="agent_failed")
+            return
+        evaluation_id = f"eval-{task['task_id']}"
+        evidence = {
+            label: {
+                "ref": f"obj://evaluations/{evaluation_id}/{label}",
+                "digest": content_digest(report),
+            }
+            for label, report in reports.items()
+        }
+        baseline_team = (reports["baseline"]["advice"] or {}).get("to_team")
+        candidate_team = (reports["candidate"]["advice"] or {}).get("to_team")
+        checks = [
+            Check(
+                check_id=f"{label}_holdout",
+                kind="structured_result",
+                passed=reports[label]["acceptance"] == "VERIFIED",
+                evidence_ref=evidence[label],
+            )
+            for label in ("baseline", "candidate")
+        ]
+        checks.append(
+            Check(
+                check_id="explainable_difference",
+                kind="structured_result",
+                passed=(
+                    candidate_team != baseline_team
+                    and reports["candidate"]["acceptance"] == "VERIFIED"
+                ),
+                evidence_ref=evidence["candidate"],
+            ),
+        )
+        outcome = verify(
+            ctx.scope,
+            f"ver-{evaluation_id}",
+            f"candidate://{info['candidate_id']}@{info['version']}",
+            OracleSpec(
+                oracle_type="DETERMINISTIC_RULE",
+                checks=tuple(checks),
+                holdout_set_ref={"ref": f"obj://holdout/{holdout}"},
+            ),
+        )
+        evaluation = {
+            "evaluation_id": evaluation_id,
+            "task_id": task["task_id"],
+            "run_id": run["run_id"],
+            "candidate_id": info["candidate_id"],
+            "version": info["version"],
+            "holdout_ticket_id": holdout,
+            "result": outcome.result,
+            "verification_id": f"ver-{evaluation_id}",
+            "baseline_advice": reports["baseline"]["advice"],
+            "candidate_advice": reports["candidate"]["advice"],
+        }
+        async with Tx(ctx.scope) as uow:
+            for label, report in reports.items():
+                uow.stage(
+                    lambda label=label, report=report: ctx.store.put(
+                        ctx.scope,
+                        "EvaluationReport",
+                        f"{evaluation_id}/{label}",
+                        report,
+                    ),
+                )
+            uow.stage(
+                lambda: ctx.store.put(
+                    ctx.scope,
+                    "VerificationResult",
+                    f"ver-{evaluation_id}",
+                    outcome.record,
+                ),
+            )
+            uow.stage(
+                lambda: ctx.store.put(
+                    ctx.scope,
+                    "Evaluation",
+                    evaluation_id,
+                    evaluation,
+                ),
+            )
+            run = ctx.runs.advance(
+                uow,
+                run["run_id"],
+                "body_complete_verification_required",
+                "VERIFYING",
+                expected_revision=run["revision"],
+                fencing_token=run["fencing_token"],
+                mutate=lambda new: new.update(
+                    report={"evaluation": evaluation},
+                    tool_events=events,
+                ),
+            )
+        verified = outcome.passed
+        async with Tx(ctx.scope) as uow:
+            ctx.runs.advance(
+                uow,
+                run["run_id"],
+                "verification_passed" if verified else "verification_failed",
+                "SUCCEEDED" if verified else "FAILED",
+                expected_revision=run["revision"],
+                fencing_token=run["fencing_token"],
+            )
+            ctx.tasks.record_verification(
+                uow,
+                task["task_id"],
+                accepted=verified,
+                expected_revision=task["revision"],
+            )
+            if verified:
+                ctx.candidates.validation_passed(
+                    uow,
+                    info["candidate_id"],
+                    info["version"],
+                )
+            else:
+                ctx.candidates.validation_failed(
+                    uow,
+                    info["candidate_id"],
+                    info["version"],
+                    reviewer={
+                        "actor_id": WORKER_ID,
+                        "actor_type": "service",
+                    },
+                    reason=outcome.reason or "holdout_checks_failed",
+                )
+            _audit(
+                ctx,
+                uow,
+                event_type="candidate_evaluated",
+                actor_id=WORKER_ID,
+                actor_type="service",
+                idempotency_key=f"candidate_evaluated:{evaluation_id}",
+                task_id=task["task_id"],
+                run_id=run["run_id"],
+                decision="ALLOW" if verified else "DENY",
+                detail_ref=f"obj://evaluations/{evaluation_id}",
             )
 
     async def _fail_run(

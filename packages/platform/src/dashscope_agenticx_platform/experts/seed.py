@@ -108,6 +108,11 @@ def default_reference_catalog() -> ControlledSeedCatalog:
     return catalog
 
 
+def execution_ref_errors(ref: dict) -> list[str]:
+    """Frozen M0-B schema violations of one ExpertExecutionRef."""
+    return [e.message for e in _validator().iter_errors(ref)]
+
+
 @dataclass(frozen=True)
 class ResolutionResult:
     status: str  # RESOLVED | REJECTED
@@ -160,7 +165,7 @@ class SeedResolver:
         )
 
     def resolve(self, ref: dict) -> ResolutionResult:
-        errors = [e.message for e in _validator().iter_errors(ref)]
+        errors = execution_ref_errors(ref)
         if errors:
             return self._reject(ref, "schema_invalid", errors)
         if ref.get("seed") is not True:

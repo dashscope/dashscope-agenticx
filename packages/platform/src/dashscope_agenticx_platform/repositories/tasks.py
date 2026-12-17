@@ -18,15 +18,23 @@ PostgreSQL atomicity and a real 2-worker cluster are deferred to infra.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from typing import Protocol
 
 from ..contracts.errors import CapabilityDenied, ContractError, FencingConflict
 from ..contracts.uow import InMemoryUnitOfWork
-from ..experts.seed import SeedResolver
+from ..experts.seed import ResolutionResult
 from .base import MemoryStore, ScopedRepository, _now, new_record
 
 
 class SubmitRejected(ContractError):
     code = "submit_rejected"
+
+
+class SubmitResolver(Protocol):
+    """Submit-time pinning seam: seed-only or published-asset resolution."""
+
+    def resolve(self, ref: dict) -> ResolutionResult:
+        ...
 
 
 def _parse(ts: str) -> datetime:
@@ -44,7 +52,7 @@ class TaskRepository(ScopedRepository):
         self,
         store: MemoryStore,
         scope: dict,
-        resolver: SeedResolver,
+        resolver: SubmitResolver,
         sm=None,
     ) -> None:
         super().__init__(store, scope, sm)
