@@ -84,7 +84,16 @@ def build_isolated_runtime(
     Runtime depends on no platform database — backends are injected, and the
     default local backends are file/in-memory only.
     """
-    paths = WorkspacePaths.from_root(workspace_root, tool_root=tool_root)
+    # A platform Run must never fall back to the process cwd for its tool
+    # root: bind it to the host-authorized workspace root unless explicitly
+    # overridden. Core keeps its local cwd default for non-platform use.
+    effective_tool_root = (
+        tool_root if tool_root is not None else workspace_root
+    )
+    paths = WorkspacePaths.from_root(
+        workspace_root,
+        tool_root=effective_tool_root,
+    )
     cfg = config if config is not None else Config()
     runtime = RuntimeBuilder(
         cfg,

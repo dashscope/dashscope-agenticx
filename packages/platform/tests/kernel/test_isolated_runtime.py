@@ -7,6 +7,7 @@ over the real Agent loop via the M0-C SpikeControlHost seam."""
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -171,6 +172,36 @@ def test_two_isolated_runtimes_do_not_share_state(tmp_path):
                 assert effective_tool_root() == b.workspace_paths.tool_root
             assert bound_workspace_paths() is a.workspace_paths
         assert bound_workspace_paths() is None
+    finally:
+        import asyncio
+
+        asyncio.run(a.aclose())
+        asyncio.run(b.aclose())
+
+
+def test_omitted_tool_root_binds_workspace_not_cwd(tmp_path):
+    # Finding 7: without an explicit tool_root the platform factory must bind
+    # each Run to its own workspace root, never the shared process cwd.
+    a = build_isolated_runtime(
+        _run_context("run-a", "tenant-a", "ws-a"),
+        workspace_root=tmp_path / "a",
+        config=_config(),
+    )
+    b = build_isolated_runtime(
+        _run_context("run-b", "tenant-b", "ws-b"),
+        workspace_root=tmp_path / "b",
+        config=_config(),
+    )
+    try:
+        assert a.workspace_paths.tool_root == tmp_path / "a"
+        assert b.workspace_paths.tool_root == tmp_path / "b"
+        assert a.workspace_paths.tool_root != b.workspace_paths.tool_root
+        with a.activate():
+            assert effective_tool_root() == tmp_path / "a"
+            assert effective_tool_root() != Path.cwd()
+            with b.activate():
+                assert effective_tool_root() == tmp_path / "b"
+                assert effective_tool_root() != Path.cwd()
     finally:
         import asyncio
 
