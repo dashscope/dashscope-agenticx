@@ -24,15 +24,25 @@ from ..deploy.manifest import (
 from .build_matrix import ReleaseRejected
 
 ARTIFACT_KINDS = ("image", "package", "schema", "config")
+_EVIDENCE_SCHEME = "evidence://"
+
+
+def _resolved_evidence(value: object) -> bool:
+    """A resolved evidence ref is evidence:// with a non-empty path."""
+    return (
+        isinstance(value, str)
+        and value.startswith(_EVIDENCE_SCHEME)
+        and len(value) > len(_EVIDENCE_SCHEME)
+    )
 
 
 def _evidence_ref(record: object) -> str | None:
-    """An evidence ref is a non-empty string or a dict carrying one."""
+    """Only a resolved evidence:// ref counts; plan/other schemes do not."""
     if isinstance(record, str):
-        return record or None
+        return record if _resolved_evidence(record) else None
     if isinstance(record, dict):
         ref = record.get("evidence_ref")
-        return ref if isinstance(ref, str) and ref else None
+        return ref if _resolved_evidence(ref) else None
     return None
 
 
@@ -60,14 +70,19 @@ def go_no_go(
 ) -> dict:
     """Bind M0..M10 evidence to the final candidate and decide GO/NO_GO.
 
-    ``evidence`` maps milestone -> evidence ref (str or dict with
-    ``evidence_ref``); a plan-only record is rejected. ``diffs`` entries
+    ``evidence`` maps milestone -> a resolved ``evidence://`` ref (str or dict
+    with ``evidence_ref``); a plan:// or any other scheme is rejected, and an
+    empty ``required_milestones`` list is never a vacuous GO. ``diffs`` entries
     carry ``acceptance_affecting``/``scope_statement``/``key_paths_rerun``.
     ``substitute_package`` (when proposed) must be accepted and carry the
     final candidate's package digest.
     """
     reasons: list[str] = []
     bound = 0
+    if not required_milestones:
+        # The release profile must supply the mandatory milestones; an empty
+        # list is never a vacuous GO.
+        reasons.append("required_milestones_incomplete")
     for milestone in required_milestones:
         if _evidence_ref(evidence.get(milestone)) is None:
             reasons.append("milestone_evidence_missing")

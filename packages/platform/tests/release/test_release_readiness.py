@@ -73,6 +73,49 @@ def test_string_evidence_ref_accepted(make_release_candidate):
     assert _decide(candidate)["decision"] == "GO"
 
 
+def test_no_go_plan_scheme_string_rejected(make_release_candidate):
+    candidate = make_release_candidate()
+    candidate["evidence"]["M9"] = "plan://M9"
+    decision = _decide(candidate)
+    assert decision["decision"] == "NO_GO"
+    assert decision["reasons"] == ["milestone_evidence_missing"]
+
+
+def test_no_go_plan_scheme_evidence_ref_rejected(make_release_candidate):
+    candidate = make_release_candidate()
+    candidate["evidence"]["M9"] = {"evidence_ref": "plan://M9"}
+    decision = _decide(candidate)
+    assert decision["decision"] == "NO_GO"
+    assert "milestone_evidence_missing" in decision["reasons"]
+
+
+def test_no_go_non_evidence_scheme_rejected(make_release_candidate):
+    candidate = make_release_candidate()
+    candidate["evidence"]["M9"] = "obj://M9"
+    assert _decide(candidate)["decision"] == "NO_GO"
+
+
+def test_no_go_empty_evidence_path_rejected(make_release_candidate):
+    candidate = make_release_candidate()
+    candidate["evidence"]["M9"] = "evidence://"
+    assert _decide(candidate)["decision"] == "NO_GO"
+
+
+def test_no_go_bool_evidence_rejected(make_release_candidate):
+    candidate = make_release_candidate()
+    candidate["evidence"]["M9"] = True
+    assert _decide(candidate)["decision"] == "NO_GO"
+
+
+def test_no_go_empty_required_milestones(make_release_candidate):
+    candidate = make_release_candidate()
+    candidate["required_milestones"] = []
+    decision = _decide(candidate)
+    assert decision["decision"] == "NO_GO"
+    assert decision["reasons"] == ["required_milestones_incomplete"]
+    assert decision["evidence_bound"] == 0
+
+
 @pytest.mark.parametrize("kind", ARTIFACT_KINDS)
 def test_no_go_acceptance_digest_mismatch(make_release_candidate, kind):
     candidate = make_release_candidate()
