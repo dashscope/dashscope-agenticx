@@ -305,6 +305,8 @@ def grant(grants, scope):
             "sandbox_id": "env-1",
             "sender_binding": "worker-1",
             "allowed_tool_refs": ["tool-1"],
+            "allowed_binding_refs": ["binding-1"],
+            "environment_generation": 0,
             "backend_execution_profile_ref": "profile-1",
             "budget": {"quota_ref": "q-1", "unit": "calls", "amount": 10},
             "expires_at": "2027-01-01T00:00:00Z",

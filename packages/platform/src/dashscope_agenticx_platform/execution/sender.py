@@ -13,6 +13,7 @@ is a new Task/operation.
 
 from __future__ import annotations
 
+from ..assets._schema import contract_errors
 from ..contracts.errors import ApprovalRequired, ControlUnsupported
 from ..gateway import ALLOW, REQUIRE_APPROVAL, GrantAuthority, ToolGateway
 from ..repositories.actions import (
@@ -57,6 +58,8 @@ class UniqueSender:
         sender_binding: str,
         now: str,
         generation: int,
+        binding_ref: str,
+        environment_generation: int,
         policy_decision: str = ALLOW,
         epoch: int = 0,
         approval_valid: bool = False,
@@ -78,8 +81,11 @@ class UniqueSender:
             grant,
             sender_binding=sender_binding,
             now=now,
+            acting_scope=self.scope,
             tool_ref=action["tool_ref"],
+            binding_ref=binding_ref,
             current_generation=generation,
+            current_environment_generation=environment_generation,
         )
         return self._actions.sender_claim(
             uow,
@@ -180,6 +186,9 @@ class UniqueSender:
         retry_mode: str,
         arguments_digest: str,
         idempotency_key: str,
+        new_attempt_id: str,
+        policy_ref: dict,
+        lineage_id: str | None = None,
         step_mapping: dict | None = None,
         fencing_token: int = 0,
     ) -> dict:
@@ -192,29 +201,75 @@ class UniqueSender:
             raise KeyError(
                 f"ToolAction {original_action_id} not found in scope",
             )
-        if original["effect"] == "write" and step_mapping is None:
+        origin_attempt_id = original["current_attempt_id"]
+        if not origin_attempt_id:
             raise ControlUnsupported(
-                "partial write without stable step mapping; "
-                "reconciliation/manual, no auto cross-Run replan",
+                "original action was never dispatched; no attempt to resume",
             )
+        if retry_mode == "RESUME_CONFIRMED":
+            if original["effect"] == "write" and step_mapping is None:
+                raise ControlUnsupported(
+                    "partial write without stable step mapping; "
+                    "reconciliation/manual, no auto cross-Run replan",
+                )
+            if idempotency_key != original["idempotency_key"]:
+                raise ControlUnsupported(
+                    "RESUME_CONFIRMED must reuse the original operation key",
+                )
+            # Reusing the original key dedups to the original logical action,
+            # preserving identity; the new attempt is metered separately.
+            operation_id = original["idempotency_key"]
+            effect = original["effect"]
+            key = original["idempotency_key"]
+        else:
+            for sibling in self._actions.list_actions():
+                if (
+                    sibling["task_id"] == original["task_id"]
+                    and sibling["effect"] == "write"
+                    and sibling["state"]
+                    in {"DISPATCHED", "UNKNOWN", "SUCCEEDED"}
+                ):
+                    raise ControlUnsupported(
+                        "READ_ONLY_REPLAN with a known/unknown business write",
+                    )
+            operation_id = None
+            effect = "read"
+            key = idempotency_key
+        result_ref = original["result_ref"]
         lineage = {
             "schema_version": 1,
             "contract_id": "ActionLineageRef",
-            "original_action_id": original_action_id,
-            "original_result_ref": original["result_ref"],
-            "original_operation_id": original["idempotency_key"],
+            "scope": dict(self.scope),
+            "lineage_id": lineage_id
+            or f"lin:{original_action_id}:{new_run_id}",
+            "logical_action_id": original_action_id,
+            "operation_id": operation_id,
+            "origin_run_id": original["run_id"],
+            "origin_attempt_id": origin_attempt_id,
+            "origin_result_ref": {"ref": result_ref} if result_ref else None,
+            "origin_receipt_ref": original["receipt_ref"],
             "retry_mode": retry_mode,
-            "step_mapping": step_mapping,
+            "new_run_id": new_run_id,
+            "new_attempt_id": new_attempt_id,
+            "policy_ref": dict(policy_ref),
         }
+        errors = contract_errors("ActionLineageRef", lineage, batch="M0-B")
+        if errors:
+            raise ControlUnsupported(f"invalid action lineage: {errors}")
         action = self._actions.propose(
             uow,
             action_id=new_action_id,
             task_id=new_task_id,
             run_id=new_run_id,
             tool_ref=original["tool_ref"],
-            effect=original["effect"],
+            effect=effect,
             arguments_digest=arguments_digest,
-            idempotency_key=idempotency_key,
+            idempotency_key=key,
             fencing_token=fencing_token,
         )
-        return {"action": action, "lineage": lineage}
+        # step_mapping is not an ActionLineageRef property; keep it a sibling.
+        return {
+            "action": action,
+            "lineage": lineage,
+            "step_mapping": step_mapping,
+        }

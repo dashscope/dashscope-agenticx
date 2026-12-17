@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import pytest
+from dashscope_agenticx_platform.assets._schema import contract_errors
 from dashscope_agenticx_platform.contracts.errors import (
     ApprovalRequired,
     ContractError,
@@ -22,6 +23,11 @@ from dashscope_agenticx_platform.gateway.errors import (
 NOW = "2026-12-16T00:00:00Z"
 LATER = "2026-12-16T01:00:00Z"
 DIGEST = "sha256:" + "ab" * 32
+POLICY_REF = {
+    "policy_ref": "policy://retry",
+    "policy_revision": 1,
+    "revocation_epoch": 0,
+}
 
 
 async def _prepare_action(
@@ -274,6 +280,8 @@ async def test_dispatch_confirm_idempotent(actions, claims, sender, tx, grant):
             sender_binding="worker-1",
             now=NOW,
             generation=0,
+            binding_ref="binding-1",
+            environment_generation=0,
             epoch=0,
         )
     assert actions.get_action("a-1")["state"] == "DISPATCHED"
@@ -314,6 +322,8 @@ async def test_unknown_reconcile_committed(actions, claims, sender, tx, grant):
             sender_binding="worker-1",
             now=NOW,
             generation=0,
+            binding_ref="binding-1",
+            environment_generation=0,
         )
     async with tx() as uow:
         sender.uncertain(uow, "a-1", "c-1", fencing_token=1)
@@ -352,6 +362,8 @@ async def test_unknown_reconcile_not_committed_no_redo(
             sender_binding="worker-1",
             now=NOW,
             generation=0,
+            binding_ref="binding-1",
+            environment_generation=0,
         )
     async with tx() as uow:
         sender.uncertain(uow, "a-1", "c-1", fencing_token=1)
@@ -380,6 +392,8 @@ async def test_dispatch_unknown_effect_requires_approval(
                 sender_binding="worker-1",
                 now=NOW,
                 generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
                 policy_decision=REQUIRE_APPROVAL,
             )
 
@@ -398,6 +412,8 @@ async def test_dispatch_policy_deny(actions, sender, tx, grant):
                 sender_binding="worker-1",
                 now=NOW,
                 generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
                 policy_decision=DENY,
             )
 
@@ -425,6 +441,8 @@ async def test_dispatch_revoked_epoch_fails_closed(
                 sender_binding="worker-1",
                 now=NOW,
                 generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
                 epoch=0,
             )
 
@@ -452,6 +470,8 @@ async def test_dispatch_old_generation_rejected(
                 sender_binding="worker-1",
                 now=NOW,
                 generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
             )
 
 
@@ -470,14 +490,160 @@ async def test_dispatch_tool_not_allowlisted(actions, sender, tx, grant):
                 sender_binding="worker-1",
                 now=NOW,
                 generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
             )
+
+
+async def test_dispatch_cross_scope_grant_rejected(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _prepare_action(actions, tx)
+    other = {
+        "deployment_id": "dep-1",
+        "tenant_id": "t-2",
+        "workspace_id": "ws-1",
+    }
+    with pytest.raises(GrantRejected):
+        async with tx() as uow:
+            sender.dispatch(
+                uow,
+                "a-1",
+                fencing_token=1,
+                claim_id="c-1",
+                attempt_id="at-1",
+                grant=grant(scope=other),
+                sender_binding="worker-1",
+                now=NOW,
+                generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
+            )
+    assert actions.get_action("a-1")["state"] == "PREPARED"
+    assert claims.get_claim("c-1") is None
+
+
+async def test_dispatch_stale_environment_generation_rejected(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _prepare_action(actions, tx)
+    with pytest.raises(GrantRejected):
+        async with tx() as uow:
+            sender.dispatch(
+                uow,
+                "a-1",
+                fencing_token=1,
+                claim_id="c-1",
+                attempt_id="at-1",
+                grant=grant(),
+                sender_binding="worker-1",
+                now=NOW,
+                generation=0,
+                binding_ref="binding-1",
+                environment_generation=1,
+            )
+    assert actions.get_action("a-1")["state"] == "PREPARED"
+    assert claims.get_claim("c-1") is None
+
+
+async def test_dispatch_binding_not_allowlisted_rejected(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _prepare_action(actions, tx)
+    with pytest.raises(GrantRejected):
+        async with tx() as uow:
+            sender.dispatch(
+                uow,
+                "a-1",
+                fencing_token=1,
+                claim_id="c-1",
+                attempt_id="at-1",
+                grant=grant(),
+                sender_binding="worker-1",
+                now=NOW,
+                generation=0,
+                binding_ref="other-binding",
+                environment_generation=0,
+            )
+    assert actions.get_action("a-1")["state"] == "PREPARED"
+    assert claims.get_claim("c-1") is None
 
 
 # --- §4.3.7 cross-Run retry ------------------------------------------------
 
 
-async def test_cross_run_retry_readonly_replan(actions, sender, tx):
-    await _prepare_action(actions, tx, effect="read")
+async def _dispatched_original(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+    *,
+    action_id="a-1",
+    effect="write",
+    key="idem-1",
+):
+    await _prepare_action(
+        actions,
+        tx,
+        action_id=action_id,
+        effect=effect,
+        key=key,
+    )
+    async with tx() as uow:
+        sender.dispatch(
+            uow,
+            action_id,
+            fencing_token=1,
+            claim_id="c-1",
+            attempt_id="at-1",
+            grant=grant(),
+            sender_binding="worker-1",
+            now=NOW,
+            generation=0,
+            binding_ref="binding-1",
+            environment_generation=0,
+        )
+    async with tx() as uow:
+        sender.confirm(
+            uow,
+            action_id,
+            "c-1",
+            fencing_token=1,
+            result_ref="obj://r",
+            receipt_ref="obj://rc",
+        )
+    assert claims.get_claim("c-1")["state"] == "SEND_CONFIRMED"
+    return actions.get_action(action_id)
+
+
+async def test_cross_run_retry_readonly_replan(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _dispatched_original(
+        actions,
+        claims,
+        sender,
+        tx,
+        grant,
+        effect="read",
+    )
     async with tx() as uow:
         res = sender.cross_run_retry(
             uow,
@@ -488,10 +654,19 @@ async def test_cross_run_retry_readonly_replan(actions, sender, tx):
             retry_mode="READ_ONLY_REPLAN",
             arguments_digest=DIGEST,
             idempotency_key="idem-2",
+            new_attempt_id="at-2",
+            policy_ref=POLICY_REF,
         )
     assert res["action"]["state"] == "PROPOSED"
-    assert res["lineage"]["original_action_id"] == "a-1"
+    assert res["action"]["effect"] == "read"
+    assert res["lineage"]["logical_action_id"] == "a-1"
     assert res["lineage"]["retry_mode"] == "READ_ONLY_REPLAN"
+    assert res["lineage"]["operation_id"] is None
+    assert res["lineage"]["origin_attempt_id"] == "at-1"
+    assert res["lineage"]["new_attempt_id"] == "at-2"
+    assert (
+        contract_errors("ActionLineageRef", res["lineage"], batch="M0-B") == []
+    )
 
 
 async def test_cross_run_retry_invalid_mode(actions, sender, tx):
@@ -507,15 +682,152 @@ async def test_cross_run_retry_invalid_mode(actions, sender, tx):
                 retry_mode="BLIND_REDO",
                 arguments_digest=DIGEST,
                 idempotency_key="idem-2",
+                new_attempt_id="at-2",
+                policy_ref=POLICY_REF,
             )
 
 
 async def test_cross_run_partial_write_no_mapping_rejected(
     actions,
+    claims,
     sender,
     tx,
+    grant,
 ):
-    await _prepare_action(actions, tx, effect="write")
+    await _dispatched_original(
+        actions,
+        claims,
+        sender,
+        tx,
+        grant,
+        effect="write",
+    )
+    with pytest.raises(ControlUnsupported):
+        async with tx() as uow:
+            sender.cross_run_retry(
+                uow,
+                original_action_id="a-1",
+                new_action_id="a-2",
+                new_task_id="task-2",
+                new_run_id="run-2",
+                retry_mode="RESUME_CONFIRMED",
+                arguments_digest=DIGEST,
+                idempotency_key="idem-1",
+                new_attempt_id="at-2",
+                policy_ref=POLICY_REF,
+            )
+
+
+async def test_cross_run_write_with_mapping_ok(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _dispatched_original(
+        actions,
+        claims,
+        sender,
+        tx,
+        grant,
+        effect="write",
+        key="idem-1",
+    )
+    async with tx() as uow:
+        res = sender.cross_run_retry(
+            uow,
+            original_action_id="a-1",
+            new_action_id="a-2",
+            new_task_id="task-2",
+            new_run_id="run-2",
+            retry_mode="RESUME_CONFIRMED",
+            arguments_digest=DIGEST,
+            idempotency_key="idem-1",
+            new_attempt_id="at-2",
+            policy_ref=POLICY_REF,
+            step_mapping={"step-1": "a-1"},
+        )
+    # RESUME_CONFIRMED reuses the original key => logical identity preserved.
+    assert res["action"]["action_id"] == "a-1"
+    assert res["lineage"]["operation_id"] == "idem-1"
+    assert res["lineage"]["logical_action_id"] == "a-1"
+    assert res["step_mapping"] == {"step-1": "a-1"}
+    assert (
+        contract_errors("ActionLineageRef", res["lineage"], batch="M0-B") == []
+    )
+
+
+async def test_cross_run_readonly_replan_with_write_rejected(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _dispatched_original(
+        actions,
+        claims,
+        sender,
+        tx,
+        grant,
+        effect="read",
+    )
+    async with tx() as uow:
+        actions.propose(
+            uow,
+            action_id="a-w",
+            task_id="task-1",
+            run_id="run-1",
+            tool_ref="tool-1",
+            effect="write",
+            arguments_digest=DIGEST,
+            idempotency_key="idem-w",
+            fencing_token=1,
+        )
+    async with tx() as uow:
+        actions.admit(uow, "a-w", fencing_token=1)
+    async with tx() as uow:
+        actions.sender_claim(
+            uow,
+            "a-w",
+            fencing_token=1,
+            claim_repo=claims,
+            claim_id="c-w",
+            attempt_id="at-w",
+        )
+    with pytest.raises(ControlUnsupported):
+        async with tx() as uow:
+            sender.cross_run_retry(
+                uow,
+                original_action_id="a-1",
+                new_action_id="a-2",
+                new_task_id="task-2",
+                new_run_id="run-2",
+                retry_mode="READ_ONLY_REPLAN",
+                arguments_digest=DIGEST,
+                idempotency_key="idem-2",
+                new_attempt_id="at-2",
+                policy_ref=POLICY_REF,
+            )
+
+
+async def test_cross_run_resume_requires_original_key(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _dispatched_original(
+        actions,
+        claims,
+        sender,
+        tx,
+        grant,
+        effect="write",
+        key="idem-1",
+    )
     with pytest.raises(ControlUnsupported):
         async with tx() as uow:
             sender.cross_run_retry(
@@ -527,24 +839,59 @@ async def test_cross_run_partial_write_no_mapping_rejected(
                 retry_mode="RESUME_CONFIRMED",
                 arguments_digest=DIGEST,
                 idempotency_key="idem-2",
+                new_attempt_id="at-2",
+                policy_ref=POLICY_REF,
+                step_mapping={"step-1": "a-1"},
             )
 
 
-async def test_cross_run_write_with_mapping_ok(actions, sender, tx):
-    await _prepare_action(actions, tx, effect="write")
-    async with tx() as uow:
-        res = sender.cross_run_retry(
-            uow,
-            original_action_id="a-1",
-            new_action_id="a-2",
-            new_task_id="task-2",
-            new_run_id="run-2",
-            retry_mode="RESUME_CONFIRMED",
-            arguments_digest=DIGEST,
-            idempotency_key="idem-2",
-            step_mapping={"step-1": "a-1"},
-        )
-    assert res["lineage"]["step_mapping"] == {"step-1": "a-1"}
+async def test_cross_run_missing_attempt_rejected(actions, sender, tx):
+    await _prepare_action(actions, tx, effect="read")
+    with pytest.raises(ControlUnsupported):
+        async with tx() as uow:
+            sender.cross_run_retry(
+                uow,
+                original_action_id="a-1",
+                new_action_id="a-2",
+                new_task_id="task-2",
+                new_run_id="run-2",
+                retry_mode="READ_ONLY_REPLAN",
+                arguments_digest=DIGEST,
+                idempotency_key="idem-2",
+                new_attempt_id="at-2",
+                policy_ref=POLICY_REF,
+            )
+
+
+async def test_cross_run_invalid_policy_ref_rejected(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _dispatched_original(
+        actions,
+        claims,
+        sender,
+        tx,
+        grant,
+        effect="read",
+    )
+    with pytest.raises(ControlUnsupported):
+        async with tx() as uow:
+            sender.cross_run_retry(
+                uow,
+                original_action_id="a-1",
+                new_action_id="a-2",
+                new_task_id="task-2",
+                new_run_id="run-2",
+                retry_mode="READ_ONLY_REPLAN",
+                arguments_digest=DIGEST,
+                idempotency_key="idem-2",
+                new_attempt_id="at-2",
+                policy_ref={"policy_ref": "policy://retry"},
+            )
 
 
 # --- §4.3.8 recovery authority --------------------------------------------

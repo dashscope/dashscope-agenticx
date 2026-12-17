@@ -148,6 +148,8 @@ async def test_full_governance_closure(
             sender_binding="worker-1",
             now=NOW,
             generation=0,
+            binding_ref="binding-1",
+            environment_generation=0,
             epoch=0,
             approval_valid=True,
         )
@@ -247,6 +249,8 @@ async def test_write_without_approval_holds_at_gateway(
                 sender_binding="worker-1",
                 now=NOW,
                 generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
                 policy_decision="REQUIRE_APPROVAL",
                 epoch=0,
                 approval_valid=False,
