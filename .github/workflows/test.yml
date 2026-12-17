@@ -46,6 +46,33 @@ jobs:
           pytest tests/ -q --ignore=tests/e2e --cov --cov-report=term --cov-report=json:coverage.json
           python scripts/coverage_contract.py coverage.json
 
+  platform-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install core + platform (dev)
+        run: pip install -e . -e "packages/platform[dev]"
+
+      - name: Run platform tests (in-memory doubles)
+        # Real-infra integration tests auto-skip when AGENTICX_TEST_PG_DSN /
+        # AGENTICX_TEST_OIDC_BASE are unset; no live PG/IdP/network is used.
+        env:
+          PYTHONPATH: src:packages/platform/src
+          PYTHONNOUSERSITE: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: >-
+          pytest packages/platform/tests -q -p no:cacheprovider
+          --confcutdir="$PWD" --rootdir="$PWD" -o asyncio_mode=auto
+
   e2e-tests:
     runs-on: ubuntu-latest
     strategy:

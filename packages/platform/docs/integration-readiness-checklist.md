@@ -19,6 +19,23 @@ B06 依赖清单 `docs/baselines/B06-dependency-manifest.md`、迁移
 > 租户 / 工具与连接 / 任务执行与恢复 / 计量与审计 / 专家与 Skills / 部署与运维）。
 > 本清单是**交付/联调状态总表**；能力索引把每个主题指向当前实现、对外契约与验证证据。
 
+> **状态标注约定（snapshot vs measured）**：
+> - **measured(日期)** = 该日在本机**实际执行/探测**得到的结果（如 §1 环境探测、
+>   内存 double 的 platform pytest 套件、此前获授权的 DB/IdP 真集成跑）。
+> - **snapshot(2026-12-16)** = 分支对照评审当日的**计划派生交付状态断言**，
+>   本轮修复**未重新实测**；其真实基础设施退出门禁仍 **PARTIAL/未满足**。
+>
+> §3–§8 记录的是此前获授权执行的 DB/IdP 联调（PARTIAL），本轮未重跑真 infra。
+
+> **本轮修复实测更新 · measured(2026-12-17)**：纯逻辑发现 3/4/5/6/7/8 + 发现 2
+> 的 sender 授权上下文已修复，经 platform pytest 实测 **1939 passed / 78 skipped**
+> （内存 double；真 infra 集成按 env 缺失自动 skip）；发现 1 仅修打包元数据
+> （jsonschema/referencing 提升为运行时依赖 + web 镜像 CMD 改用 preview app）。
+> **未** install、**未**接真 infra、**未**签出（signouts.json 全 DRAFT）、**未** push。
+> 仍 gated 的项（实际安装/启动、真实 Worker 纵切、容器 PG/IdP 重跑、wheel 构建
+> smoke、入口点 api/kernel `__main__` + db.migrate、wheel 资源打包、B06 重签出、
+> 正式发布）逐条见 [gap-report-1.1.0.md](gap-report-1.1.0.md)，**均未验收**。
+
 ---
 
 ## 0. 硬约束（执行前必须遵守）
@@ -35,7 +52,7 @@ B06 依赖清单 `docs/baselines/B06-dependency-manifest.md`、迁移
 
 ---
 
-## 1. 环境就绪评估（本机实测，2026-12-16）
+## 1. 环境就绪评估（本机实测）· measured(2026-12-16)
 
 | 组件 | 状态 | 说明 |
 | --- | --- | --- |
@@ -465,7 +482,7 @@ E2E（deferred）、mTLS context 生产 sandbox/gateway 传输挂载（M3-B/T10b
 
 ---
 
-## 9. 验收门禁总表（gate → 可执行测试 → deferred 来源 → infra 依赖）
+## 9. 验收门禁总表（gate → 可执行测试 → deferred 来源 → infra 依赖）· snapshot(2026-12-16)
 
 | 门禁 | 测试项 ID | 卡片 deferred 来源 | infra 依赖 |
 | --- | --- | --- | --- |
@@ -541,7 +558,7 @@ B06 冻结(§2) ──> install ──> INFRA(§3)
 
 ---
 
-## 13. M6 资产治理（Expert/Skill）交付状态
+## 13. M6 资产治理（Expert/Skill）交付状态 · snapshot(2026-12-16)
 
 Date: 2026-12-16 · 范围：M6 **不依赖基础设施**的部分（内存策略/权威逻辑）。
 
@@ -585,7 +602,7 @@ Date: 2026-12-16 · 范围：M6 **不依赖基础设施**的部分（内存策�
 
 ---
 
-## 14. M7 Memory/学习/监察交付状态
+## 14. M7 Memory/学习/监察交付状态 · snapshot(2026-12-16)
 
 Date: 2026-12-16 · 范围：M7 **不依赖基础设施**的部分（内存策略/权威逻辑）。
 
@@ -644,7 +661,7 @@ Candidate/LearningJob/Verification 状态机 + M0-B TaskKind 单一枚举；**�
 
 ---
 
-## 15. M9 部署/恢复/可观测/容量交付状态
+## 15. M9 部署/恢复/可观测/容量交付状态 · snapshot(2026-12-16)
 
 Date: 2026-12-16 · 范围：M9 **不依赖基础设施**的部分（部署/交付/凭据/可观测/
 恢复/容量 策略与契约逻辑 + 静态部署制品模板）。
@@ -712,7 +729,7 @@ M9 整体保持 **PARTIAL**。
 
 ---
 
-## 16. M8 Web/BFF 契约客户端交付状态
+## 16. M8 Web/BFF 契约客户端交付状态 · snapshot(2026-12-16)
 
 Date: 2026-12-16 · 范围：M8 **不依赖基础设施**的部分（契约快照驱动的 typed
 DTO/BFF 客户端 + 纯 UI 控制逻辑 UI-C01..C05）。真实 React/TS 前端、真实 API
@@ -777,7 +794,7 @@ E2E、Web Lite 本地启动（agenticx web + compose stack）均 infra-dependent
 
 ---
 
-## 17. M10 兼容/打包/迁移/发布就绪交付状态
+## 17. M10 兼容/打包/迁移/发布就绪交付状态 · snapshot(2026-12-16)
 
 Date: 2026-12-16 · 范围：M10 **不依赖基础设施**的部分（发布就绪纯逻辑/只读校验）。
 **正式发布/版本冻结/PR/push/云市场上架均为 gated 外部动作，本阶段不执行。**
