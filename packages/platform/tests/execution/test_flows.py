@@ -636,9 +636,16 @@ async def test_checkpoint_old_generation_rejected(
 
 def test_acceptance_success_verified(acceptance):
     run = {"run_id": "run-1", "task_id": "task-1", "state": "SUCCEEDED"}
-    proj = acceptance.project(run, verified=True, artifact_ref="obj://final")
+    proj = acceptance.project(
+        run,
+        verified=True,
+        artifact_ref="obj://final",
+        receipt_ref="obj://rc",
+        rule_version="acceptance-v1",
+    )
     assert proj["acceptance_state"] == "ACCEPTED"
     assert proj["artifact_ref"] == "obj://final"
+    assert proj["receipt_ref"] == "obj://rc"
 
 
 def test_acceptance_success_unverified_separate_from_failed(acceptance):
@@ -646,9 +653,13 @@ def test_acceptance_success_unverified_separate_from_failed(acceptance):
     fail = {"run_id": "r2", "task_id": "t2", "state": "FAILED"}
     running = {"run_id": "r3", "task_id": "t3", "state": "RUNNING"}
     projections = [
-        acceptance.project(succ, verified=False),
-        acceptance.project(fail, verified=False),
-        acceptance.project(running, verified=False),
+        acceptance.project(succ, verified=False, rule_version="acceptance-v1"),
+        acceptance.project(fail, verified=False, rule_version="acceptance-v1"),
+        acceptance.project(
+            running,
+            verified=False,
+            rule_version="acceptance-v1",
+        ),
     ]
     assert projections[0]["acceptance_state"] == "UNVERIFIED"
     assert projections[1]["acceptance_state"] == "FAILED"
@@ -662,9 +673,94 @@ def test_acceptance_success_unverified_separate_from_failed(acceptance):
 
 def test_acceptance_projection_idempotent(acceptance):
     run = {"run_id": "r1", "task_id": "t1", "state": "SUCCEEDED"}
-    first = acceptance.project(run, verified=True, artifact_ref="obj://final")
-    second = acceptance.project(run, verified=True, artifact_ref="obj://final")
+    first = acceptance.project(
+        run,
+        verified=True,
+        artifact_ref="obj://final",
+        receipt_ref="obj://rc",
+        rule_version="acceptance-v1",
+    )
+    second = acceptance.project(
+        run,
+        verified=True,
+        artifact_ref="obj://final",
+        receipt_ref="obj://rc",
+        rule_version="acceptance-v1",
+    )
     assert first == second
+
+
+def test_acceptance_verified_without_receipt_is_unverified(acceptance):
+    run = {"run_id": "r1", "task_id": "t1", "state": "SUCCEEDED"}
+    proj = acceptance.project(
+        run,
+        verified=True,
+        artifact_ref="obj://final",
+        rule_version="acceptance-v1",
+    )
+    assert proj["acceptance_state"] == "UNVERIFIED"
+    assert proj["artifact_ref"] is None
+    assert proj["receipt_ref"] is None
+
+
+def test_acceptance_tally_counts_each_root_once(acceptance):
+    run = {
+        "run_id": "r1",
+        "task_id": "t1",
+        "root_task_id": "root-1",
+        "state": "SUCCEEDED",
+    }
+    proj = acceptance.project(
+        run,
+        verified=True,
+        artifact_ref="obj://final",
+        receipt_ref="obj://rc",
+        rule_version="acceptance-v1",
+    )
+    # Duplicate delivery and a second accepted run of the SAME root count once.
+    assert acceptance.tally([proj, proj]) == {"ACCEPTED": 1}
+    sibling = acceptance.project(
+        {**run, "run_id": "r2"},
+        verified=True,
+        artifact_ref="obj://final",
+        receipt_ref="obj://rc",
+        rule_version="acceptance-v1",
+    )
+    assert acceptance.tally([proj, sibling]) == {"ACCEPTED": 1}
+
+
+def test_acceptance_tally_root_state_priority(acceptance):
+    def proj(run_id, state, **kw):
+        return acceptance.project(
+            {
+                "run_id": run_id,
+                "task_id": "t1",
+                "root_task_id": "root-1",
+                "state": state,
+            },
+            rule_version="acceptance-v1",
+            **kw,
+        )
+
+    accepted = proj(
+        "r1",
+        "SUCCEEDED",
+        verified=True,
+        artifact_ref="obj://final",
+        receipt_ref="obj://rc",
+    )
+    failed = proj("r2", "FAILED", verified=False)
+    unverified = proj("r3", "SUCCEEDED", verified=False)
+    cancelled = proj("r4", "CANCELLED", verified=False)
+    reconciling = proj("r5", "NEEDS_RECONCILIATION", verified=False)
+    # An ACCEPTED run anywhere makes the root ACCEPTED.
+    assert acceptance.tally([failed, accepted]) == {"ACCEPTED": 1}
+    # Otherwise the most actionable blocking state wins.
+    assert acceptance.tally([failed, unverified]) == {"UNVERIFIED": 1}
+    assert acceptance.tally([cancelled, failed]) == {"FAILED": 1}
+    assert acceptance.tally([cancelled, reconciling]) == {
+        "NEEDS_RECONCILIATION": 1,
+    }
 
 
 # --- J09 / F4 business reconciliation -------------------------------------

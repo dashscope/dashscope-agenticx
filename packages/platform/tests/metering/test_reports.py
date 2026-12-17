@@ -165,7 +165,7 @@ async def test_unit_success_cost_includes_failed_retry(
     )
     cost = reconciliation.unit_success_cost(
         task_id="t-1",
-        successful_runs=1,
+        accepted_root_tasks=1,
         price_per_unit=1.0,
     )
     # Numerator charges failed + retry spend (100+40+60), not only the success.
@@ -181,6 +181,6 @@ async def test_unit_success_cost_no_success_undefined(
     with pytest.raises(ReconciliationError):
         reconciliation.unit_success_cost(
             task_id="t-1",
-            successful_runs=0,
+            accepted_root_tasks=0,
             price_per_unit=1.0,
         )

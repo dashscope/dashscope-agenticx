@@ -10,8 +10,9 @@ The cost report distinguishes three categories that must never be conflated:
 vendor actual metering (ACTUAL heads), price-table estimate
 (PROVISIONAL/UNKNOWN heads) and resource allocation (held/committed reservation
 admission holds). Unit success cost charges the numerator with ALL related
-failed/retry spend, not only successful Runs — a task with no successful run
-has an undefined unit cost, never a flattering zero.
+failed/retry spend, not only successful Runs, and divides by accepted ROOT
+tasks — a task with no accepted root task has an undefined unit cost, never a
+flattering zero.
 
 Read-only projection over the M5-A ledger/reservations; real reporting/export
 and cross-tenant admin views are deferred to later milestones.
@@ -91,13 +92,15 @@ class UsageReconciliation:
         self,
         *,
         task_id: str,
-        successful_runs: int,
+        accepted_root_tasks: int,
         price_per_unit: float,
     ) -> float:
-        if successful_runs <= 0:
+        if accepted_root_tasks <= 0:
             raise ReconciliationError(
-                "no successful run; unit success cost is undefined, not zero",
+                "no accepted root task; unit success cost is undefined, "
+                "not zero",
             )
-        # Numerator includes every related failed/retry attempt under the task.
+        # Numerator includes every related failed/retry attempt under the task;
+        # denominator counts accepted ROOT tasks, not raw successful runs.
         total_q = self._ledger.total_quantity(task_id=task_id)
-        return (total_q * price_per_unit) / successful_runs
+        return (total_q * price_per_unit) / accepted_root_tasks

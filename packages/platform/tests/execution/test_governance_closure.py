@@ -170,6 +170,8 @@ async def test_full_governance_closure(
         run,
         verified=True,
         artifact_ref="obj://final",
+        receipt_ref="obj://rc",
+        rule_version="acceptance-v1",
     )
     assert projection["acceptance_state"] == "ACCEPTED"
 
