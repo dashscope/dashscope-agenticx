@@ -24,6 +24,7 @@ from ..assets._schema import schema_errors
 from ..assets.lifecycle import (
     AssetLifecycle,
     PublishFacts,
+    guard_advance,
     guard_publish,
     guard_revoke,
 )
@@ -214,6 +215,7 @@ class SkillRegistry:
         to: str,
     ) -> dict:
         definition = self._get_required(skill_id, skill_version)
+        guard_advance(trigger, to)
         self._lifecycle.transition(definition["status"], trigger, to)
         new = dict(definition)
         new["status"] = to

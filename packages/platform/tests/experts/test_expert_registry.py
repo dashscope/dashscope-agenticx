@@ -139,6 +139,42 @@ async def test_publish_guard_and_lifecycle(registry, scope, make_expert):
     assert published["status"] == "PUBLISHED"
 
 
+async def test_advance_cannot_bypass_publish_or_revoke(
+    registry,
+    scope,
+    make_expert,
+):
+    # Finding 5: the generic advance() must not reach a gated sign-out state;
+    # publish()/revoke() are the only controlled paths.
+    await _to_approved(registry, scope, make_expert())
+    with pytest.raises(PublishRejected) as pub:
+        await _tx(
+            scope,
+            lambda u: registry.advance(
+                u,
+                "expert-0001",
+                "1.0.0",
+                "publish",
+                "PUBLISHED",
+            ),
+        )
+    assert pub.value.reason == "use_publish_path"
+    assert registry.get("expert-0001", "1.0.0")["status"] == "APPROVED"
+    with pytest.raises(PublishRejected) as rev:
+        await _tx(
+            scope,
+            lambda u: registry.advance(
+                u,
+                "expert-0001",
+                "1.0.0",
+                "source_revoked",
+                "REVOKED",
+            ),
+        )
+    assert rev.value.reason == "use_revoke_path"
+    assert registry.get("expert-0001", "1.0.0")["status"] == "APPROVED"
+
+
 async def test_revoke_published_expert(registry, scope, make_expert):
     await _to_approved(registry, scope, make_expert())
     await _tx(

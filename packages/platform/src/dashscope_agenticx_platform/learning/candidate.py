@@ -29,6 +29,7 @@ from ..assets.contribution import redact, scan_sensitive
 from ..assets.lifecycle import (
     AssetLifecycle,
     PublishFacts,
+    guard_advance,
     guard_publish,
     guard_revoke,
 )
@@ -257,6 +258,7 @@ class CandidateRegistry:
         to: str,
     ) -> dict:
         record = self._required(candidate_id, version)
+        guard_advance(trigger, to)
         self._lifecycle.transition(record["state"], trigger, to)
         record["state"] = to
         return self._stage(uow, record)

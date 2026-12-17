@@ -196,6 +196,41 @@ async def test_publish_requires_guard(registry, scope, make_skill):
     assert published["status"] == "PUBLISHED"
 
 
+async def test_advance_cannot_bypass_publish_or_revoke(
+    registry,
+    scope,
+    make_skill,
+):
+    # Finding 5: generic advance() must not reach a gated sign-out state.
+    await _to_approved(registry, scope, make_skill("skill-a"))
+    with pytest.raises(PublishRejected) as pub:
+        await _tx(
+            scope,
+            lambda u: registry.advance(
+                u,
+                "skill-a",
+                "1.0.0",
+                "publish",
+                "PUBLISHED",
+            ),
+        )
+    assert pub.value.reason == "use_publish_path"
+    assert registry.get("skill-a", "1.0.0")["status"] == "APPROVED"
+    with pytest.raises(PublishRejected) as rev:
+        await _tx(
+            scope,
+            lambda u: registry.advance(
+                u,
+                "skill-a",
+                "1.0.0",
+                "source_revoked",
+                "REVOKED",
+            ),
+        )
+    assert rev.value.reason == "use_revoke_path"
+    assert registry.get("skill-a", "1.0.0")["status"] == "APPROVED"
+
+
 async def test_revoke_suspends_bindings_preserves_execution(
     registry,
     scope,

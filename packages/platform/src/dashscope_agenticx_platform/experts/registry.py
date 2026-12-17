@@ -22,6 +22,7 @@ from ..assets.contribution import scan_sensitive
 from ..assets.lifecycle import (
     AssetLifecycle,
     PublishFacts,
+    guard_advance,
     guard_publish,
     guard_revoke,
 )
@@ -140,6 +141,7 @@ class ExpertRegistry:
         to: str,
     ) -> dict:
         definition = self._get_required(expert_id, expert_version)
+        guard_advance(trigger, to)
         self._lifecycle.transition(definition["status"], trigger, to)
         new = dict(definition)
         new["status"] = to

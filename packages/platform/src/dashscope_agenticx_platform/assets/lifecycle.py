@@ -143,3 +143,19 @@ def guard_revoke(revocation_reason: str | None) -> None:
     registry enforces the stop; this guard rejects a silent revoke)."""
     if not revocation_reason:
         raise PublishRejected("revocation_reason_required")
+
+
+# Sign-out transitions carry preconditions the frozen edge table cannot
+# express (PublishFacts / a revocation reason). The generic advance() path
+# validates only from/trigger/to, so it must never reach these states —
+# publish()/revoke() are the sole controlled sign-out paths.
+GATED_TRIGGERS = frozenset({"publish", "revoke", "source_revoked"})
+GATED_STATES = frozenset({"PUBLISHED", "REVOKED"})
+
+
+def guard_advance(trigger: str, to: str) -> None:
+    """Reject a generic advance into a gated sign-out state/trigger."""
+    if trigger in GATED_TRIGGERS or to in GATED_STATES:
+        if to == "PUBLISHED" or trigger == "publish":
+            raise PublishRejected("use_publish_path")
+        raise PublishRejected("use_revoke_path")
