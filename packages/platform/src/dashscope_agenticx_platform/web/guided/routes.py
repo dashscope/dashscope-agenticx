@@ -27,6 +27,7 @@ from ...assets.lifecycle import (
     guard_publish,
     plan_rollback,
 )
+from ...business import OperationUnknown, ReceiptExpired
 from ...contracts.errors import ContractError
 from ...experts.registry import ExpertRejected
 from ...learning.admission import LearningRejected
@@ -38,7 +39,7 @@ from ..authorization import (
     authorize,
     denial_error,
 )
-from ..dto import ErrorModel, content_digest
+from ..dto import ErrorModel, WebRejected, content_digest
 from ..navigation import navigation_for_session
 from ..session import Session
 from .accounts import guided_accounts
@@ -66,7 +67,13 @@ from .ticket_agent import (
     seed_execution_ref,
     ticket_seed,
 )
-from .worker import APPROVAL_TTL_SECONDS, _audit, _now
+from .worker import (
+    ACCEPTANCE_RULE_VERSION,
+    APPROVAL_TTL_SECONDS,
+    BUSINESS_DOMAIN,
+    _audit,
+    _now,
+)
 
 DISCLOSURE = (
     "本地企业引导试用：真实 Runtime + 可运行的参考治理 + 合成宿主。"
@@ -216,6 +223,19 @@ class CandidateReview(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     approve: bool
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class FaultToggle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lose_response: bool
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class TaskReconcile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     idempotency_key: str = Field(min_length=1, max_length=128)
 
 
@@ -1434,6 +1454,206 @@ class GuidedBff:
                 )
         return _submit_response(outcome, cid)
 
+    async def set_fault(self, request: Request, body: FaultToggle):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_admin_fault",
+            ActionContext(
+                resource="governance",
+                action="update",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        actor = session.actor["actor_id"]
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest({"lose_response": body.lose_response})
+        ledger = ctx.submit_ledgers["guided_admin_fault"]
+        async with Tx(ctx.scope) as uow:
+            outcome = ledger.submit(
+                uow,
+                key,
+                digest,
+                response={
+                    "lose_response": body.lose_response,
+                    "demo_fault_injection": True,
+                },
+            )
+            if outcome.status == "COMMITTED":
+                uow.stage(
+                    lambda: ctx.fault.__setitem__(
+                        "lose_response",
+                        body.lose_response,
+                    ),
+                )
+                _audit(
+                    ctx,
+                    uow,
+                    event_type="fault_injected",
+                    actor_id=actor,
+                    actor_type="human",
+                    idempotency_key=f"fault_injected:{key}",
+                    detail_ref=(
+                        f"admin://fault/lose_response/{body.lose_response}"
+                    ),
+                )
+        return _submit_response(outcome, cid)
+
+    async def reconcile_task(
+        self,
+        request: Request,
+        task_id: str,
+        body: TaskReconcile,
+    ):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        task = ctx.tasks.get_task(task_id)
+        actor = session.actor["actor_id"]
+        # Owner or reconciliation_read; a foreign task reads as missing.
+        if task is None or (
+            task["actor_id"] != actor
+            and "reconciliation_read" not in session.capabilities
+        ):
+            raise HTTPException(404, "task_not_found")
+        denied = self._guard(
+            session,
+            "guided_reconcile_task",
+            ActionContext(
+                resource="task",
+                action="reconcile_read",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        run = next(r for r in ctx.runs.list_runs() if r["task_id"] == task_id)
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest({"task_id": task_id})
+        ledger = ctx.submit_ledgers["guided_reconcile_task"]
+        try:
+            async with Tx(ctx.scope) as uow:
+                outcome = ledger.submit(
+                    uow,
+                    key,
+                    digest,
+                    response={"task_id": task_id, "state": "SUCCEEDED"},
+                )
+                if outcome.status == "COMMITTED":
+                    if run["state"] != "NEEDS_RECONCILIATION":
+                        raise WebRejected("task_not_reconcilable")
+                    intent = ctx.intents[task_id]
+                    action = ctx.actions.get_action(intent["action_id"])
+                    claim = ctx.claims.get_claim(
+                        action["dispatch_claim_ref"],
+                    )
+                    operation_id = intent["operation_id"]
+                    # Same operation_id only — never a replay.
+                    ctx.business.reconcile(
+                        uow,
+                        action["action_id"],
+                        fencing_token=action["fencing_token"],
+                        domain=BUSINESS_DOMAIN,
+                        operation_id=operation_id,
+                        now=_now(),
+                        valid_until=intent["receipt_valid_until"],
+                    )
+                    ctx.claims.reconcile_sent(
+                        uow,
+                        claim["claim_id"],
+                        fencing_token=claim["fencing_token"],
+                    )
+                    observed = ctx.read_target.query(intent["ticket_id"])
+                    record = ctx.ledger.get(BUSINESS_DOMAIN, operation_id)
+                    verified = (
+                        observed is not None
+                        and observed["owner_team"] == intent["to_team"]
+                        and observed["version"]
+                        == intent["expected_version"] + 1
+                        and record is not None
+                        and record["receipt"]["operation_id"] == operation_id
+                    )
+                    result_ref = (
+                        f"obj://{BUSINESS_DOMAIN}/{operation_id}/result"
+                    )
+                    receipt_ref = (
+                        f"obj://{BUSINESS_DOMAIN}/{operation_id}/receipt"
+                    )
+
+                    def attach(new: dict) -> None:
+                        new["acceptance"] = ctx.acceptance.project(
+                            new,
+                            verified=verified,
+                            artifact_ref=result_ref,
+                            receipt_ref=receipt_ref,
+                            rule_version=ACCEPTANCE_RULE_VERSION,
+                        )
+
+                    ctx.runs.advance(
+                        uow,
+                        run["run_id"],
+                        "reconciliation_confirmed_success",
+                        "SUCCEEDED",
+                        expected_revision=run["revision"],
+                        fencing_token=run["fencing_token"],
+                        mutate=attach,
+                    )
+                    ctx.tasks.record_verification(
+                        uow,
+                        task_id,
+                        accepted=verified,
+                        expected_revision=task["revision"],
+                    )
+                    ctx.flow.complete(uow, intent["suspension_id"])
+                    _audit(
+                        ctx,
+                        uow,
+                        event_type="dispatch_reconciled",
+                        actor_id=actor,
+                        actor_type="human",
+                        idempotency_key=(
+                            f"dispatch_reconciled:{run['run_id']}"
+                        ),
+                        task_id=task_id,
+                        run_id=run["run_id"],
+                        action_ref=action["action_id"],
+                        decision="ALLOW" if verified else "DENY",
+                        detail_ref=receipt_ref,
+                    )
+        except WebRejected:
+            ledger.release(key)
+            return _error(
+                409,
+                "conflict",
+                "Only an unknown-outcome task can reconcile.",
+                cid,
+            )
+        except ReceiptExpired:
+            ledger.release(key)
+            return _error(
+                409,
+                "receipt_expired",
+                "The receipt window passed; no replay.",
+                cid,
+            )
+        except OperationUnknown:
+            ledger.release(key)
+            return _error(
+                409,
+                "operation_unknown",
+                "Lookup miss; the outcome stays unknown.",
+                cid,
+            )
+        return _submit_response(outcome, cid)
+
 
 def create_guided_router(
     state: GuidedState,
@@ -1462,6 +1682,11 @@ def create_guided_router(
         status_code=201,
     )
     router.add_api_route(
+        "/tasks/{task_id}/reconcile",
+        bff.reconcile_task,
+        methods=["POST"],
+    )
+    router.add_api_route(
         "/approvals",
         bff.list_approvals,
         methods=["GET"],
@@ -1475,6 +1700,11 @@ def create_guided_router(
     router.add_api_route(
         "/admin/concurrency",
         bff.set_concurrency,
+        methods=["POST"],
+    )
+    router.add_api_route(
+        "/admin/fault",
+        bff.set_fault,
         methods=["POST"],
     )
     router.add_api_route(

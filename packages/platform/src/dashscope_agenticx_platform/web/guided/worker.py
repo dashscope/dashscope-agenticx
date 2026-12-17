@@ -36,6 +36,7 @@ APPROVAL_TTL_SECONDS = 300
 LEASE_SECONDS = 60
 AGENT_TIMEOUT_SECONDS = 30
 GRANT_TTL_SECONDS = 120
+RECEIPT_WINDOW_SECONDS = 300
 BUSINESS_DOMAIN = "tickets"
 ACCEPTANCE_RULE_VERSION = "acceptance-v1"
 
@@ -704,6 +705,12 @@ class GuidedWorker:
                     action["action_id"],
                     intent["claim_id"],
                     fencing_token=action["fencing_token"],
+                )
+                uow.stage(
+                    lambda: ctx.intents[task["task_id"]].__setitem__(
+                        "receipt_valid_until",
+                        _later(RECEIPT_WINDOW_SECONDS),
+                    ),
                 )
                 ctx.runs.advance(
                     uow,
