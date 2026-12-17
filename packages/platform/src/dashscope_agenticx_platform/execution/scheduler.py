@@ -36,6 +36,16 @@ class RunScheduler:
     def scope(self) -> dict:
         return self._runs.scope
 
+    @property
+    def max_concurrent(self) -> int:
+        return self._max_concurrent
+
+    def set_max_concurrent(self, value: int) -> None:
+        """Set the admission cap (1..8); enforced at admit_and_claim."""
+        if not isinstance(value, int) or not 1 <= value <= 8:
+            raise ContractError("max_concurrent must be an int in [1, 8]")
+        self._max_concurrent = value
+
     def queued_runs(self) -> list[dict]:
         queued = [r for r in self._runs.list_runs() if r["state"] == "QUEUED"]
         return sorted(queued, key=lambda r: r["created_at"])

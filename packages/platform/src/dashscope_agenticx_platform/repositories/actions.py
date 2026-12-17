@@ -130,6 +130,15 @@ class ToolActionRepository(ScopedRepository):
             fencing_token=fencing_token,
         )
 
+    def cancel_before_claim(self, uow, action_id, *, fencing_token) -> dict:
+        return self._move(
+            uow,
+            action_id,
+            "cancel_before_claim",
+            "CANCELLED",
+            fencing_token=fencing_token,
+        )
+
     def sender_claim(
         self,
         uow: InMemoryUnitOfWork,

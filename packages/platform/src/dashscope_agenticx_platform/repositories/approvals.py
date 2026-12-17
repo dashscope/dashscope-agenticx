@@ -193,3 +193,6 @@ class SuspensionRepository(ScopedRepository):
             "root_cancel|revocation",
             "CANCELLED",
         )
+
+    def list_suspensions(self) -> list[dict]:
+        return self._list()

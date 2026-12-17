@@ -141,6 +141,43 @@ class TaskRepository(ScopedRepository):
             expected_revision=expected_revision,
         )
 
+    def record_verification(
+        self,
+        uow: InMemoryUnitOfWork,
+        task_id: str,
+        *,
+        accepted: bool,
+        expected_revision: int,
+    ) -> dict:
+        """Trusted-verifier outcome over the frozen verification edges."""
+        trigger, to = (
+            ("verification_accepted", "VERIFIED")
+            if accepted
+            else ("verification_rejected", "VERIFICATION_FAILED")
+        )
+        return self._transition(
+            uow,
+            task_id,
+            trigger,
+            to,
+            expected_revision=expected_revision,
+        )
+
+    def cancel(
+        self,
+        uow: InMemoryUnitOfWork,
+        task_id: str,
+        *,
+        expected_revision: int,
+    ) -> dict:
+        return self._transition(
+            uow,
+            task_id,
+            "root_cancel",
+            "CANCELLED",
+            expected_revision=expected_revision,
+        )
+
     def list_tasks(self) -> list[dict]:
         return self._list()
 
