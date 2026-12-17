@@ -4,6 +4,8 @@
 # pylint: disable=redefined-outer-name
 from __future__ import annotations
 
+import time
+
 import pytest
 from dashscope_agenticx_platform.contracts.dto import RunContext
 from dashscope_agenticx_platform.web.guided.ticket_agent import (
@@ -11,6 +13,10 @@ from dashscope_agenticx_platform.web.guided.ticket_agent import (
     EXPERT_VERSION,
     ticket_seed,
 )
+from dashscope_agenticx_platform.web.preview import create_preview_app
+from fastapi.testclient import TestClient
+
+HEADERS = {"X-AgenticX-Preview": "1"}
 
 
 @pytest.fixture(autouse=True)
@@ -54,3 +60,67 @@ def make_run_context():
         )
 
     return _make
+
+
+@pytest.fixture
+def app():
+    return create_preview_app()
+
+
+@pytest.fixture
+def client(app):
+    with TestClient(app, base_url="http://127.0.0.1") as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def guided(app):
+    return app.state.guided
+
+
+@pytest.fixture
+def login(client):
+    def _login(username):
+        response = client.post(
+            "/api/login",
+            headers=HEADERS,
+            json={"username": username, "password": "demo-only"},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    return _login
+
+
+@pytest.fixture
+def submit_read(client):
+    def _submit(ticket_id, key):
+        response = client.post(
+            "/api/guided/tasks",
+            headers=HEADERS,
+            json={
+                "scenario": "ownership_check",
+                "ticket_id": ticket_id,
+                "idempotency_key": key,
+            },
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return _submit
+
+
+@pytest.fixture
+def wait_state(client):
+    def _wait(task_id, states, *, timeout=15.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            response = client.get(f"/api/guided/tasks/{task_id}")
+            assert response.status_code == 200, response.text
+            view = response.json()
+            if view["business_state"] in states:
+                return view
+            time.sleep(0.05)
+        raise AssertionError(f"{task_id} never reached {states}")
+
+    return _wait

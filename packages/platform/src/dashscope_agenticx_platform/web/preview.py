@@ -22,10 +22,15 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .guided.accounts import account_claims, guided_accounts
+from .guided.composition import GuidedState
+from .guided.routes import create_guided_router
+from .guided.worker import GuidedWorker
 from .preview_agent import USER_TASK, run_preview_agent
 from .session import Session, establish_session
 
 ACCOUNTS = {"north-demo": "north", "south-demo": "south"}
+GUIDED_ACCOUNTS = guided_accounts()
 DEMO_PASSWORD = "demo-only"
 COOKIE = "agenticx_preview_session"
 MAX_AGE = 3600
@@ -84,26 +89,31 @@ class PreviewState:
         self.queue: asyncio.Queue[PreviewRun] = asyncio.Queue(maxsize=8)
 
     def login(self, token: str, credentials: Login) -> Session:
+        account = GUIDED_ACCOUNTS.get(credentials.username)
         tenant = ACCOUNTS.get(credentials.username)
         valid_password = hmac.compare_digest(
             credentials.password.encode(),
             DEMO_PASSWORD.encode(),
         )
-        if not tenant or not valid_password:
+        if (account is None and tenant is None) or not valid_password:
             raise HTTPException(401, "invalid_credentials")
         now = time.monotonic()
         self.sessions = {k: v for k, v in self.sessions.items() if now < v[0]}
         if len(self.sessions) >= MAX_SESSIONS:
             self.sessions.pop(next(iter(self.sessions)))
-        session = establish_session(
-            {
+        if account is not None:
+            claims = account_claims(account)
+        else:
+            claims = {
                 "deployment_id": "preview",
                 "tenant_id": tenant,
                 "workspace_id": f"{tenant}-ops",
                 "actor_type": "human",
                 "sub": credentials.username,
                 "roles": ["MEMBER"],
-            },
+            }
+        session = establish_session(
+            claims,
             verified=True,
             source="gateway",  # Claims are constructed here after demo login.
             session_id=uuid4().hex,
@@ -155,15 +165,24 @@ class PreviewState:
 
 def create_preview_app() -> FastAPI:
     state = PreviewState()
+    guided = GuidedState()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        await guided.pin_catalog()
         worker = asyncio.create_task(state.worker())
+        guided_worker = GuidedWorker(guided)
+        guided_loop = asyncio.create_task(guided_worker.run())
         try:
             yield
         finally:
+            guided_worker.stop()
             worker.cancel()
-            await asyncio.gather(worker, return_exceptions=True)
+            await asyncio.gather(
+                worker,
+                guided_loop,
+                return_exceptions=True,
+            )
 
     app = FastAPI(
         lifespan=lifespan,
@@ -175,6 +194,7 @@ def create_preview_app() -> FastAPI:
         TrustedHostMiddleware,
         allowed_hosts=["127.0.0.1", "localhost"],
     )
+    app.state.guided = guided
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(
@@ -212,13 +232,24 @@ def create_preview_app() -> FastAPI:
             raise HTTPException(401, "login_required")
         return entry[1]
 
+    app.include_router(create_guided_router(guided, authenticate))
+
     @app.get("/")
     async def index():
         return FileResponse(ASSETS / "index.html")
 
+    @app.get("/guided")
+    async def guided_page():
+        return FileResponse(ASSETS / "guided.html")
+
     @app.get("/assets/{name}")
     async def asset(name: str):
-        if name not in {"preview.css", "preview.js"}:
+        if name not in {
+            "preview.css",
+            "preview.js",
+            "guided.css",
+            "guided.js",
+        }:
             raise HTTPException(404, "not_found")
         return FileResponse(ASSETS / name)
 
