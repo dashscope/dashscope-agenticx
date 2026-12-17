@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """T09 reference business targets + OperationLedger (M3-A, infra-free)."""
 
+from .dispatch_target import DispatchWriteTarget
 from .ledger import (
     CompensationConflict,
     IdempotencyConflict,
@@ -19,6 +20,7 @@ from .targets import (
 
 __all__ = [
     "CompensationConflict",
+    "DispatchWriteTarget",
     "IdempotencyConflict",
     "IrreversibleSideEffect",
     "OperationLedger",
