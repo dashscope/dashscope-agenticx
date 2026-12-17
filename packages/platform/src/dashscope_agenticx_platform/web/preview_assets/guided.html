@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>AgenticX · 企业引导试用</title>
+    <link rel="stylesheet" href="/assets/preview.css">
+    <link rel="stylesheet" href="/assets/guided.css">
+    <script defer src="/assets/guided.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="frame bar-content">
+        <div class="brand"><span class="brand-icon" aria-hidden="true">A</span> AgenticX <span class="brand-sub">企业引导试用</span></div>
+        <div class="bar-links"><a href="/">快速对账预览</a><span class="badge">本地预览</span></div>
+      </div>
+    </header>
+    <main class="frame">
+      <p id="disclosure" class="disclosure">本地企业引导试用：真实 Runtime + 可运行的参考治理 + 合成宿主。内存记录重启即失；离线 Provider；参考环境非强沙箱；无云 Token/费用。</p>
+
+      <section id="login" class="signin" aria-labelledby="login-title" hidden>
+        <div class="intro">
+          <p class="eyebrow">GUIDED ENTERPRISE TRIAL</p>
+          <h1 id="login-title">核对证据 → 审批 →<br>唯一发送 → 业务回执。</h1>
+          <p>双租户、五类角色与一个 Worker 服务身份。每一步业务状态都由权威记录派生，拒绝与取消零写入。</p>
+          <div class="steps"><span>只读核对</span><span>建议（未写入）</span><span>审批</span><span>回执验收</span></div>
+        </div>
+        <div class="card login-card">
+          <h2>选择租户与角色</h2>
+          <p class="muted">点击快捷账号填入表单，再点击登录。角色切换即重新登录。</p>
+          <h3>北区租户 north</h3>
+          <div class="accounts" id="accounts-north">
+            <button type="button" data-account="north-employee"><b>员工</b><span>north-employee</span></button>
+            <button type="button" data-account="north-employee2"><b>员工二号</b><span>north-employee2</span></button>
+            <button type="button" data-account="north-approver"><b>审批人</b><span>north-approver</span></button>
+            <button type="button" data-account="north-admin"><b>管理员</b><span>north-admin</span></button>
+            <button type="button" data-account="north-auditor"><b>审计员</b><span>north-auditor</span></button>
+            <button type="button" data-account="north-developer"><b>开发者</b><span>north-developer</span></button>
+          </div>
+          <h3>南区租户 south</h3>
+          <div class="accounts" id="accounts-south">
+            <button type="button" data-account="south-employee"><b>员工</b><span>south-employee</span></button>
+            <button type="button" data-account="south-employee2"><b>员工二号</b><span>south-employee2</span></button>
+            <button type="button" data-account="south-approver"><b>审批人</b><span>south-approver</span></button>
+            <button type="button" data-account="south-admin"><b>管理员</b><span>south-admin</span></button>
+            <button type="button" data-account="south-auditor"><b>审计员</b><span>south-auditor</span></button>
+            <button type="button" data-account="south-developer"><b>开发者</b><span>south-developer</span></button>
+          </div>
+          <form id="login-form" method="post" action="/api/login">
+            <label for="username">用户名</label>
+            <input id="username" name="username" autocomplete="username" maxlength="64" required>
+            <label for="password">演示密码</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+            <button class="primary" type="submit">登录引导试用</button>
+            <p class="error" id="login-error" role="alert" hidden></p>
+          </form>
+          <p class="fine">演示密码均为 <code>demo-only</code>。请勿输入真实凭据。</p>
+        </div>
+      </section>
+
+      <section id="workspace" aria-labelledby="workspace-title" hidden>
+        <div class="workspace-heading">
+          <div><p class="eyebrow">GUIDED / 本地预览</p><h1 id="workspace-title">引导工作台</h1></div>
+          <div class="identity"><b id="persona"></b><code id="actor"></code><button id="switch-role" type="button">切换角色</button><button id="logout" type="button">退出登录</button></div>
+        </div>
+        <nav id="nav-hints" class="nav-hints" aria-label="服务端派生的可用入口"></nav>
+        <p class="error" id="workspace-error" role="alert" hidden></p>
+
+        <section id="panel-tasks" hidden>
+          <div class="scenario card">
+            <div>
+              <p class="eyebrow">入口 01 · 只读核对</p>
+              <h2>工单归属核对（ownership_check）</h2>
+              <p class="muted">两个归属来源一致 → 建议派发；冲突 → 建议转人工，永不派发。只读任务不产生业务回执。</p>
+            </div>
+            <form id="create-form" class="inline-form">
+              <label for="ticket">工单</label>
+              <select id="ticket" name="ticket"></select>
+              <label for="create-key">幂等键</label>
+              <input id="create-key" name="create-key" maxlength="128" required>
+              <button class="primary" type="submit">提交核对任务</button>
+            </form>
+          </div>
+          <div class="run-grid">
+            <aside class="card history" aria-labelledby="history-title">
+              <h2 id="history-title">我的任务</h2>
+              <p class="muted" id="history-empty">还没有任务。</p>
+              <ul id="task-list"></ul>
+            </aside>
+            <section class="card result" aria-labelledby="result-title">
+              <div class="result-heading"><h2 id="result-title">任务详情</h2><span id="task-badge" class="badge" hidden></span></div>
+              <p class="muted" id="detail-empty">提交核对任务后，业务状态会出现在这里。</p>
+              <div id="task-detail" hidden>
+                <p class="fine" id="task-id"></p>
+                <p id="task-queue" class="queue" hidden></p>
+                <p id="task-advice" class="acceptance" hidden></p>
+                <p id="task-withheld" class="fine" hidden></p>
+                <form id="dispatch-form" class="inline-form" hidden>
+                  <label for="to-team">目标团队</label>
+                  <input id="to-team" name="to-team" maxlength="64" value="team-b" required>
+                  <label for="expected-version">期望版本</label>
+                  <input id="expected-version" name="expected-version" type="number" min="1" value="1" required>
+                  <label for="dispatch-key">幂等键</label>
+                  <input id="dispatch-key" name="dispatch-key" maxlength="128" required>
+                  <button class="primary" type="submit">申请派发（需审批）</button>
+                </form>
+                <p id="task-acceptance" class="acceptance" hidden></p>
+                <p id="task-summary" class="muted" hidden></p>
+                <details id="task-evidence">
+                  <summary>执行证据（引用折叠）</summary>
+                  <dl id="evidence-list"></dl>
+                </details>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section id="panel-approvals" class="card panel" aria-labelledby="approvals-title" hidden>
+          <h2 id="approvals-title">审批收件箱</h2>
+          <p class="muted">职责分离：发起人不能自批。审批绑定参数摘要、对象版本与现行政策；过期或撤权后必须重新申请。</p>
+          <p class="muted" id="approvals-empty">暂无审批。</p>
+          <ul id="approval-list"></ul>
+        </section>
+
+        <section id="panel-audit" class="card panel" aria-labelledby="audit-title" hidden>
+          <h2 id="audit-title">脱敏审计时间线</h2>
+          <form id="audit-form" class="inline-form">
+            <label for="audit-task">按任务过滤（可选）</label>
+            <input id="audit-task" name="audit-task" maxlength="128" placeholder="task-…">
+            <button type="submit">查询</button>
+          </form>
+          <p class="muted" id="audit-empty">暂无审计记录。</p>
+          <ol id="audit-list"></ol>
+        </section>
+
+        <section id="panel-governance" class="card panel" aria-labelledby="governance-title" hidden>
+          <h2 id="governance-title">治理面板</h2>
+          <p class="muted" id="governance-note">并发上限、候选发布/回退、故障注入与对账、固定程序与出口预检面板随批次 B 上线；当前角色可用入口见上方服务端导航。管理员不默认持有任何独立能力（body_read 等需显式授予）。</p>
+        </section>
+
+        <details class="card panel integrate" id="panel-integrate">
+          <summary>入口 03 · 接入我的系统（最小集成清单）</summary>
+          <div class="integrate-body">
+            <p class="muted">本演示仅回环 127.0.0.1，无公网入口；接口经冻结 Schema 校验但非正式签出（目录 <code>guided-preview-demo</code>）。</p>
+            <h3>可复用的真实守卫</h3>
+            <ul class="checklist">
+              <li>authorize：AuthorizationMatrix 前置评估（职责分离 / 独立能力 / 统一拒绝）</li>
+              <li>IdempotencyLedger：幂等前置 + Task/Run 同一 UoW</li>
+              <li>UniqueSender + GrantAuthority：jti 单次、绑定复核、唯一发送</li>
+              <li>OperationLedger + BusinessReconciliation：按原 operation_id 对账，永不重放</li>
+            </ul>
+            <h3>待联调（客户试点批次 C）</h3>
+            <ul class="checklist gated">
+              <li>真实 IdP 组映射与生产会话</li>
+              <li>PG 持久化与迁移</li>
+              <li>生产 ASGI 入口与公网网关</li>
+              <li>云 Provider / Token / 计费</li>
+            </ul>
+          </div>
+        </details>
+      </section>
+      <footer>本地企业引导试用 · 合成宿主与合成数据 · 离线确定性 Provider · 内存记录重启即失 · 不调用外部模型、不产生云费用</footer>
+    </main>
+  </body>
+</html>

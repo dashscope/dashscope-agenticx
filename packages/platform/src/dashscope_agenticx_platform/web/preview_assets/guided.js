@@ -1,0 +1,445 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const PERSONAS = {
+  employee: "员工", employee2: "员工二号", approver: "审批人",
+  developer: "开发者", admin: "管理员", auditor: "审计员",
+};
+const NAV_LABELS = {
+  guided_me: "会话", guided_create_task: "提交只读核对",
+  guided_list_tasks: "我的任务", guided_task_detail: "任务详情",
+  guided_dispatch_apply: "申请派发", guided_list_approvals: "审批收件箱",
+  guided_decide_approval: "审批决定", guided_audit_timeline: "审计时间线",
+  create_task: "创建任务（生产形态参考）", list_tasks: "任务列表（生产形态参考）",
+};
+const ACTIVE_STATES = new Set(["queued", "executing", "dispatching", "awaiting_approval"]);
+const TICKETS = [
+  ["001", "归属一致 · 建议派发"],
+  ["002", "归属冲突 · 建议转人工"],
+  ["003", "候选评测保留（批次 B）"],
+];
+const PANELS = ["panel-tasks", "panel-approvals", "panel-audit", "panel-governance"];
+
+let me = null;
+let currentTask = null;
+let viewVersion = 0;
+let refreshTimer;
+let auditFilter = "";
+
+class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.message ?? String(status));
+    this.status = status;
+    this.body = body;
+  }
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {"X-AgenticX-Preview": "1", ...options.headers},
+  });
+  if (!response.ok) {
+    let body = null;
+    try { body = await response.json(); } catch { body = null; }
+    throw new ApiError(response.status, body);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+function message(id, text = "") {
+  $(id).textContent = text;
+  $(id).hidden = !text;
+}
+
+function newKey() {
+  return globalThis.crypto?.randomUUID?.()
+    ?? `k-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function showLogin() {
+  viewVersion += 1;
+  clearTimeout(refreshTimer);
+  me = null;
+  currentTask = null;
+  auditFilter = "";
+  $("task-list").replaceChildren();
+  $("approval-list").replaceChildren();
+  $("audit-list").replaceChildren();
+  $("nav-hints").replaceChildren();
+  $("task-detail").hidden = true;
+  $("task-badge").hidden = true;
+  $("detail-empty").hidden = false;
+  $("history-empty").hidden = false;
+  message("workspace-error");
+  message("login-error");
+  $("workspace").hidden = true;
+  $("login").hidden = false;
+}
+
+function showWorkspace(data) {
+  viewVersion += 1;
+  me = data;
+  currentTask = null;
+  $("login").hidden = true;
+  $("workspace").hidden = false;
+  const tenant = data.session.scope.tenant_id;
+  $("persona").textContent = `${PERSONAS[data.persona] ?? data.persona} · ${tenant}`;
+  $("actor").textContent = `${data.session.actor_id} / ${data.session.scope.workspace_id}`;
+  $("disclosure").textContent = data.disclosure;
+  $("nav-hints").replaceChildren(...data.navigation.map((item) => {
+    const chip = document.createElement("span");
+    chip.textContent = NAV_LABELS[item.name] ?? item.name;
+    chip.title = `${item.method} ${item.path}`;
+    return chip;
+  }));
+  const panel = data.persona === "approver" ? "panel-approvals"
+    : data.persona === "auditor" ? "panel-audit"
+    : ["admin", "developer"].includes(data.persona) ? "panel-governance"
+    : "panel-tasks";
+  for (const id of PANELS) $(id).hidden = id !== panel;
+  const prefix = tenant === "north" ? "N" : "S";
+  $("ticket").replaceChildren(...TICKETS.map(([suffix, note]) => {
+    const option = document.createElement("option");
+    option.value = `TK-${prefix}-${suffix}`;
+    option.textContent = `TK-${prefix}-${suffix} · ${note}`;
+    return option;
+  }));
+  $("create-key").value = newKey();
+  $("dispatch-key").value = newKey();
+  $("audit-task").value = "";
+  message("workspace-error");
+  void refresh();
+}
+
+function renderTaskList(items) {
+  $("task-list").replaceChildren(...items.map((task) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-current", String(task.task_id === currentTask));
+    const line = document.createElement("span");
+    line.className = "task-line";
+    const label = document.createElement("b");
+    label.textContent = task.label;
+    const kind = document.createElement("span");
+    kind.textContent = task.kind === "business" ? "只读核对" : "派发写入";
+    line.append(label, kind);
+    const sub = document.createElement("span");
+    sub.className = "task-sub";
+    sub.textContent = `${task.task_id.slice(0, 13)}… · ${task.created_at}`;
+    button.append(line, sub);
+    button.addEventListener("click", () => selectTask(task.task_id));
+    item.append(button);
+    return item;
+  }));
+}
+
+function renderTask(view) {
+  $("detail-empty").hidden = true;
+  $("task-detail").hidden = false;
+  const badge = $("task-badge");
+  badge.hidden = false;
+  badge.textContent = view.label;
+  badge.dataset.state = view.business_state;
+  $("task-id").textContent = `任务 ${view.task_id} · 运行 ${view.run_id}`;
+  const queue = view.queue;
+  $("task-queue").hidden = !queue;
+  if (queue) {
+    $("task-queue").textContent = queue.code === "concurrency_cap"
+      ? `排队中：并发上限 ${queue.running}/${queue.max_concurrent} · 位次 ${queue.position}`
+      : `排队中：公平队列 · 位次 ${queue.position}`;
+  }
+  const advice = view.advice;
+  $("task-advice").hidden = !advice;
+  if (advice) {
+    $("task-advice").dataset.state = advice.recommendation;
+    $("task-advice").textContent = advice.recommendation === "dispatch"
+      ? `建议：派发到 ${advice.to_team}（未写入，需审批）`
+      : "建议：转人工处理（证据冲突，永不派发）";
+  }
+  $("task-withheld").hidden = view.withheld.length === 0;
+  if (view.withheld.length > 0) {
+    $("task-withheld").textContent = `正文按能力扣留：${view.withheld.join("、")}`;
+  }
+  const canApply = view.business_state === "advice_dispatch";
+  $("dispatch-form").hidden = !canApply;
+  if (canApply && !$("dispatch-key").value) $("dispatch-key").value = newKey();
+  const acceptance = view.acceptance;
+  $("task-acceptance").hidden = !acceptance;
+  if (acceptance) {
+    $("task-acceptance").dataset.state = acceptance.acceptance_state;
+    $("task-acceptance").textContent = `业务验收：${acceptance.acceptance_state}`
+      + (acceptance.receipt_ref ? ` · 回执 ${acceptance.receipt_ref}` : "");
+  }
+  const summary = view.summary;
+  $("task-summary").hidden = !summary;
+  if (summary) {
+    $("task-summary").textContent = `执行摘要：${summary.message}`
+      + `（执行核验${summary.success ? "通过" : "未通过"}；不等于业务验收）`;
+  }
+  $("evidence-list").replaceChildren(...Object.entries(view.evidence).flatMap(([key, value]) => {
+    const dt = document.createElement("dt");
+    dt.textContent = key;
+    const dd = document.createElement("dd");
+    dd.textContent = value ?? "无";
+    return [dt, dd];
+  }));
+}
+
+function selectTask(id) {
+  viewVersion += 1;
+  currentTask = id;
+  void refresh();
+}
+
+async function refreshTasks(version) {
+  const data = await api("/api/guided/tasks");
+  if (version !== viewVersion) return;
+  const items = data.items;
+  $("history-empty").hidden = items.length > 0;
+  if (!items.some((task) => task.task_id === currentTask)) {
+    currentTask = items[0]?.task_id ?? null;
+  }
+  renderTaskList(items);
+  if (!currentTask) {
+    $("task-detail").hidden = true;
+    $("task-badge").hidden = true;
+    $("detail-empty").hidden = false;
+    return;
+  }
+  const view = await api(`/api/guided/tasks/${encodeURIComponent(currentTask)}`);
+  if (version !== viewVersion) return;
+  renderTask(view);
+  if (items.some((task) => ACTIVE_STATES.has(task.business_state))) {
+    refreshTimer = setTimeout(refresh, 500);
+  }
+}
+
+function renderApprovals(items) {
+  $("approval-list").replaceChildren(...items.map((approval) => {
+    const item = document.createElement("li");
+    const head = document.createElement("div");
+    head.className = "approval-head";
+    const title = document.createElement("b");
+    title.textContent = `审批 ${approval.approval_id.slice(0, 16)}…`;
+    const state = document.createElement("span");
+    state.className = "badge";
+    state.textContent = approval.state;
+    head.append(title, state);
+    const params = document.createElement("p");
+    params.className = "approval-params";
+    params.textContent = approval.params
+      ? `工单 ${approval.params.ticket_id} → ${approval.params.to_team} · 期望版本 ${approval.params.expected_version} · ${approval.object_ref}`
+      : "参数引用缺失";
+    const meta = document.createElement("p");
+    meta.className = "audit-meta";
+    meta.textContent = `发起人 ${approval.requested_by}`
+      + (approval.decided_by ? ` · 决定人 ${approval.decided_by}` : "")
+      + ` · 失效 ${approval.expires_at}`;
+    item.append(head, params, meta);
+    if (approval.state === "REQUESTED") {
+      const actions = document.createElement("div");
+      actions.className = "approval-actions";
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "approve";
+      approve.textContent = "批准";
+      approve.addEventListener("click", () => decide(approval.approval_id, true, approve));
+      const deny = document.createElement("button");
+      deny.type = "button";
+      deny.className = "deny";
+      deny.textContent = "拒绝";
+      deny.addEventListener("click", () => decide(approval.approval_id, false, deny));
+      actions.append(approve, deny);
+      item.append(actions);
+    }
+    return item;
+  }));
+}
+
+async function refreshApprovals(version) {
+  const data = await api("/api/guided/approvals");
+  if (version !== viewVersion) return;
+  $("approvals-empty").hidden = data.items.length > 0;
+  renderApprovals(data.items);
+  refreshTimer = setTimeout(refresh, 500);
+}
+
+async function decide(approvalId, approve, button) {
+  button.disabled = true;
+  message("workspace-error");
+  const version = viewVersion;
+  try {
+    await api(`/api/guided/approvals/${encodeURIComponent(approvalId)}/decide`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({approve}),
+    });
+    if (version === viewVersion) void refresh();
+  } catch (error) {
+    if (version !== viewVersion) return;
+    if (error.status === 401) showLogin();
+    else message("workspace-error", error.body?.message ?? "审批决定失败。");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderAudit(items) {
+  $("audit-list").replaceChildren(...items.map((entry) => {
+    const item = document.createElement("li");
+    const line = document.createElement("div");
+    line.className = "audit-line";
+    const event = document.createElement("b");
+    event.textContent = entry.event_type;
+    const decision = document.createElement("span");
+    decision.className = "decision";
+    decision.dataset.decision = entry.decision;
+    decision.textContent = entry.decision;
+    const actor = document.createElement("span");
+    actor.textContent = `${entry.actor_id}（${entry.actor_type}）`;
+    line.append(event, decision, actor);
+    const meta = document.createElement("p");
+    meta.className = "audit-meta";
+    meta.textContent = `${entry.created_at ?? ""} · 任务 ${entry.task_id ?? "—"}`
+      + ` · 运行 ${entry.run_id ?? "—"} · 动作 ${entry.action_ref ?? "—"}`;
+    item.append(line, meta);
+    return item;
+  }));
+}
+
+async function refreshAudit(version) {
+  const query = auditFilter ? `?task_id=${encodeURIComponent(auditFilter)}` : "";
+  const data = await api(`/api/guided/audit${query}`);
+  if (version !== viewVersion) return;
+  $("audit-empty").hidden = data.items.length > 0;
+  renderAudit(data.items);
+  refreshTimer = setTimeout(refresh, 500);
+}
+
+async function refresh() {
+  clearTimeout(refreshTimer);
+  const version = viewVersion;
+  if (!me) return;
+  try {
+    if (me.persona === "approver") await refreshApprovals(version);
+    else if (me.persona === "auditor") await refreshAudit(version);
+    else if (["employee", "employee2"].includes(me.persona)) await refreshTasks(version);
+  } catch (error) {
+    if (version !== viewVersion) return;
+    if (error.status === 401) showLogin();
+    else message("workspace-error", error.body?.message ?? "无法读取本地服务，请确认服务仍在运行。");
+  }
+}
+
+for (const button of document.querySelectorAll("[data-account]")) {
+  button.addEventListener("click", () => {
+    $("username").value = button.dataset.account;
+    $("password").value = "demo-only";
+    $("login-form").querySelector("[type=submit]").focus();
+  });
+}
+
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("[type=submit]");
+  button.disabled = true;
+  message("login-error");
+  try {
+    await api("/api/login", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({username: $("username").value.trim(), password: $("password").value}),
+    });
+    $("password").value = "";
+    const data = await api("/api/guided/me");
+    showWorkspace(data);
+  } catch (error) {
+    message("login-error", error.status === 401 ? "演示账号或密码不正确。" : "无法登录本地服务。");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("logout").addEventListener("click", async () => {
+  try {
+    await api("/api/logout", {method: "POST"});
+    showLogin();
+  } catch {
+    message("workspace-error", "退出失败，请确认本地服务仍在运行。");
+  }
+});
+
+$("switch-role").addEventListener("click", () => showLogin());
+
+$("create-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("[type=submit]");
+  button.disabled = true;
+  message("workspace-error");
+  const version = viewVersion;
+  try {
+    const created = await api("/api/guided/tasks", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        scenario: "ownership_check",
+        ticket_id: $("ticket").value,
+        idempotency_key: $("create-key").value.trim(),
+      }),
+    });
+    if (version !== viewVersion) return;
+    $("create-key").value = newKey();
+    selectTask(created.task_id);
+  } catch (error) {
+    if (version !== viewVersion) return;
+    if (error.status === 401) showLogin();
+    else message("workspace-error", error.body?.message ?? "提交任务失败。");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("dispatch-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("[type=submit]");
+  button.disabled = true;
+  message("workspace-error");
+  const version = viewVersion;
+  try {
+    const applied = await api(
+      `/api/guided/tasks/${encodeURIComponent(currentTask)}/dispatch-apply`,
+      {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          idempotency_key: $("dispatch-key").value.trim(),
+          expected_version: Number($("expected-version").value),
+          params: {to_team: $("to-team").value.trim()},
+        }),
+      },
+    );
+    if (version !== viewVersion) return;
+    $("dispatch-key").value = newKey();
+    selectTask(applied.task_id);
+  } catch (error) {
+    if (version !== viewVersion) return;
+    if (error.status === 401) showLogin();
+    else message("workspace-error", error.body?.message ?? "申请派发失败。");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("audit-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  auditFilter = $("audit-task").value.trim();
+  viewVersion += 1;
+  void refresh();
+});
+
+api("/api/guided/me").then(showWorkspace).catch((error) => {
+  showLogin();
+  if (error.status !== 401) message("login-error", "无法连接本地服务。");
+});
