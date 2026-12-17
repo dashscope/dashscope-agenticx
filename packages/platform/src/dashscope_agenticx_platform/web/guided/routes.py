@@ -317,10 +317,11 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
             if action is not None and action["dispatch_claim_ref"]
             else None
         )
-        return task_view(
+        advice = (run.get("report") or {}).get("advice")
+        view = task_view(
             task,
             run,
-            advice=(run.get("report") or {}).get("advice"),
+            advice=advice,
             acceptance=run.get("acceptance"),
             action=action,
             claim=claim,
@@ -331,6 +332,21 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
             ),
             capabilities=session.capabilities,
         )
+        if view["business_state"] == "advice_dispatch" and advice is not None:
+            ticket_id = ctx.inputs[task["task_id"]]["ticket_id"]
+            # preview requires an expected_version; only current_version is
+            # read here so the form can pre-fill the live ticket version.
+            preview = ctx.dispatch_target.preview(
+                ticket_id,
+                to_team=advice["to_team"],
+                expected_version=1,
+            )
+            if preview is not None:
+                view["dispatch"] = {
+                    "current_version": preview["current_version"],
+                    "to_team": advice["to_team"],
+                }
+        return view
 
     def _own_task(
         self,

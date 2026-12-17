@@ -212,7 +212,10 @@ function renderTask(view) {
   }
   const canApply = view.business_state === "advice_dispatch";
   $("dispatch-form").hidden = !canApply;
-  if (canApply && !$("dispatch-key").value) $("dispatch-key").value = newKey();
+  if (canApply) {
+    if (!$("dispatch-key").value) $("dispatch-key").value = newKey();
+    if (view.dispatch) $("expected-version").value = view.dispatch.current_version;
+  }
   const canReconcile = view.business_state === "unknown";
   $("task-reconcile-form").hidden = !canReconcile;
   if (canReconcile && !$("task-reconcile-key").value) $("task-reconcile-key").value = newKey();

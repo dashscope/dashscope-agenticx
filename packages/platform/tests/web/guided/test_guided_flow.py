@@ -183,6 +183,33 @@ def test_version_drift_requires_new_application(
     assert response.json()["code"] == "version_conflict"
 
 
+def test_dispatch_view_prefills_live_ticket_version(
+    client,
+    guided,
+    login,
+    submit_read,
+    wait_state,
+):
+    login(EMPLOYEE)
+    first = submit_read("TK-N-001", "read-1")
+    view1 = wait_state(first["task_id"], {"advice_dispatch"})
+    assert view1["dispatch"] == {"current_version": 1, "to_team": "team-b"}
+    # The ticket advances (e.g. a prior dispatch committed) while a new
+    # application is prepared: the view must surface the live version so the
+    # form pre-fills it instead of a stale 1 that would 409 on submit.
+    guided.tenants["north"].tickets["TK-N-001"]["version"] = 2
+    second = submit_read("TK-N-001", "read-2")
+    view2 = wait_state(second["task_id"], {"advice_dispatch"})
+    assert view2["dispatch"]["current_version"] == 2
+    applied = apply_dispatch(
+        client,
+        second["task_id"],
+        key="d2",
+        expected_version=view2["dispatch"]["current_version"],
+    )
+    assert applied["task_id"]
+
+
 def test_denial_cancels_with_zero_writes(
     client,
     guided,
