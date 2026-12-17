@@ -1,0 +1,280 @@
+# -*- coding: utf-8 -*-
+"""Guided demo interface declarations, validated against the FROZEN schema.
+
+The guided command/query/list interfaces are host-authored (the frozen M0-D
+catalog has no approval-decide interface), validated with the frozen
+``Interface`` $def and pinned as the demo catalog ``guided-preview-demo``.
+The wave label is schema-required, NOT a contract sign-out. Frozen
+create_task/list_tasks are reused as-is as the canonical production-shaped
+reference (their /api/v1 paths stay customer-pilot gated).
+"""
+
+from __future__ import annotations
+
+from ...contracts.uow import InMemoryUnitOfWork
+from ..dto import WebRejected
+from ..snapshot import (
+    ContractSnapshot,
+    SnapshotRegistry,
+    contract_def_errors,
+    fixture_interface,
+    validate_catalog,
+)
+
+CATALOG_ID = "guided-preview-demo"
+_ERROR_MODEL_REF = "urn:agenticx:contract:common:core:1#/$defs/ErrorModel"
+_KEY_SCHEMA_REF = "urn:agenticx:contract:common:core:1#/$defs/IdempotencyKey"
+
+
+def _matrix(
+    resource: str,
+    action: str,
+    *,
+    purposes: tuple[str, ...] = ("business",),
+    capabilities: tuple[str, ...] = (),
+) -> dict:
+    return {
+        "allowed_subject_types": ["human"],
+        "service_identity_ref": None,
+        "tenant_workspace_enforced": True,
+        "resource": resource,
+        "action": action,
+        "purposes": list(purposes),
+        "approval_separation": {
+            "approver_cannot_be_requester": True,
+            "approval_binds_payload_digest": True,
+            "approval_expands_acl": False,
+        },
+        "independent_capabilities": list(capabilities),
+        "denial_policy": {
+            "non_sensitive_message": True,
+            "cross_tenant_details": False,
+            "body_content_in_message": False,
+            "details_ref_separately_authorized": True,
+            "existence_oracle": "uniform_denial",
+        },
+    }
+
+
+def _errors(*pairs: tuple[str, int]) -> list[dict]:
+    return [
+        {
+            "code": code,
+            "http_status": status,
+            "retryable": False,
+            "retry_condition": None,
+        }
+        for code, status in pairs
+    ]
+
+
+def _idempotency(domain: str) -> dict:
+    return {
+        "key_schema_ref": _KEY_SCHEMA_REF,
+        "generated_by": "caller",
+        "domain": domain,
+        "ttl_seconds": 86400,
+        "expired_key_behavior": "reject",
+        "same_key_different_payload": "conflict",
+        "concurrent_same_key": "single_winner_replay",
+    }
+
+
+def _pagination() -> dict:
+    return {
+        "cursor_based": True,
+        "max_page_size": 100,
+        "sort": [{"field": "created_at", "direction": "desc"}],
+        "filters": [{"field": "state", "operators": ["eq", "in"]}],
+    }
+
+
+def _interface(
+    name: str,
+    *,
+    description: str,
+    path: str,
+    method: str,
+    kind: str,
+    resource: str,
+    action: str,
+    purposes: tuple[str, ...] = ("business",),
+    capabilities: tuple[str, ...] = (),
+    domain: str | None = None,
+    errors: list[dict] | None = None,
+) -> dict:
+    return {
+        "name": name,
+        "description": description,
+        "wave": "API-A",
+        "path": path,
+        "method": method,
+        "interface_kind": kind,
+        "request_schema_ref": (
+            f"openapi://guided/{name}-request:1"
+            if method in {"POST", "PUT", "PATCH"}
+            else None
+        ),
+        "response_schema_ref": f"openapi://guided/{name}-response:1",
+        "error_model_ref": _ERROR_MODEL_REF,
+        "errors": errors or _errors(("denied", 403)),
+        "authorization": _matrix(
+            resource,
+            action,
+            purposes=purposes,
+            capabilities=capabilities,
+        ),
+        "pagination": _pagination() if kind == "list" else None,
+        "event_cursor": None,
+        "attachment_flow": None,
+        "idempotency": _idempotency(domain) if domain else None,
+        "retry": None,
+        "returns_safe_refs_only": False,
+    }
+
+
+def guided_interfaces() -> list[dict]:
+    """Host-authored guided declarations (frozen-schema validated)."""
+    return [
+        _interface(
+            "guided_me",
+            description="会话 + 角色导航（服务端派生，浏览器不供身份）。",
+            path="/api/guided/me",
+            method="GET",
+            kind="query",
+            resource="session",
+            action="read",
+        ),
+        _interface(
+            "guided_create_task",
+            description="提交只读核对任务（幂等前置，Task+Run 同一 UoW）。",
+            path="/api/guided/tasks",
+            method="POST",
+            kind="command",
+            resource="task",
+            action="create",
+            domain="guided-task-create",
+            errors=_errors(
+                ("denied", 403),
+                ("idempotency_conflict", 409),
+                ("expert_rejected", 409),
+            ),
+        ),
+        _interface(
+            "guided_list_tasks",
+            description="本人任务列表（同租户他人任务不可见）。",
+            path="/api/guided/tasks",
+            method="GET",
+            kind="list",
+            resource="task",
+            action="read",
+        ),
+        _interface(
+            "guided_task_detail",
+            description="任务详情：业务状态/证据/验收均由权威记录派生。",
+            path="/api/guided/tasks/{task_id}",
+            method="GET",
+            kind="query",
+            resource="task",
+            action="read",
+        ),
+        _interface(
+            "guided_dispatch_apply",
+            description="申请派发：预览重读 + 版本 CAS + 审批绑定。",
+            path="/api/guided/tasks/{task_id}/dispatch-apply",
+            method="POST",
+            kind="command",
+            resource="dispatch",
+            action="create",
+            domain="guided-dispatch-apply",
+            errors=_errors(
+                ("denied", 403),
+                ("not_found", 404),
+                ("manual_only", 409),
+                ("version_conflict", 409),
+                ("idempotency_conflict", 409),
+            ),
+        ),
+        _interface(
+            "guided_list_approvals",
+            description="审批收件箱（需 body_read 独立能力）。",
+            path="/api/guided/approvals",
+            method="GET",
+            kind="list",
+            resource="approval",
+            action="read",
+            capabilities=("body_read",),
+        ),
+        _interface(
+            "guided_decide_approval",
+            description="审批决定：职责分离 + 绑定校验 + 现行政策复核。",
+            path="/api/guided/approvals/{approval_id}/decide",
+            method="POST",
+            kind="command",
+            resource="approval",
+            action="approve",
+            capabilities=("body_read",),
+            domain="guided-approval-decide",
+            errors=_errors(("denied", 403), ("conflict", 409)),
+        ),
+        _interface(
+            "guided_audit_timeline",
+            description="脱敏审计时间线（需 reconciliation_read）。",
+            path="/api/guided/audit",
+            method="GET",
+            kind="list",
+            resource="audit",
+            action="read",
+            purposes=("business", "diagnostic"),
+            capabilities=("reconciliation_read",),
+        ),
+    ]
+
+
+def guided_catalog(*, revision: int = 1) -> dict:
+    interfaces = [
+        fixture_interface("API-A", "create_task"),
+        fixture_interface("API-A", "list_tasks"),
+        *guided_interfaces(),
+    ]
+    return {
+        "schema_version": 1,
+        "contract_id": "PlatformAPIContract",
+        "catalog_id": CATALOG_ID,
+        "revision": revision,
+        "delivery_wave": "API-A",
+        "interfaces": interfaces,
+    }
+
+
+def interface_errors(interface: dict) -> list[str]:
+    """Frozen-schema violations of one guided interface declaration."""
+    return contract_def_errors("Interface", interface)
+
+
+def pin_guided_snapshot(
+    uow: InMemoryUnitOfWork,
+    registry: SnapshotRegistry,
+    *,
+    revision: int = 1,
+) -> ContractSnapshot:
+    """Validate + pin the demo catalog (drift-guarded, not a sign-out)."""
+    catalog = guided_catalog(revision=revision)
+    for interface in catalog["interfaces"]:
+        errors = interface_errors(interface)
+        if errors:
+            raise WebRejected("guided_interface_schema_invalid")
+    validation = validate_catalog(catalog)
+    if not validation.valid:
+        raise WebRejected(validation.reason or "invalid_catalog")
+    return registry.pin(uow, catalog)
+
+
+__all__ = [
+    "CATALOG_ID",
+    "ContractSnapshot",
+    "guided_catalog",
+    "guided_interfaces",
+    "interface_errors",
+    "pin_guided_snapshot",
+]
