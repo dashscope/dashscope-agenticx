@@ -144,6 +144,13 @@ class Decide(BaseModel):
     approve: bool
 
 
+class ConcurrencyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_concurrent: int = Field(ge=1, le=8)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
 class GuidedBff:
     """Tenant-scoped BFF surface over the authoritative guided state."""
 
@@ -731,6 +738,55 @@ class GuidedBff:
             ),
         }
 
+    async def set_concurrency(
+        self,
+        request: Request,
+        body: ConcurrencyUpdate,
+    ):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_admin_concurrency",
+            ActionContext(
+                resource="governance",
+                action="update",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        actor = session.actor["actor_id"]
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest({"max_concurrent": body.max_concurrent})
+        ledger = ctx.submit_ledgers["guided_admin_concurrency"]
+        async with Tx(ctx.scope) as uow:
+            outcome = ledger.submit(
+                uow,
+                key,
+                digest,
+                response={"max_concurrent": body.max_concurrent},
+            )
+            if outcome.status == "COMMITTED":
+                uow.stage(
+                    lambda: ctx.scheduler.set_max_concurrent(
+                        body.max_concurrent,
+                    ),
+                )
+                _audit(
+                    ctx,
+                    uow,
+                    event_type="concurrency_changed",
+                    actor_id=actor,
+                    actor_type="human",
+                    idempotency_key=f"concurrency_changed:{key}",
+                    detail_ref=f"admin://concurrency/{body.max_concurrent}",
+                )
+        return _submit_response(outcome, cid)
+
 
 def create_guided_router(
     state: GuidedState,
@@ -769,4 +825,9 @@ def create_guided_router(
         methods=["POST"],
     )
     router.add_api_route("/audit", bff.audit, methods=["GET"])
+    router.add_api_route(
+        "/admin/concurrency",
+        bff.set_concurrency,
+        methods=["POST"],
+    )
     return router

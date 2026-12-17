@@ -70,6 +70,7 @@ def _audit(
     run_id: str | None = None,
     action_ref: str | None = None,
     decision: str = "ALLOW",
+    detail_ref: str | None = None,
 ) -> None:
     ctx.audit.record(
         uow,
@@ -85,6 +86,7 @@ def _audit(
         task_id=task_id,
         run_id=run_id,
         action_ref=action_ref,
+        detail_ref=detail_ref,
     )
 
 

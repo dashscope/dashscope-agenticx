@@ -228,6 +228,21 @@ def guided_interfaces() -> list[dict]:
             purposes=("business", "diagnostic"),
             capabilities=("reconciliation_read",),
         ),
+        _interface(
+            "guided_admin_concurrency",
+            description="并发上限调整（需 policy_change；强制点仍在准入）。",
+            path="/api/guided/admin/concurrency",
+            method="POST",
+            kind="command",
+            resource="governance",
+            action="update",
+            capabilities=("policy_change",),
+            domain="guided-admin-concurrency",
+            errors=_errors(
+                ("denied", 403),
+                ("idempotency_conflict", 409),
+            ),
+        ),
     ]
 
 

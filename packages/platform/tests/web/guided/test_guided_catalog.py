@@ -93,6 +93,7 @@ async def test_persona_navigation_visibility():
     assert "guided_decide_approval" not in employee
     assert "guided_list_approvals" not in employee
     assert "guided_audit_timeline" not in employee
+    assert "guided_admin_concurrency" not in employee
 
     approver = visible("approver")
     assert "guided_decide_approval" in approver
@@ -107,6 +108,8 @@ async def test_persona_navigation_visibility():
     admin = visible("admin")
     assert "guided_decide_approval" not in admin
     assert "guided_audit_timeline" not in admin
+    assert "guided_admin_concurrency" in admin
 
     developer = visible("developer")
     assert "guided_decide_approval" not in developer
+    assert "guided_admin_concurrency" not in developer
