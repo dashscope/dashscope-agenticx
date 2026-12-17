@@ -121,7 +121,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 \
 PYTHONPATH="$(pwd)/src:$(pwd)/packages/platform/src" \
 packages/platform/.venv/bin/python -m pytest -q packages/platform/tests \
   -p no:cacheprovider --confcutdir="$(pwd)" --rootdir="$(pwd)" -o asyncio_mode=auto
-# 期望：1939 passed / 78 skipped
+# 期望：2083 passed / 78 skipped（含企业引导试用新增；修复轮基线 1939，见 §5）
 
 # Core 回归（证 Core 未触碰）
 .venv/bin/python -m pytest -q tests/ut
@@ -131,3 +131,57 @@ packages/platform/.venv/bin/python -m pytest -q packages/platform/tests \
 CI：`.github/workflows/test.yml` 的 `platform-tests` job（py3.11/3.13）在 GitHub
 Actions 内 `pip install -e . -e "packages/platform[dev]"` 后跑同一平台套件；根 jobs
 不变。该 install 仅发生在 CI 环境，**不**推翻本机「不 install」约束。
+
+---
+
+## 5. 企业引导试用（本地 Web）交付 · measured(2026-12-17)
+
+在既有 loopback preview app 上接通 `/guided` 企业引导试用（快速对账 `/` 不变），
+把真实 Runtime + 可运行的参考治理 + 合成宿主接成可走查业务流。**未**新增依赖、
+**未**接真 infra、**未**改 Core/契约、**未** push/签出/发布/版本冻结。
+
+platform pytest 实测 **2083 passed / 78 skipped**（修复轮基线 1939 + 引导试用新增
+144，其中 `tests/web/guided/` 110 项 TestClient HTTP E2E，业务侧断言读
+`app.state.guided` 权威对象）；Core UT **3497/5** 不变（证 Core 未触碰）。每提交过
+pre-commit（black/flake8 ≤79、mypy、pylint、add-trailing-comma 全绿）。
+
+| 批 | 范围 | 提交 |
+| --- | --- | --- |
+| A1 | dispatch_target + business/__init__ + 单测 | `6cd5cef` |
+| A2 | fixtures + ticket_agent（seed/tools/离线 Provider/run）+ 单测 | `04a2eb0` |
+| A3 | accounts + catalog + projection（记录派生）+ 单测 | `9fe4b73` |
+| A4 | composition + 串行 Worker + scheduler setter + cap 单测 | `9a74058` |
+| A5 | routes + preview 接线 + flow/idempotency E2E | `13f9890` |
+| A6 | denials + session E2E | `15eb141` |
+| A7 | vanilla 前端 + index 链接 + assets 白名单 | `7b3eff5` |
+| B1 | 管理员并发上限路由 + 审计 + 测试 | `a39e76f` |
+| B2 | published_resolver + 候选生命周期 + pinning + versions 测试 | `e3391f8` |
+| B3 | 丢回包故障注入 + 按原 operation 可信对账 + 测试 | `f841b39` |
+| B4 | 固定程序参考环境 + 出口预检 + boundary 面板 + 测试 | `93365a1` |
+| B5 | 前端 B 面板（admin/candidate/program/precheck/boundary） | `184c95a` |
+| D1 | 角色手册 + README/capability-index/checklist/gap-report 增补 | 本提交 |
+
+### 5.1 诚实标签（本试用是什么 / 不是什么）
+
+- **是**：真实 Core Agent Loop（离线确定性 Provider）+ 可运行参考治理（授权矩阵/
+  幂等/唯一发送/对账/审批/候选生命周期/并发准入/模型·数据边界·出口守卫）+ 合成宿主。
+- **不是**：生产企业版 / 公网 demo / 已过 Web Lite 或 reference_full 门禁 / 正式 API
+  签出 / 真实 SSO·PG 隔离 / 真实模型效果 / durable tasks。
+- 接口经冻结 Schema 校验但 catalog=`guided-preview-demo`，signouts.json 全 DRAFT，
+  **非正式签出**；`demo_developer` 为演示 persona 标记（非冻结独立能力）。
+- 拒绝/取消 UI 映射 Run/Task `CANCELLED`（冻结状态机无 `WAITING_APPROVAL→FAILED`
+  边），**不改契约**；审批 TTL/职责分离在 BFF+Worker 清扫强制（冻结 Approval 无
+  expiry 字段）；ledger effect 先于平台 record_result 提交（内存异域），不宣称跨库
+  原子，崩溃窗口由 `UNKNOWN`→对账覆盖。
+
+### 5.2 仍 gated（批次 C · 客户试点，未验收）
+
+- [ ] 真实 IdP groups 映射与生产会话。
+- [ ] PG 持久化与迁移（内存重启即失 → durable tasks/RLS 两租户/跨重启恢复）。
+- [ ] 生产 ASGI 入口与公网网关（当前仅 loopback local-preview）。
+- [ ] 云 Provider/Token/计费（当前离线 Provider，零外呼）。
+- [ ] 强隔离沙箱（T10b，参考环境 `strong_sandbox=False`，`reference_minimal`）。
+- [ ] 正式 API 签出（DRAFT→FROZEN）/发布/push/PR（需用户显式确认）。
+- [ ] 真实浏览器自动化（无新依赖⇒TestClient E2E + 手册手动冒烟清单，诚实注明）。
+
+详见 [guided-demo-role-handbook.md](guided-demo-role-handbook.md) 与清单 §16.1。

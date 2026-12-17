@@ -36,6 +36,15 @@ B06 依赖清单 `docs/baselines/B06-dependency-manifest.md`、迁移
 > smoke、入口点 api/kernel `__main__` + db.migrate、wheel 资源打包、B06 重签出、
 > 正式发布）逐条见 [gap-report-1.1.0.md](gap-report-1.1.0.md)，**均未验收**。
 
+> **企业引导试用实测更新 · measured(2026-12-17)**：在既有 loopback preview app 上
+> 接通 `/guided` 企业引导试用（A1–A7 + B1–B5 + D1，本地提交未 push），platform
+> pytest 实测 **2083 passed / 78 skipped**（含 `tests/web/guided/` 110 项 HTTP
+> E2E）；Core UT **3497/5** 不变。**未**新增依赖、**未**接真 infra、**未**改
+> Core/契约、**未**签出/push。诚实标签：真实 Runtime + 可运行的参考治理 + 合成宿主
+> （内存重启即失/离线 Provider/参考环境非强沙箱/零外呼/无云费用）；真实
+> IdP/PG/网络/云/生产入口/强沙箱/正式签出仍 gated（批次 C）。详见 §16.1 与
+> [guided-demo-role-handbook.md](guided-demo-role-handbook.md)。
+
 ---
 
 ## 0. 硬约束（执行前必须遵守）
@@ -791,6 +800,41 @@ E2E、Web Lite 本地启动（agenticx web + compose stack）均 infra-dependent
 红线：内存证明的是**契约客户端/授权/幂等/重连/状态 控制逻辑**，后端仍是授权
 唯一真相源，按钮隐藏不是安全测试；不替代真实前端/真实 API E2E/Web Lite 启动验收。
 对应 infra 门禁未过前 M8 整体保持 **PARTIAL**。
+
+### 16.1 企业引导试用（本地 Web）· measured(2026-12-17)
+
+Date: 2026-12-17 · 范围：在既有 loopback preview app 上接通**企业引导试用**
+（`/guided`），把真实 Runtime + 可运行的参考治理 + 合成宿主接成可走查业务流。
+**不**新增依赖、**不**接真 infra、**不**改 Core/契约、**不** push/签出。
+
+**已交付（DONE，内存 double + TestClient HTTP E2E 证明）**：
+- A1–A7：`business/dispatch_target`、fixtures + `ticket_agent`（seed/tools/离线
+  Provider/run）、accounts + catalog + projection（记录派生业务状态，无第二套
+  状态机）、composition + 串行 Worker（Tx helper/清扫）+ scheduler setter、
+  routes + preview 接线、denial/session E2E、vanilla 前端（`guided.html/js/css`）
+  + index 链接 + assets 白名单。
+- B1–B5：管理员并发上限路由（审计留痕）、候选生命周期 + published-asset pinning、
+  丢回包故障注入 + 按原 operation 可信对账、固定程序参考环境（`schema-validate-v1`
+  只读）+ 出口预检（三守卫 fail-closed 零外呼）+ boundary 事实面板、前端 B 面板。
+- D1：[角色手册](guided-demo-role-handbook.md)（走查/禁止项/demo 标记/手动冒烟清单）
+  + README/capability-index/gap-report 增补。
+
+实测：platform pytest **2083 passed / 78 skipped**（含 `tests/web/guided/` 110 项
+HTTP E2E，业务侧断言读 `app.state.guided` 权威对象）；Core UT **3497/5** 不变
+（证 Core 未触碰）。每提交过 pre-commit（black/flake8 ≤79、mypy、pylint 全绿）。
+
+**PARTIAL / deferred（批次 C · 客户试点，未宣称已验收）**：
+- [ ] 真实 IdP groups 映射与生产会话（`demo_developer` 为演示 persona 标记）。
+- [ ] PG 持久化与迁移（内存记录重启即失 → durable tasks/RLS 两租户）。
+- [ ] 生产 ASGI 入口与公网网关（当前仅 loopback local-preview）。
+- [ ] 云 Provider/Token/计费（当前离线确定性 Provider，零外呼）。
+- [ ] 强隔离沙箱（T10b，参考环境 `strong_sandbox=False`）。
+- [ ] 正式 API 签出（catalog=`guided-preview-demo`，signouts 全 DRAFT）/发布/push。
+
+红线：内存证明的是**参考治理逻辑 + 真实 Core loop（离线 Provider）**，合成宿主与
+合成数据；参考环境**非强沙箱**；接口经 Schema 校验但**非签出**；无真实浏览器自动化
+（TestClient E2E + 手册手动清单）。**不**称生产企业版/公网 demo/已过 Web Lite 或
+reference_full 门禁。M8 整体仍 **PARTIAL**（本试用是其 loopback 参考延伸，非替代）。
 
 ---
 

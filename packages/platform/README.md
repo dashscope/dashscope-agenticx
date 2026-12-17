@@ -48,10 +48,30 @@ on restart. It proves neither real SSO nor PostgreSQL tenant isolation,
 external LLM calls, durable tasks, production authorization, or deployable
 Web Lite. Do not expose it through a proxy or use real credentials or data.
 
+## Local enterprise guided trial
+
+The same loopback app also serves a guided enterprise trial at
+`http://127.0.0.1:8765/guided` (quick reconciliation at `/` is unchanged).
+Sign in with `{tenant}-{persona}` accounts (`north`/`south` ×
+employee/employee2/approver/admin/auditor/developer), password `demo-only`.
+It walks 核对证据 → 审批 → 唯一发送 → 业务回执 → 验收 across two tenants and
+five human roles plus a Worker service identity, with every business state
+derived from authoritative in-memory records. Batch-B governance demos cover
+candidate publish/rollback, concurrency caps, lost-receipt reconciliation, a
+fixed-program reference environment, and an in-process egress precheck.
+
+Honesty label: **本地企业引导试用：真实 Runtime + 可运行的参考治理 + 合成宿主** —
+in-memory records lost on restart, offline deterministic provider, reference
+environment is **not** a strong sandbox, zero cloud tokens/cost, loopback only.
+See the [role handbook](docs/guided-demo-role-handbook.md) for per-role
+walkthroughs, forbidden actions, demo markers, and a manual browser smoke
+checklist. Real IdP/PG/network/cloud/production entry remain gated (batch C).
+
 ## Layout
 
 - `contracts/` — versioned JSON Schema/enums/fixtures registry (M0 batches)
 - `tests/contracts/` — contract validation tests
 - `docs/baseline/` — B01 baseline manifests
 - `docs/implementation-cards/` — per-node construction cards (§22.1)
+- `docs/guided-demo-role-handbook.md` — guided trial role walkthroughs + smoke checklist
 - `src/dashscope_agenticx_platform/` — implementation (grows per DAG node)

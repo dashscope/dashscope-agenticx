@@ -200,6 +200,36 @@ M4-B …）是**交付记录**，用来复盘「这批交付了什么、依赖�
 - **从这里进入**：「回滚后旧 generation 为何不能复活」→ `deploy/recovery.py`
   `check_startup`；「发布前 Go/No-Go 怎么判」→ `release/readiness.py`。
 
+## 7. 企业引导试用（本地 Web）
+
+**能力**：loopback 本地企业引导试用（`/guided`），把真实 Runtime + 可运行的参考
+治理 + 合成宿主接成一条可走查的业务流（核对证据→审批→唯一发送→业务回执→验收），
+双租户五角色 + Worker 服务身份，业务状态全部由权威内存记录派生；批次 B 治理差异
+演示（候选发布/回退、并发上限、丢回包对账、固定程序参考环境、出口预检）。
+
+- **当前实现**：
+  [`web/guided/`](../src/dashscope_agenticx_platform/web/guided/)
+  （`routes.py` `composition.py` `worker.py` `catalog.py` `accounts.py`
+  `fixtures.py` `ticket_agent.py` `programs.py` `projection.py`）、
+  [`web/preview.py`](../src/dashscope_agenticx_platform/web/preview.py)
+  （`/guided` + assets 白名单接线）、前端
+  [`web/preview_assets/`](../src/dashscope_agenticx_platform/web/preview_assets/)
+  （`guided.html/js/css`，vanilla、DOM-only）。复用 §1–§6 的真实守卫，无平行系统。
+- **对外契约**：复用冻结 `PlatformAPIContract`（M0-D）+ 各域 schema；引导接口
+  catalog=`guided-preview-demo`，经 Schema 校验但**非正式签出**（signouts 全 DRAFT）。
+- **验证证据**：`tests/web/guided/`（110 项 TestClient HTTP E2E，业务侧断言读
+  `app.state.guided` 权威对象）；平台套件实测 **2083 passed / 78 skipped**
+  · measured(2026-12-17)；清单
+  [§16.1](integration-readiness-checklist.md)、[gap-report §5](gap-report-1.1.0.md)。
+- **交付记录**：A1–A7 + B1–B5 + D1（本地提交，未 push）；角色走查/禁止项/demo
+  标记/手动浏览器冒烟清单见 [guided-demo-role-handbook.md](guided-demo-role-handbook.md)。
+- **从这里进入**：「业务状态为何不是第二套状态机」→ `web/guided/projection.py`
+  （记录派生）；「拒绝/取消为何零写入」→ `web/guided/worker.py` + `execution/`；
+  「参考环境为何非强沙箱」→ `environment/backend.py`（`reference_minimal`）。
+- **诚实边界**：内存重启即失、离线 Provider、参考环境非强沙箱、零外呼/无云费用；
+  真实 IdP/PG/网络/云/生产入口/强沙箱/正式签出仍 gated（批次 C），**不**称生产企业版
+  /公网 demo/已过 Web Lite 或 reference_full 门禁。
+
 ---
 
 ## 能力 ↔ 里程碑交付（复盘用）
@@ -212,6 +242,7 @@ M4-B …）是**交付记录**，用来复盘「这批交付了什么、依赖�
 | 计量与审计 | M5-A、M5-B | 清单 §6 |
 | 专家与 Skills | M0-E；M6、M7 | 清单 §13–§14 |
 | 部署与运维 | M8、M9、M10 | 清单 §15–§17 + 发布就绪文档 |
+| 企业引导试用（本地 Web） | A1–A7 + B1–B5 + D1（本地提交） | 清单 §16.1 + 角色手册 |
 
 > M0-A/M0-B/M0-C/M0-D 是契约与基线批（schema/状态机/spike），见
 > [M0-C.md](implementation-cards/M0-C.md) / [M0-D.md](implementation-cards/M0-D.md) /
@@ -228,5 +259,6 @@ M4-B …）是**交付记录**，用来复盘「这批交付了什么、依赖�
 - 实施卡（交付记录）：[implementation-cards/](implementation-cards/)
 - 用户文档（无里程碑编号）：[docs/zh](../../../docs/zh/index.md) ·
   [docs/en](../../../docs/en/index.md)
+- 企业引导试用角色手册：[guided-demo-role-handbook.md](guided-demo-role-handbook.md)
 - 验证命令（平台套件，仓库根目录执行）：
   `PYTHONPATH=src:packages/platform/src packages/platform/.venv/bin/python -m pytest -q packages/platform/tests -o asyncio_mode=auto`
