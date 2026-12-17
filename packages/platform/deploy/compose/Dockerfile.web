@@ -9,4 +9,4 @@ USER appuser
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
     CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:3000/healthz')"
 EXPOSE 3000
-CMD ["python", "-m", "http.server", "3000"]
+CMD ["python", "-m", "dashscope_agenticx_platform.web.preview", "--port", "3000"]

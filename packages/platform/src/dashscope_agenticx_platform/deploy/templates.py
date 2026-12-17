@@ -84,7 +84,10 @@ def render_dockerfile(
         )
     else:
         lines.append("EXPOSE 3000")
-        lines.append('CMD ["python", "-m", "http.server", "3000"]')
+        lines.append(
+            'CMD ["python", "-m", "dashscope_agenticx_platform.web.preview",'
+            ' "--port", "3000"]',
+        )
     return "\n".join(lines) + "\n"
 
 
