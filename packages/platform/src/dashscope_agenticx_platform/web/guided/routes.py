@@ -28,8 +28,13 @@ from ...assets.lifecycle import (
     plan_rollback,
 )
 from ...business import OperationUnknown, ReceiptExpired
-from ...contracts.errors import ContractError
+from ...contracts.errors import ContractError, ControlUnsupported
 from ...experts.registry import ExpertRejected
+from ...gateway.errors import (
+    DataBoundaryViolation,
+    EgressBlocked,
+    ModelAdmissionDenied,
+)
 from ...learning.admission import LearningRejected
 from ...learning.candidate import build_candidate, permission_diff
 from ...skills.capabilities import AuthorizationGrant
@@ -58,6 +63,7 @@ from .projection import (
     queue_reason,
     task_view,
 )
+from .programs import PROGRAM_REF
 from .ticket_agent import (
     CANDIDATE_VERSION,
     EXPERT_ID,
@@ -72,6 +78,7 @@ from .worker import (
     APPROVAL_TTL_SECONDS,
     BUSINESS_DOMAIN,
     _audit,
+    _later,
     _now,
 )
 
@@ -239,7 +246,25 @@ class TaskReconcile(BaseModel):
     idempotency_key: str = Field(min_length=1, max_length=128)
 
 
-class GuidedBff:
+class ProgramRun(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ticket_id: str = Field(max_length=64)
+    program_ref: str = Field(default=PROGRAM_REF, max_length=64)
+    requested_capabilities: list[str] = Field(
+        default_factory=list,
+        max_length=8,
+    )
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class EgressPrecheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+
+class GuidedBff:  # pylint: disable=too-many-public-methods
     """Tenant-scoped BFF surface over the authoritative guided state."""
 
     def __init__(
@@ -1654,6 +1679,330 @@ class GuidedBff:
             )
         return _submit_response(outcome, cid)
 
+    def _program_view(self, ctx: TenantContext, environment_id: str) -> dict:
+        record = ctx.store.get(ctx.scope, "ProgramRun", environment_id)
+        lease = ctx.leases.get_lease(environment_id)
+        return {**record, "lease_state": lease["state"]}
+
+    async def run_program(self, request: Request, body: ProgramRun):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_environment_program",
+            ActionContext(
+                resource="environment",
+                action="execute",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) != "developer":
+            return _error(403, "denied", "Not available in this scope.", cid)
+        if body.ticket_id not in ctx.tickets:
+            raise HTTPException(404, "ticket_not_found")
+        # Denied capabilities fail BEFORE dispatch; no host-process fallback.
+        try:
+            for capability in body.requested_capabilities:
+                ctx.environment.check_capability(capability)
+        except ControlUnsupported as exc:
+            return _error(409, exc.code, str(exc), cid)
+        if body.program_ref not in ctx.environment.declared_programs:
+            return _error(
+                409,
+                "capability_denied",
+                f"program {body.program_ref} not declared",
+                cid,
+            )
+        actor = session.actor["actor_id"]
+        environment_id = f"env-{uuid4().hex}"
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest(
+            {
+                "ticket_id": body.ticket_id,
+                "program_ref": body.program_ref,
+                "requested_capabilities": sorted(body.requested_capabilities),
+            },
+        )
+        ledger = ctx.submit_ledgers["guided_environment_program"]
+        try:
+            async with Tx(ctx.scope) as uow:
+                outcome = ledger.submit(
+                    uow,
+                    key,
+                    digest,
+                    response={"environment_id": environment_id},
+                )
+                if outcome.status == "COMMITTED":
+                    lease = ctx.environment.allocate(
+                        uow,
+                        environment_id=environment_id,
+                        root_task_id=environment_id,
+                        run_id=environment_id,
+                        expires_at=_later(300),
+                        scope=ctx.scope,
+                    )
+        except ContractError as exc:
+            ledger.release(key)
+            return _error(409, exc.code, str(exc), cid)
+        if outcome.status == "REPLAYED":
+            return JSONResponse(
+                self._program_view(ctx, outcome.response["environment_id"]),
+                status_code=200,
+            )
+        if outcome.status != "COMMITTED":
+            return _submit_response(outcome, cid)
+        async with Tx(ctx.scope) as uow:
+            attached = ctx.environment.attach(
+                uow,
+                environment_id,
+                run_id=environment_id,
+                fencing_token=1,
+                expected_generation=lease["generation"],
+            )
+        output = ctx.environment.run_fixed_program(
+            environment_id,
+            program_ref=body.program_ref,
+            inputs={"payload": dict(ctx.tickets[body.ticket_id])},
+        )
+        snapshot = ctx.environment.snapshot(environment_id)
+        async with Tx(ctx.scope) as uow:
+            ctx.environment.stop(
+                uow,
+                environment_id,
+                preserve_snapshots=False,
+                expected_revision=attached["revision"],
+                expected_generation=attached["generation"],
+            )
+            uow.stage(
+                lambda: ctx.store.put(
+                    ctx.scope,
+                    "ProgramRun",
+                    environment_id,
+                    {
+                        "environment_id": environment_id,
+                        "program_ref": body.program_ref,
+                        "ticket_id": body.ticket_id,
+                        "actor_id": actor,
+                        "output": output,
+                        "snapshot_ref": snapshot["ref"],
+                        "backend_profile": ctx.environment.backend_profile,
+                        "isolation_evidence": (
+                            ctx.environment.isolation_evidence
+                        ),
+                        "strong_sandbox": False,
+                    },
+                ),
+            )
+            _audit(
+                ctx,
+                uow,
+                event_type="program_executed",
+                actor_id=actor,
+                actor_type="human",
+                idempotency_key=f"program_executed:{environment_id}",
+                decision="ALLOW",
+                detail_ref=snapshot["ref"],
+            )
+        return JSONResponse(
+            self._program_view(ctx, environment_id),
+            status_code=201,
+        )
+
+    def _egress_probes(self, ctx: TenantContext) -> dict:
+        """Fixed in-process guard probes; pure logic, zero sockets."""
+        epoch = ctx.authority.current_epoch(ctx.scope)
+        envelope = {
+            "envelope_id": "egress-precheck",
+            "scope": dict(ctx.scope),
+            "classification": "internal",
+            "origin": "trusted_connector",
+            "revocation_epoch": epoch,
+            "allowed_purposes": ["business"],
+            "allowed_processing": ["model_input", "egress"],
+            "allowed_egress_binding_refs": ["egress-precheck"],
+            "derived_from_envelope_refs": [],
+        }
+        model_binding = {
+            "binding_id": "model-precheck",
+            "egress_binding_ref": "egress-precheck",
+            "scope": dict(ctx.scope),
+            "revocation_epoch": epoch,
+            "allowed_classifications": ["public", "internal"],
+            "allowed_purposes": ["business"],
+            "required_capabilities": ["tool_calling"],
+            "capability_reject": "capability_reject",
+        }
+        egress_binding = {
+            "binding_id": "egress-precheck",
+            "scope": dict(ctx.scope),
+            "revocation_epoch": epoch,
+            "allowed_destination_refs": ["dest://internal-report"],
+            "allowed_classifications": ["public"],
+            "direct_send_allowed": False,
+        }
+        reasons: list[str] = []
+        try:
+            ctx.model_gateway.admit(
+                model_binding,
+                envelope,
+                purpose="business",
+                reservation_committed=True,
+                producer_attributed=True,
+                capabilities_declared=[],
+            )
+        except ModelAdmissionDenied as exc:
+            reasons.append(exc.code)
+        try:
+            ctx.boundary_guard.check(
+                envelope,
+                purpose="telemetry",
+                processing="model_input",
+            )
+        except DataBoundaryViolation as exc:
+            reasons.append(exc.code)
+        try:
+            ctx.egress_guard.release(
+                egress_binding,
+                envelope,
+                destination_ref="https://third-party.invalid/ingest",
+                verified=True,
+            )
+        except EgressBlocked as exc:
+            reasons.append(exc.code)
+        return {
+            "provider": "offline",
+            "blocked": len(reasons) == 3,
+            "reasons": reasons,
+            "external_requests": 0,
+        }
+
+    async def egress_precheck(self, request: Request, body: EgressPrecheck):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_egress_precheck",
+            ActionContext(
+                resource="boundary",
+                action="validate",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) != "developer":
+            return _error(403, "denied", "Not available in this scope.", cid)
+        actor = session.actor["actor_id"]
+        key = f"{actor}:{body.idempotency_key}"
+        digest = content_digest({"probe": "egress-precheck"})
+        ledger = ctx.submit_ledgers["guided_egress_precheck"]
+        async with Tx(ctx.scope) as uow:
+            outcome = ledger.submit(
+                uow,
+                key,
+                digest,
+                response={"provider": "offline"},
+            )
+            if outcome.status == "COMMITTED":
+                result = self._egress_probes(ctx)
+                uow.stage(
+                    lambda: ctx.store.put(
+                        ctx.scope,
+                        "EgressPrecheck",
+                        key,
+                        result,
+                    ),
+                )
+                _audit(
+                    ctx,
+                    uow,
+                    event_type="egress_prechecked",
+                    actor_id=actor,
+                    actor_type="human",
+                    idempotency_key=f"egress_prechecked:{key}",
+                    decision="DENY",
+                    detail_ref="boundary://egress-precheck",
+                )
+        if outcome.status == "REPLAYED":
+            return JSONResponse(
+                ctx.store.get(ctx.scope, "EgressPrecheck", key),
+                status_code=200,
+            )
+        if outcome.status != "COMMITTED":
+            return _submit_response(outcome, cid)
+        return JSONResponse(
+            ctx.store.get(ctx.scope, "EgressPrecheck", key),
+            status_code=201,
+        )
+
+    async def boundary_panel(self, request: Request):
+        session = self._authenticate(request)
+        cid = uuid4().hex
+        ctx = self._ctx(session)
+        denied = self._guard(
+            session,
+            "guided_boundary_panel",
+            ActionContext(
+                resource="boundary",
+                action="read",
+                purpose="business",
+                scope=ctx.scope,
+            ),
+            cid,
+        )
+        if denied is not None:
+            return denied
+        if self._persona(session) not in {"developer", "admin"}:
+            return _error(403, "denied", "Not available in this scope.", cid)
+        states = [r["state"] for r in ctx.runs.list_runs()]
+        return {
+            "concurrency": {
+                "max_concurrent": ctx.scheduler.max_concurrent,
+                "running": states.count("RUNNING"),
+                "queued": states.count("QUEUED"),
+                "waiting_approval": states.count("WAITING_APPROVAL"),
+            },
+            "fault": {
+                "lose_response": bool(ctx.fault.get("lose_response", False)),
+                "demo_fault_injection": True,
+            },
+            "candidate": {
+                "active_binding": ctx.active_binding,
+                "registered": len(ctx.store.list(ctx.scope, "Candidate")),
+            },
+            "environment": {
+                "backend_profile": ctx.environment.backend_profile,
+                "isolation_evidence": ctx.environment.isolation_evidence,
+                "strong_sandbox": False,
+                "declared_programs": list(ctx.environment.declared_programs),
+                "leases": [
+                    {
+                        "environment_id": lease["environment_id"],
+                        "state": lease["state"],
+                    }
+                    for lease in ctx.leases.list_leases()
+                ],
+            },
+            "egress": {
+                "provider": "offline",
+                "external_requests": 0,
+                "guards": [
+                    "model_admission",
+                    "data_boundary",
+                    "egress_release",
+                ],
+            },
+            "disclosure": DISCLOSURE,
+        }
+
 
 def create_guided_router(
     state: GuidedState,
@@ -1740,4 +2089,15 @@ def create_guided_router(
         bff.publish_candidate,
         methods=["POST"],
     )
+    router.add_api_route(
+        "/environment/program",
+        bff.run_program,
+        methods=["POST"],
+    )
+    router.add_api_route(
+        "/boundary/egress-precheck",
+        bff.egress_precheck,
+        methods=["POST"],
+    )
+    router.add_api_route("/boundary", bff.boundary_panel, methods=["GET"])
     return router

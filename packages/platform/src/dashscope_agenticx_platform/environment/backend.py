@@ -84,6 +84,11 @@ class ReferenceEnvironmentBackend:
     def leases(self) -> EnvironmentLeaseRepository:
         return self._leases
 
+    @property
+    def declared_programs(self) -> tuple[str, ...]:
+        """Read-only refs of registered programs (pre-dispatch validation)."""
+        return tuple(sorted(self._programs))
+
     def check_capability(self, capability: str) -> None:
         if capability in _DENIED_CAPABILITIES:
             raise ControlUnsupported(_DENIED_CAPABILITIES[capability])

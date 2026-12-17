@@ -18,6 +18,10 @@ from ...business import (
     ReadOnlyQueryTarget,
 )
 from ...contracts.uow import InMemoryUnitOfWork
+from ...environment import (
+    EnvironmentLeaseRepository,
+    ReferenceEnvironmentBackend,
+)
 from ...execution import (
     AcceptanceProjection,
     ApprovalFlow,
@@ -28,7 +32,14 @@ from ...execution import (
 )
 from ...experts import ExpertRegistry, PublishedAssetResolver
 from ...experts.seed import ControlledSeedCatalog, SeedResolver
-from ...gateway import GrantAuthority, RevocationAuthority, ToolGateway
+from ...gateway import (
+    DataBoundaryGuard,
+    EgressGuard,
+    GrantAuthority,
+    ModelGateway,
+    RevocationAuthority,
+    ToolGateway,
+)
 from ...learning.candidate import CandidateRegistry
 from ...metering.audit import AuditRepository
 from ...repositories import (
@@ -46,6 +57,7 @@ from ..submit import IdempotencyLedger, ledger_for_interface
 from .accounts import GUIDED_TENANTS
 from .catalog import guided_interfaces, pin_guided_snapshot
 from .fixtures import fresh_tickets
+from .programs import PROGRAM_REF, schema_validate_v1
 from .ticket_agent import ticket_seed_catalog
 
 DEPLOYMENT_ID = "preview"
@@ -112,6 +124,11 @@ class TenantContext:
     seed_catalog: ControlledSeedCatalog
     candidates: CandidateRegistry
     experts: ExpertRegistry
+    leases: EnvironmentLeaseRepository
+    environment: ReferenceEnvironmentBackend
+    model_gateway: ModelGateway
+    boundary_guard: DataBoundaryGuard
+    egress_guard: EgressGuard
     # Host-side glue staged into the submit UoW (in-memory, restart-lost):
     # read-task request payloads and write-task DispatchIntent records.
     inputs: dict[str, dict] = field(default_factory=dict)
@@ -171,6 +188,13 @@ def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
         for interface in guided_interfaces()
         if interface["interface_kind"] == "command"
     }
+    leases = EnvironmentLeaseRepository(store, scope)
+    environment = ReferenceEnvironmentBackend(
+        leases,
+        backend_id=f"be-{tenant_id}-reference",
+        image_digest="sha256:" + "00" * 32,
+    )
+    environment.declare_program(PROGRAM_REF, schema_validate_v1)
     return TenantContext(
         store=store,
         scope=scope,
@@ -205,6 +229,11 @@ def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
         seed_catalog=seed_catalog,
         candidates=CandidateRegistry(store, scope),
         experts=experts,
+        leases=leases,
+        environment=environment,
+        model_gateway=ModelGateway(authority),
+        boundary_guard=DataBoundaryGuard(authority),
+        egress_guard=EgressGuard(authority),
     )
 
 
