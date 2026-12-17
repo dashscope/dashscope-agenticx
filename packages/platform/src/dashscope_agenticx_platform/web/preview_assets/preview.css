@@ -21,7 +21,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #287dab; outline-
 .bar-content, .workspace-heading, .result-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .bar-content { min-height: 70px; }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 750; }
-.brand-icon { display: grid; width: 34px; height: 34px; place-items: center; background: var(--ink); color: #beffed; border-radius: 10px; }
+.brand-logo { display: block; height: 34px; width: auto; }
 .brand-sub { font-size: 13px; font-weight: 500; border-left: 1px solid var(--line); padding-left: 12px; color: var(--muted); }
 .badge { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; background: var(--mint); color: var(--teal); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .bar-links { display: flex; align-items: center; gap: 12px; font-size: 13px; }
