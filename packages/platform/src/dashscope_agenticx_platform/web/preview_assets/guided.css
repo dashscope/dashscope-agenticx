@@ -74,8 +74,8 @@
 #evidence-list dd { margin: 0; font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
 .panel { padding: 22px; margin-top: 16px; }
 .panel .muted { margin-top: 8px; }
-#approval-list, #audit-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
-#approval-list li, #audit-list li {
+#approval-list, #audit-list, #candidate-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+#approval-list li, #audit-list li, #candidate-list li {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px 14px;
@@ -105,6 +105,12 @@
 .checklist { margin: 8px 0 0; padding-left: 20px; color: var(--muted); line-height: 1.8; font-size: 13px; }
 .checklist.gated li::marker { content: "◌ "; }
 #audit-form { margin: 12px 0 4px; }
+.panel h3 { margin: 20px 0 0; font-size: 14px; }
+.boundary { margin-top: 12px; }
+.boundary dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.boundary dt { color: var(--muted); font-size: 12px; }
+.boundary dd { margin: 0; font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }
+.boundary .muted { margin: 0; }
 @media (max-width: 760px) {
   .inline-form { align-items: stretch; flex-direction: column; }
   .inline-form input, .inline-form select { width: 100%; }

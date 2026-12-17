@@ -107,6 +107,11 @@
                 </form>
                 <p id="task-acceptance" class="acceptance" hidden></p>
                 <p id="task-summary" class="muted" hidden></p>
+                <form id="task-reconcile-form" class="inline-form" hidden>
+                  <label for="task-reconcile-key">幂等键</label>
+                  <input id="task-reconcile-key" name="task-reconcile-key" maxlength="128" required>
+                  <button type="submit">对账（结果未知，按原 operation）</button>
+                </form>
                 <details id="task-evidence">
                   <summary>执行证据（引用折叠）</summary>
                   <dl id="evidence-list"></dl>
@@ -121,6 +126,15 @@
           <p class="muted">职责分离：发起人不能自批。审批绑定参数摘要、对象版本与现行政策；过期或撤权后必须重新申请。</p>
           <p class="muted" id="approvals-empty">暂无审批。</p>
           <ul id="approval-list"></ul>
+          <h3>候选复核（OWNER）</h3>
+          <p class="muted">不可自审；评测 PASS 是发布前置。发布只 pin 新提交，在途任务不漂移；回退只改新绑定。</p>
+          <p class="muted" id="candidates-empty">暂无候选。</p>
+          <ul id="candidate-list"></ul>
+          <form id="rollback-form" class="inline-form">
+            <label for="rollback-key">幂等键</label>
+            <input id="rollback-key" name="rollback-key" maxlength="128" required>
+            <button type="submit">回退灰度绑定</button>
+          </form>
         </section>
 
         <section id="panel-audit" class="card panel" aria-labelledby="audit-title" hidden>
@@ -130,13 +144,71 @@
             <input id="audit-task" name="audit-task" maxlength="128" placeholder="task-…">
             <button type="submit">查询</button>
           </form>
+          <form id="reconcile-form" class="inline-form">
+            <label for="reconcile-task">对账任务 ID（reconciliation_read）</label>
+            <input id="reconcile-task" name="reconcile-task" maxlength="128" placeholder="task-…" required>
+            <label for="reconcile-key">幂等键</label>
+            <input id="reconcile-key" name="reconcile-key" maxlength="128" required>
+            <button type="submit">按原 operation 对账</button>
+          </form>
           <p class="muted" id="audit-empty">暂无审计记录。</p>
           <ol id="audit-list"></ol>
         </section>
 
-        <section id="panel-governance" class="card panel" aria-labelledby="governance-title" hidden>
-          <h2 id="governance-title">治理面板</h2>
-          <p class="muted" id="governance-note">并发上限、候选发布/回退、故障注入与对账、固定程序与出口预检面板随批次 B 上线；当前角色可用入口见上方服务端导航。管理员不默认持有任何独立能力（body_read 等需显式授予）。</p>
+        <section id="panel-admin" class="card panel" aria-labelledby="admin-title" hidden>
+          <h2 id="admin-title">管理员治理面板</h2>
+          <p class="muted">管理员不默认持有任何独立能力（body_read 等需显式授予）。并发上限的强制点仍在准入；故障注入仅演示，审计留痕。</p>
+          <form id="concurrency-form" class="inline-form">
+            <label for="cap-value">并发上限（1–8）</label>
+            <input id="cap-value" name="cap-value" type="number" min="1" max="8" value="2" required>
+            <label for="cap-key">幂等键</label>
+            <input id="cap-key" name="cap-key" maxlength="128" required>
+            <button class="primary" type="submit">调整上限</button>
+          </form>
+          <form id="fault-form" class="inline-form">
+            <label for="fault-toggle">丢回包（演示故障注入）</label>
+            <input id="fault-toggle" name="fault-toggle" type="checkbox">
+            <label for="fault-key">幂等键</label>
+            <input id="fault-key" name="fault-key" maxlength="128" required>
+            <button type="submit">设置故障开关</button>
+          </form>
+          <h3>治理事实（记录派生）</h3>
+          <div id="admin-boundary" class="boundary"></div>
+        </section>
+
+        <section id="panel-developer" class="card panel" aria-labelledby="developer-title" hidden>
+          <h2 id="developer-title">开发者面板</h2>
+          <p class="muted">候选构建/评测、固定程序参考环境与出口预检。参考环境非强沙箱；出口预检为进程内守卫，零外呼。</p>
+          <h3>候选生命周期</h3>
+          <form id="build-form" class="inline-form">
+            <label for="build-key">幂等键</label>
+            <input id="build-key" name="build-key" maxlength="128" required>
+            <button class="primary" type="submit">构建候选</button>
+          </form>
+          <form id="evaluate-form" class="inline-form">
+            <label for="eval-key">幂等键</label>
+            <input id="eval-key" name="eval-key" maxlength="128" required>
+            <button type="submit">提交 holdout 评测</button>
+          </form>
+          <div id="candidate-detail" class="boundary"></div>
+          <h3>固定程序参考环境</h3>
+          <form id="program-form" class="inline-form">
+            <label for="program-ticket">工单</label>
+            <select id="program-ticket" name="program-ticket"></select>
+            <label for="program-key">幂等键</label>
+            <input id="program-key" name="program-key" maxlength="128" required>
+            <button type="submit">运行 schema-validate-v1</button>
+          </form>
+          <div id="program-result" class="boundary"></div>
+          <h3>出口预检</h3>
+          <form id="precheck-form" class="inline-form">
+            <label for="precheck-key">幂等键</label>
+            <input id="precheck-key" name="precheck-key" maxlength="128" required>
+            <button type="submit">运行出口预检</button>
+          </form>
+          <div id="precheck-result" class="boundary"></div>
+          <h3>治理事实（记录派生）</h3>
+          <div id="dev-boundary" class="boundary"></div>
         </section>
 
         <details class="card panel integrate" id="panel-integrate">

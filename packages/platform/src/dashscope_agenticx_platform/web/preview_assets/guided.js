@@ -10,6 +10,13 @@ const NAV_LABELS = {
   guided_list_tasks: "我的任务", guided_task_detail: "任务详情",
   guided_dispatch_apply: "申请派发", guided_list_approvals: "审批收件箱",
   guided_decide_approval: "审批决定", guided_audit_timeline: "审计时间线",
+  guided_admin_concurrency: "并发上限", guided_admin_fault: "故障注入",
+  guided_reconcile_task: "对账", guided_build_candidate: "构建候选",
+  guided_evaluate_candidate: "候选评测", guided_candidate_detail: "候选详情",
+  guided_list_candidates: "候选收件箱", guided_review_candidate: "候选复核",
+  guided_publish_candidate: "候选发布", guided_rollback_candidate: "灰度回退",
+  guided_environment_program: "固定程序", guided_egress_precheck: "出口预检",
+  guided_boundary_panel: "治理事实",
   create_task: "创建任务（生产形态参考）", list_tasks: "任务列表（生产形态参考）",
 };
 const ACTIVE_STATES = new Set(["queued", "executing", "dispatching", "awaiting_approval"]);
@@ -18,7 +25,12 @@ const TICKETS = [
   ["002", "归属冲突 · 建议转人工"],
   ["003", "候选评测保留（批次 B）"],
 ];
-const PANELS = ["panel-tasks", "panel-approvals", "panel-audit", "panel-governance"];
+const PANELS = ["panel-tasks", "panel-approvals", "panel-audit", "panel-admin", "panel-developer"];
+const KEY_FIELDS = [
+  "create-key", "dispatch-key", "cap-key", "fault-key", "build-key",
+  "eval-key", "program-key", "precheck-key", "rollback-key",
+  "reconcile-key", "task-reconcile-key",
+];
 
 let me = null;
 let currentTask = null;
@@ -47,6 +59,14 @@ async function api(path, options = {}) {
   return response.status === 204 ? null : response.json();
 }
 
+function post(path, body) {
+  return api(path, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  });
+}
+
 function message(id, text = "") {
   $(id).textContent = text;
   $(id).hidden = !text;
@@ -57,6 +77,23 @@ function newKey() {
     ?? `k-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function dl(container, entries) {
+  $(container).replaceChildren(...entries.flatMap(([key, value]) => {
+    const dt = document.createElement("dt");
+    dt.textContent = key;
+    const dd = document.createElement("dd");
+    dd.textContent = value ?? "无";
+    return [dt, dd];
+  }));
+}
+
+function note(container, text) {
+  const p = document.createElement("p");
+  p.className = "muted";
+  p.textContent = text;
+  $(container).replaceChildren(p);
+}
+
 function showLogin() {
   viewVersion += 1;
   clearTimeout(refreshTimer);
@@ -65,6 +102,7 @@ function showLogin() {
   auditFilter = "";
   $("task-list").replaceChildren();
   $("approval-list").replaceChildren();
+  $("candidate-list").replaceChildren();
   $("audit-list").replaceChildren();
   $("nav-hints").replaceChildren();
   $("task-detail").hidden = true;
@@ -95,19 +133,29 @@ function showWorkspace(data) {
   }));
   const panel = data.persona === "approver" ? "panel-approvals"
     : data.persona === "auditor" ? "panel-audit"
-    : ["admin", "developer"].includes(data.persona) ? "panel-governance"
+    : data.persona === "admin" ? "panel-admin"
+    : data.persona === "developer" ? "panel-developer"
     : "panel-tasks";
   for (const id of PANELS) $(id).hidden = id !== panel;
   const prefix = tenant === "north" ? "N" : "S";
-  $("ticket").replaceChildren(...TICKETS.map(([suffix, note]) => {
+  const options = TICKETS.map(([suffix, noteText]) => {
     const option = document.createElement("option");
     option.value = `TK-${prefix}-${suffix}`;
-    option.textContent = `TK-${prefix}-${suffix} · ${note}`;
+    option.textContent = `TK-${prefix}-${suffix} · ${noteText}`;
     return option;
-  }));
-  $("create-key").value = newKey();
-  $("dispatch-key").value = newKey();
+  });
+  $("ticket").replaceChildren(...options.map((o) => o.cloneNode(true)));
+  $("program-ticket").replaceChildren(...options);
+  for (const id of KEY_FIELDS) $(id).value = newKey();
+  $("cap-value").value = "2";
+  $("fault-toggle").checked = false;
   $("audit-task").value = "";
+  $("reconcile-task").value = "";
+  note("candidate-detail", "尚未构建候选。");
+  note("program-result", "尚未运行固定程序。");
+  note("precheck-result", "尚未运行出口预检。");
+  note("admin-boundary", "读取治理事实中…");
+  note("dev-boundary", "读取治理事实中…");
   message("workspace-error");
   void refresh();
 }
@@ -165,6 +213,9 @@ function renderTask(view) {
   const canApply = view.business_state === "advice_dispatch";
   $("dispatch-form").hidden = !canApply;
   if (canApply && !$("dispatch-key").value) $("dispatch-key").value = newKey();
+  const canReconcile = view.business_state === "unknown";
+  $("task-reconcile-form").hidden = !canReconcile;
+  if (canReconcile && !$("task-reconcile-key").value) $("task-reconcile-key").value = newKey();
   const acceptance = view.acceptance;
   $("task-acceptance").hidden = !acceptance;
   if (acceptance) {
@@ -178,13 +229,7 @@ function renderTask(view) {
     $("task-summary").textContent = `执行摘要：${summary.message}`
       + `（执行核验${summary.success ? "通过" : "未通过"}；不等于业务验收）`;
   }
-  $("evidence-list").replaceChildren(...Object.entries(view.evidence).flatMap(([key, value]) => {
-    const dt = document.createElement("dt");
-    dt.textContent = key;
-    const dd = document.createElement("dd");
-    dd.textContent = value ?? "无";
-    return [dt, dd];
-  }));
+  dl("evidence-list", Object.entries(view.evidence));
 }
 
 function selectTask(id) {
@@ -258,11 +303,58 @@ function renderApprovals(items) {
   }));
 }
 
+function renderCandidates(items) {
+  $("candidates-empty").hidden = items.length > 0;
+  $("candidate-list").replaceChildren(...items.map((candidate) => {
+    const item = document.createElement("li");
+    const head = document.createElement("div");
+    head.className = "approval-head";
+    const title = document.createElement("b");
+    title.textContent = candidate.candidate_id;
+    const state = document.createElement("span");
+    state.className = "badge";
+    state.textContent = candidate.state;
+    head.append(title, state);
+    const meta = document.createElement("p");
+    meta.className = "audit-meta";
+    const result = candidate.evaluation?.result ?? "未评测";
+    meta.textContent = `生成人 ${candidate.generator_id ?? "—"} · 评测 ${result}`;
+    item.append(head, meta);
+    const actions = document.createElement("div");
+    actions.className = "approval-actions";
+    if (candidate.state === "REVIEW") {
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "approve";
+      approve.textContent = "复核通过";
+      approve.addEventListener("click", () => reviewCandidate(candidate.candidate_id, true, approve));
+      const reject = document.createElement("button");
+      reject.type = "button";
+      reject.className = "deny";
+      reject.textContent = "复核拒绝";
+      reject.addEventListener("click", () => reviewCandidate(candidate.candidate_id, false, reject));
+      actions.append(approve, reject);
+    } else if (candidate.state === "APPROVED") {
+      const publish = document.createElement("button");
+      publish.type = "button";
+      publish.className = "approve";
+      publish.textContent = "发布灰度";
+      publish.addEventListener("click", () => publishCandidate(candidate.candidate_id, publish));
+      actions.append(publish);
+    }
+    if (actions.childElementCount > 0) item.append(actions);
+    return item;
+  }));
+}
+
 async function refreshApprovals(version) {
   const data = await api("/api/guided/approvals");
   if (version !== viewVersion) return;
   $("approvals-empty").hidden = data.items.length > 0;
   renderApprovals(data.items);
+  const candidates = await api("/api/guided/candidates");
+  if (version !== viewVersion) return;
+  renderCandidates(candidates.items);
   refreshTimer = setTimeout(refresh, 500);
 }
 
@@ -271,16 +363,48 @@ async function decide(approvalId, approve, button) {
   message("workspace-error");
   const version = viewVersion;
   try {
-    await api(`/api/guided/approvals/${encodeURIComponent(approvalId)}/decide`, {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({approve}),
-    });
+    await post(`/api/guided/approvals/${encodeURIComponent(approvalId)}/decide`, {approve});
     if (version === viewVersion) void refresh();
   } catch (error) {
     if (version !== viewVersion) return;
     if (error.status === 401) showLogin();
     else message("workspace-error", error.body?.message ?? "审批决定失败。");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function reviewCandidate(candidateId, approve, button) {
+  button.disabled = true;
+  message("workspace-error");
+  const version = viewVersion;
+  try {
+    await post(`/api/guided/candidates/${encodeURIComponent(candidateId)}/review`, {
+      approve, idempotency_key: newKey(),
+    });
+    if (version === viewVersion) void refresh();
+  } catch (error) {
+    if (version !== viewVersion) return;
+    if (error.status === 401) showLogin();
+    else message("workspace-error", error.body?.message ?? "候选复核失败。");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function publishCandidate(candidateId, button) {
+  button.disabled = true;
+  message("workspace-error");
+  const version = viewVersion;
+  try {
+    await post(`/api/guided/candidates/${encodeURIComponent(candidateId)}/publish`, {
+      idempotency_key: newKey(),
+    });
+    if (version === viewVersion) void refresh();
+  } catch (error) {
+    if (version !== viewVersion) return;
+    if (error.status === 401) showLogin();
+    else message("workspace-error", error.body?.message ?? "候选发布失败。");
   } finally {
     button.disabled = false;
   }
@@ -318,6 +442,64 @@ async function refreshAudit(version) {
   refreshTimer = setTimeout(refresh, 500);
 }
 
+function boundaryEntries(data) {
+  const concurrency = data.concurrency;
+  const environment = data.environment;
+  return [
+    ["并发上限", `${concurrency.max_concurrent}（运行 ${concurrency.running} · 排队 ${concurrency.queued} · 待审批 ${concurrency.waiting_approval}）`],
+    ["故障注入", data.fault.lose_response ? "丢回包：开（演示）" : "丢回包：关"],
+    ["灰度绑定", data.candidate.active_binding ?? "无（受控种子）"],
+    ["候选数", String(data.candidate.registered)],
+    ["参考环境", `${environment.backend_profile} · ${environment.isolation_evidence} · ${environment.strong_sandbox ? "强沙箱" : "非强沙箱"}`],
+    ["已声明程序", environment.declared_programs.join("、")],
+    ["环境租约", environment.leases.length === 0 ? "无" : environment.leases.map((l) => `${l.environment_id.slice(0, 12)}…:${l.state}`).join("、")],
+    ["出口", `${data.egress.provider} · 外呼 ${data.egress.external_requests} · 守卫 ${data.egress.guards.join("、")}`],
+  ];
+}
+
+async function refreshAdmin(version) {
+  const data = await api("/api/guided/boundary");
+  if (version !== viewVersion) return;
+  dl("admin-boundary", boundaryEntries(data));
+  $("cap-value").value = String(data.concurrency.max_concurrent);
+  $("fault-toggle").checked = data.fault.lose_response;
+  refreshTimer = setTimeout(refresh, 500);
+}
+
+function renderCandidateDetail(detail) {
+  if (!detail || !detail.candidate) {
+    note("candidate-detail", "尚未构建候选。");
+    return;
+  }
+  const candidate = detail.candidate;
+  const evaluation = detail.evaluation;
+  dl("candidate-detail", [
+    ["候选", candidate.candidate_id],
+    ["状态", candidate.state],
+    ["生成人", detail.generator_id ?? "—"],
+    ["评测", evaluation?.result ?? "未评测"],
+    ["holdout", evaluation?.holdout_ticket_id ?? "—"],
+    ["基准建议", evaluation?.baseline_advice?.to_team ?? "—"],
+    ["候选建议", evaluation?.candidate_advice?.to_team ?? "—"],
+  ]);
+}
+
+async function refreshDeveloper(version) {
+  const data = await api("/api/guided/boundary");
+  if (version !== viewVersion) return;
+  dl("dev-boundary", boundaryEntries(data));
+  const tenant = me.session.scope.tenant_id;
+  let detail = null;
+  try {
+    detail = await api(`/api/guided/candidates/cand-${tenant}-ticket`);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+  }
+  if (version !== viewVersion) return;
+  renderCandidateDetail(detail);
+  refreshTimer = setTimeout(refresh, 500);
+}
+
 async function refresh() {
   clearTimeout(refreshTimer);
   const version = viewVersion;
@@ -325,12 +507,34 @@ async function refresh() {
   try {
     if (me.persona === "approver") await refreshApprovals(version);
     else if (me.persona === "auditor") await refreshAudit(version);
-    else if (["employee", "employee2"].includes(me.persona)) await refreshTasks(version);
+    else if (me.persona === "admin") await refreshAdmin(version);
+    else if (me.persona === "developer") await refreshDeveloper(version);
+    else await refreshTasks(version);
   } catch (error) {
     if (version !== viewVersion) return;
     if (error.status === 401) showLogin();
     else message("workspace-error", error.body?.message ?? "无法读取本地服务，请确认服务仍在运行。");
   }
+}
+
+function bindForm(id, handler) {
+  $(id).addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("[type=submit]");
+    button.disabled = true;
+    message("workspace-error");
+    const version = viewVersion;
+    try {
+      await handler();
+      if (version === viewVersion) void refresh();
+    } catch (error) {
+      if (version !== viewVersion) return;
+      if (error.status === 401) showLogin();
+      else message("workspace-error", error.body?.message ?? "操作失败。");
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 for (const button of document.querySelectorAll("[data-account]")) {
@@ -347,11 +551,7 @@ $("login-form").addEventListener("submit", async (event) => {
   button.disabled = true;
   message("login-error");
   try {
-    await api("/api/login", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({username: $("username").value.trim(), password: $("password").value}),
-    });
+    await post("/api/login", {username: $("username").value.trim(), password: $("password").value});
     $("password").value = "";
     const data = await api("/api/guided/me");
     showWorkspace(data);
@@ -373,63 +573,108 @@ $("logout").addEventListener("click", async () => {
 
 $("switch-role").addEventListener("click", () => showLogin());
 
-$("create-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = event.currentTarget.querySelector("[type=submit]");
-  button.disabled = true;
-  message("workspace-error");
-  const version = viewVersion;
-  try {
-    const created = await api("/api/guided/tasks", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({
-        scenario: "ownership_check",
-        ticket_id: $("ticket").value,
-        idempotency_key: $("create-key").value.trim(),
-      }),
-    });
-    if (version !== viewVersion) return;
-    $("create-key").value = newKey();
-    selectTask(created.task_id);
-  } catch (error) {
-    if (version !== viewVersion) return;
-    if (error.status === 401) showLogin();
-    else message("workspace-error", error.body?.message ?? "提交任务失败。");
-  } finally {
-    button.disabled = false;
-  }
+bindForm("create-form", async () => {
+  const created = await post("/api/guided/tasks", {
+    scenario: "ownership_check",
+    ticket_id: $("ticket").value,
+    idempotency_key: $("create-key").value.trim(),
+  });
+  $("create-key").value = newKey();
+  selectTask(created.task_id);
 });
 
-$("dispatch-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = event.currentTarget.querySelector("[type=submit]");
-  button.disabled = true;
-  message("workspace-error");
-  const version = viewVersion;
-  try {
-    const applied = await api(
-      `/api/guided/tasks/${encodeURIComponent(currentTask)}/dispatch-apply`,
-      {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-          idempotency_key: $("dispatch-key").value.trim(),
-          expected_version: Number($("expected-version").value),
-          params: {to_team: $("to-team").value.trim()},
-        }),
-      },
-    );
-    if (version !== viewVersion) return;
-    $("dispatch-key").value = newKey();
-    selectTask(applied.task_id);
-  } catch (error) {
-    if (version !== viewVersion) return;
-    if (error.status === 401) showLogin();
-    else message("workspace-error", error.body?.message ?? "申请派发失败。");
-  } finally {
-    button.disabled = false;
-  }
+bindForm("dispatch-form", async () => {
+  const applied = await post(
+    `/api/guided/tasks/${encodeURIComponent(currentTask)}/dispatch-apply`,
+    {
+      idempotency_key: $("dispatch-key").value.trim(),
+      expected_version: Number($("expected-version").value),
+      params: {to_team: $("to-team").value.trim()},
+    },
+  );
+  $("dispatch-key").value = newKey();
+  selectTask(applied.task_id);
+});
+
+bindForm("task-reconcile-form", async () => {
+  await post(`/api/guided/tasks/${encodeURIComponent(currentTask)}/reconcile`, {
+    idempotency_key: $("task-reconcile-key").value.trim(),
+  });
+  $("task-reconcile-key").value = newKey();
+});
+
+bindForm("concurrency-form", async () => {
+  await post("/api/guided/admin/concurrency", {
+    max_concurrent: Number($("cap-value").value),
+    idempotency_key: $("cap-key").value.trim(),
+  });
+  $("cap-key").value = newKey();
+});
+
+bindForm("fault-form", async () => {
+  await post("/api/guided/admin/fault", {
+    lose_response: $("fault-toggle").checked,
+    idempotency_key: $("fault-key").value.trim(),
+  });
+  $("fault-key").value = newKey();
+});
+
+bindForm("build-form", async () => {
+  await post("/api/guided/candidates", {idempotency_key: $("build-key").value.trim()});
+  $("build-key").value = newKey();
+});
+
+bindForm("evaluate-form", async () => {
+  const tenant = me.session.scope.tenant_id;
+  await post(`/api/guided/candidates/cand-${tenant}-ticket/evaluate`, {
+    idempotency_key: $("eval-key").value.trim(),
+  });
+  $("eval-key").value = newKey();
+});
+
+bindForm("program-form", async () => {
+  const result = await post("/api/guided/environment/program", {
+    ticket_id: $("program-ticket").value,
+    idempotency_key: $("program-key").value.trim(),
+  });
+  $("program-key").value = newKey();
+  dl("program-result", [
+    ["环境", result.environment_id],
+    ["程序", result.program_ref],
+    ["校验", result.output.valid ? "通过" : "失败"],
+    ["错误", result.output.errors.length ? result.output.errors.join("；") : "无"],
+    ["快照", result.snapshot_ref],
+    ["租约状态", result.lease_state],
+    ["强沙箱", result.strong_sandbox ? "是" : "否（参考环境）"],
+  ]);
+});
+
+bindForm("precheck-form", async () => {
+  const result = await post("/api/guided/boundary/egress-precheck", {
+    idempotency_key: $("precheck-key").value.trim(),
+  });
+  $("precheck-key").value = newKey();
+  dl("precheck-result", [
+    ["Provider", result.provider],
+    ["结论", result.blocked ? "拦截（fail-closed）" : "放行"],
+    ["原因", result.reasons.join("、")],
+    ["外呼次数", String(result.external_requests)],
+  ]);
+});
+
+bindForm("rollback-form", async () => {
+  await post("/api/guided/candidates/rollback", {
+    idempotency_key: $("rollback-key").value.trim(),
+  });
+  $("rollback-key").value = newKey();
+});
+
+bindForm("reconcile-form", async () => {
+  const taskId = $("reconcile-task").value.trim();
+  await post(`/api/guided/tasks/${encodeURIComponent(taskId)}/reconcile`, {
+    idempotency_key: $("reconcile-key").value.trim(),
+  });
+  $("reconcile-key").value = newKey();
 });
 
 $("audit-form").addEventListener("submit", (event) => {
