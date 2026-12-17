@@ -48,7 +48,7 @@ class PreviewRun:
     owner: Session
     status: str = "QUEUED"
     created_at: str = field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
     )
     events: list[dict] = field(default_factory=list)
     result: dict | None = None
@@ -135,11 +135,13 @@ class PreviewState:
                 run.status = "RUNNING"
                 tenant_id = run.owner.scope["tenant_id"]
                 with TemporaryDirectory(
-                    prefix=f"agenticx-preview-{tenant_id}-"
+                    prefix=f"agenticx-preview-{tenant_id}-",
                 ) as root:
                     run.result = await asyncio.wait_for(
                         run_preview_agent(
-                            tenant_id, Path(root), run.events.append
+                            tenant_id,
+                            Path(root),
+                            run.events.append,
                         ),
                         timeout=30,
                     )
@@ -176,7 +178,8 @@ def create_preview_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(
-        _request: Request, _error: RequestValidationError
+        _request: Request,
+        _error: RequestValidationError,
     ):
         return JSONResponse({"detail": "invalid_request"}, status_code=422)
 
@@ -229,7 +232,11 @@ def create_preview_app() -> FastAPI:
         session = state.login(token, credentials)
         state.sessions.pop(request.cookies.get(COOKIE, ""), None)
         response.set_cookie(
-            COOKIE, token, httponly=True, samesite="strict", max_age=MAX_AGE
+            COOKIE,
+            token,
+            httponly=True,
+            samesite="strict",
+            max_age=MAX_AGE,
         )
         return session.browser_view()
 

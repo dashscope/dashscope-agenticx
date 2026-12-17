@@ -58,7 +58,7 @@ FIXTURES = {
 
 
 class OfflineProvider:
-    """A deterministic Provider: request tools, then reconcile their outputs."""
+    """Deterministic Provider: request tools, then reconcile outputs."""
 
     def __init__(self) -> None:
         self.calls = 0
@@ -66,7 +66,7 @@ class OfflineProvider:
     async def aclose(self) -> None:
         pass
 
-    async def chat(
+    async def chat(  # pylint: disable=unused-argument
         self,
         messages: list[dict],
         tools=None,
@@ -84,7 +84,7 @@ class OfflineProvider:
                 tool_calls=[
                     ToolCall("orders", ORDERS, {}),
                     ToolCall("payments", PAYMENTS, {}),
-                ]
+                ],
             )
         orders = dict(evidence[ORDERS])
         payments = dict(evidence[PAYMENTS])
@@ -99,7 +99,7 @@ class OfflineProvider:
                     key
                     for key in orders.keys() | payments.keys()
                     if orders.get(key) != payments.get(key)
-                )
+                ),
             ),
         )
         return LLMResponse(content=json.dumps(asdict(report)))
@@ -113,11 +113,13 @@ class OfflineProvider:
         response = await self.chat(messages, tools, response_format)
         if response.tool_calls:
             yield LLMChunk(
-                tool_calls=response.tool_calls, finish_reason="tool_calls"
+                tool_calls=response.tool_calls,
+                finish_reason="tool_calls",
             )
         else:
             yield LLMChunk(
-                delta_content=response.content, finish_reason="end_turn"
+                delta_content=response.content,
+                finish_reason="end_turn",
             )
 
 

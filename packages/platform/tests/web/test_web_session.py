@@ -262,12 +262,13 @@ def _preview_completed_run(client):
             assert run["status"] == "SUCCEEDED", run
             return run
         time.sleep(0.02)
-    pytest.fail("preview worker did not finish")
+    raise AssertionError("preview worker did not finish")
 
 
 def test_preview_agent_runs_and_results_are_isolated():
     with TestClient(
-        create_preview_app(), base_url="http://127.0.0.1"
+        create_preview_app(),
+        base_url="http://127.0.0.1",
     ) as client:
         assert client.get("/api/runs").status_code == 401
         assert (
@@ -309,7 +310,8 @@ def test_preview_agent_runs_and_results_are_isolated():
 
 def test_preview_rejects_identity_and_cross_origin_writes():
     with TestClient(
-        create_preview_app(), base_url="http://127.0.0.1"
+        create_preview_app(),
+        base_url="http://127.0.0.1",
     ) as client:
         assert client.get("/").status_code == 200
         assert client.get("/assets/preview.js").status_code == 200
@@ -340,7 +342,9 @@ def test_preview_rejects_identity_and_cross_origin_writes():
         assert "samesite=strict" in logged_in.headers["Set-Cookie"].lower()
         assert client.post("/api/runs").status_code == 403
         forged_run = client.post(
-            "/api/runs", headers=_PREVIEW_HEADERS, json={"tenant_id": "south"}
+            "/api/runs",
+            headers=_PREVIEW_HEADERS,
+            json={"tenant_id": "south"},
         )
         assert forged_run.status_code == 400
         assert client.get("/api/runs").json()["runs"] == []
