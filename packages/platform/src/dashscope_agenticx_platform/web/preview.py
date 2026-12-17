@@ -249,6 +249,7 @@ def create_preview_app() -> FastAPI:
             "preview.js",
             "guided.css",
             "guided.js",
+            "logo.svg",
         }:
             raise HTTPException(404, "not_found")
         return FileResponse(ASSETS / name)

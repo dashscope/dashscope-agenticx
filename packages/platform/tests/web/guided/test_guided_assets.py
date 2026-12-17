@@ -19,6 +19,10 @@ def test_guided_page_and_assets_are_served(client):
     assert "X-AgenticX-Preview" in script.text
     style = client.get("/assets/guided.css")
     assert style.status_code == 200
+    assert "/assets/logo.svg" in page.text
+    logo = client.get("/assets/logo.svg")
+    assert logo.status_code == 200
+    assert logo.headers["content-type"].startswith("image/svg+xml")
     unknown = client.get("/assets/other.js")
     assert unknown.status_code == 404
 
