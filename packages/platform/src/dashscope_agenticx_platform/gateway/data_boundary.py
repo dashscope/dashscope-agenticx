@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from ..repositories.base import _scope_key
 from .epoch import RevocationAuthority
 from .errors import DataBoundaryViolation
 
@@ -68,18 +69,28 @@ class DataBoundaryGuard:
 
     @staticmethod
     def derive(parents: list[dict], *, envelope_id: str) -> dict:
-        """Conservatively inherit the strictest restrictions of all parents."""
+        """Conservatively inherit the strictest restrictions of all parents.
+
+        Parents must share one scope; purposes/processing/egress ACLs are
+        intersected (an empty intersection authorizes nothing) and the
+        revocation_epoch is the maximum, so derivation never widens access.
+        """
         if not parents:
             raise DataBoundaryViolation("derived content needs a source")
+        scope_key = _scope_key(parents[0]["scope"])
+        if any(_scope_key(p["scope"]) != scope_key for p in parents[1:]):
+            raise DataBoundaryViolation("cross-scope derivation")
         classification = max(
             (p["classification"] for p in parents),
             key=lambda c: _RANK[c],
         )
         purposes = set(parents[0]["allowed_purposes"])
         processing = set(parents[0]["allowed_processing"])
+        egress = set(parents[0].get("allowed_egress_binding_refs", []))
         for parent in parents[1:]:
             purposes &= set(parent["allowed_purposes"])
             processing &= set(parent["allowed_processing"])
+            egress &= set(parent.get("allowed_egress_binding_refs", []))
         derived = dict(parents[0])
         derived.update(
             envelope_id=envelope_id,
@@ -87,6 +98,8 @@ class DataBoundaryGuard:
             classification=classification,
             allowed_purposes=sorted(purposes),
             allowed_processing=sorted(processing),
+            allowed_egress_binding_refs=sorted(egress),
+            revocation_epoch=max(p["revocation_epoch"] for p in parents),
             derived_from_envelope_refs=[p["envelope_id"] for p in parents],
             transform_basis="none",
         )

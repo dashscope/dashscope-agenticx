@@ -97,6 +97,7 @@ def model_binding(scope):
     def _make(**kw) -> dict:
         base = {
             "binding_id": "model-1",
+            "egress_binding_ref": "egress-1",
             "scope": dict(scope),
             "revocation_epoch": 0,
             "allowed_classifications": ["public", "internal"],

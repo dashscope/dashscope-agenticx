@@ -95,3 +95,29 @@ def test_boundary_runs_first_on_input(authority, model_binding, envelope):
     env = envelope(allowed_purposes=["audit"])
     with pytest.raises(DataBoundaryViolation):
         _admit(gw, model_binding(), env)
+
+
+def test_cross_scope_binding_envelope_denied(
+    authority,
+    model_binding,
+    envelope,
+):
+    gw = ModelGateway(authority)
+    other = {
+        "deployment_id": "dep-1",
+        "tenant_id": "t-2",
+        "workspace_id": "ws-1",
+    }
+    with pytest.raises(ModelAdmissionDenied):
+        _admit(gw, model_binding(), envelope(scope=other))
+
+
+def test_egress_path_not_in_envelope_acl_denied(
+    authority,
+    model_binding,
+    envelope,
+):
+    gw = ModelGateway(authority)
+    binding = model_binding(egress_binding_ref="egress-evil")
+    with pytest.raises(DataBoundaryViolation):
+        _admit(gw, binding, envelope())

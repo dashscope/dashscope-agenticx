@@ -98,6 +98,8 @@ def test_derive_inherits_strictest_label(envelope):
         classification="restricted",
         allowed_purposes=["business", "audit"],
         allowed_processing=["model_input"],
+        allowed_egress_binding_refs=["egress-1", "egress-2"],
+        revocation_epoch=3,
     )
     derived = DataBoundaryGuard.derive(
         [public, restricted],
@@ -107,9 +109,38 @@ def test_derive_inherits_strictest_label(envelope):
     assert derived["origin"] == "model_derived"
     assert derived["allowed_purposes"] == ["business"]
     assert derived["allowed_processing"] == ["model_input"]
+    assert derived["allowed_egress_binding_refs"] == ["egress-1"]
+    assert derived["revocation_epoch"] == 3
     assert derived["derived_from_envelope_refs"] == ["env-pub", "env-res"]
 
 
 def test_derive_needs_source():
     with pytest.raises(DataBoundaryViolation):
         DataBoundaryGuard.derive([], envelope_id="env-x")
+
+
+def test_derive_disjoint_egress_authorizes_nothing(authority, envelope):
+    guard = DataBoundaryGuard(authority)
+    a = envelope(envelope_id="env-a", allowed_egress_binding_refs=["egress-1"])
+    b = envelope(envelope_id="env-b", allowed_egress_binding_refs=["egress-2"])
+    derived = DataBoundaryGuard.derive([a, b], envelope_id="env-d")
+    assert derived["allowed_egress_binding_refs"] == []
+    with pytest.raises(DataBoundaryViolation):
+        guard.check(
+            derived,
+            purpose="business",
+            processing="egress",
+            egress_ref="egress-1",
+        )
+
+
+def test_derive_cross_scope_rejected(envelope):
+    other = {
+        "deployment_id": "dep-1",
+        "tenant_id": "t-2",
+        "workspace_id": "ws-1",
+    }
+    a = envelope(envelope_id="env-a")
+    b = envelope(envelope_id="env-b", scope=other)
+    with pytest.raises(DataBoundaryViolation):
+        DataBoundaryGuard.derive([a, b], envelope_id="env-d")

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from ..repositories.base import _scope_key
 from .data_boundary import DataBoundaryGuard
 from .epoch import RevocationAuthority
 from .errors import ModelAdmissionDenied
@@ -48,10 +49,14 @@ class ModelGateway:
         scope = binding["scope"]
         if not self._authority.is_current(scope, binding["revocation_epoch"]):
             raise ModelAdmissionDenied("stale binding revocation epoch")
+        if _scope_key(scope) != _scope_key(envelope["scope"]):
+            raise ModelAdmissionDenied("cross-scope binding/envelope")
+        # Model egress path must be authorized by the envelope ACL.
         self._boundary.check(
             envelope,
             purpose=purpose,
             processing="model_input",
+            egress_ref=binding["egress_binding_ref"],
             audit_sink=None,
         )
         if (
