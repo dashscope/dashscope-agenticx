@@ -48,6 +48,13 @@ CANDIDATE_TO_STATUS = "signed"
 SYSTEM_PROMPT = "核对状态中心快照与全链路扫描证据，仅使用本次运行提供的只读工具；末端报告冲突时转人工，绝不擅自修改状态。"
 USER_TASK = "核对当前包裹的状态中心与全链路扫描，给出状态修正或转人工建议。"
 
+LOSS_EXPERT_ID = "expert-seed-parcel-loss"
+LOSS_EXPERT_VERSION = "0.1.0"
+LOSS_TOOL = "demo_read_loss_report"
+CLAIMS_TO_STATUS = "claims-hub"
+LOSS_SYSTEM_PROMPT = "沿全链路扫描定位断点并核对客户报失，仅使用本次运行提供的只读工具；链路完整未丢失时转人工，绝不擅自开立理赔。"
+LOSS_USER_TASK = "排查当前包裹的全链路扫描断点与客户报失，给出开立理赔或转人工建议。"
+
 _PARCEL_PARAMS = {
     "type": "object",
     "properties": {"ticket_id": {"type": "string"}},
@@ -85,7 +92,53 @@ def status_seed() -> SeedDefinition:
 def guided_seed_catalog() -> ControlledSeedCatalog:
     catalog = ControlledSeedCatalog()
     catalog.author(status_seed())
+    catalog.author(loss_seed())
     return catalog
+
+
+def loss_seed() -> SeedDefinition:
+    digest = content_digest(
+        {
+            "expert_id": LOSS_EXPERT_ID,
+            "expert_version": LOSS_EXPERT_VERSION,
+            "system_prompt": LOSS_SYSTEM_PROMPT,
+            "allowed_tools": [CHAIN_TOOL, LOSS_TOOL],
+        },
+    )
+    return SeedDefinition(
+        expert_id=LOSS_EXPERT_ID,
+        expert_version=LOSS_EXPERT_VERSION,
+        expert_digest=digest,
+        artifact_ref={
+            "ref": f"obj://artifacts/{LOSS_EXPERT_ID}-{LOSS_EXPERT_VERSION}",
+            "digest": digest,
+        },
+        compatibility={
+            "runtime_version_range": ">=1.1.0,<2.0.0",
+            "python_range": ">=3.10,<3.15",
+        },
+        build_ref="build://plans/guided-parcel-loss",
+        system_prompt=LOSS_SYSTEM_PROMPT,
+        allowed_tools=(CHAIN_TOOL, LOSS_TOOL),
+    )
+
+
+def loss_seed_execution_ref(scope: dict) -> dict:
+    """Schema-valid ExpertExecutionRef pinned to the controlled loss seed."""
+    seed = loss_seed()
+    return {
+        "schema_version": 1,
+        "contract_id": "ExpertExecutionRef",
+        "scope": dict(scope),
+        "expert_id": seed.expert_id,
+        "expert_version": seed.expert_version,
+        "expert_digest": seed.expert_digest,
+        "artifact_ref": dict(seed.artifact_ref),
+        "compatibility": dict(seed.compatibility),
+        "build_ref": seed.build_ref,
+        "seed": True,
+        "status": "SEEDED",
+    }
 
 
 def seed_execution_ref(scope: dict) -> dict:
@@ -225,17 +278,43 @@ def expected_advice(fixture: ParcelFixture, *, to_team: str) -> dict:
     }
 
 
+def expected_loss_advice(fixture: ParcelFixture) -> dict:
+    """Independent hand-derived oracle: a broken chain with a loss report is
+    claimable; a complete chain (signed) is not lost and is manual-only."""
+    signed = any(scan["scan"] == "签收" for scan in fixture.chain_scans)
+    if not signed:
+        return {
+            "ticket_id": fixture.parcel["ticket_id"],
+            "recommendation": "dispatch",
+            "to_team": CLAIMS_TO_STATUS,
+            "reason": "chain_break_at_hub",
+        }
+    return {
+        "ticket_id": fixture.parcel["ticket_id"],
+        "recommendation": "manual",
+        "to_team": None,
+        "reason": "chain_complete_not_lost",
+    }
+
+
 def expected_chain(fixture: ParcelFixture) -> dict:
     """Structural whole-chain timeline derived from the fixture (no body)."""
-    if fixture.expected.recommendation == "dispatch":
-        issue = "status_lag"
-    else:
-        issue = "reports_conflict"
+    dispatch = fixture.expected.recommendation == "dispatch"
+    if fixture.scenario == "lost_trace":
+        chain = {
+            "ticket_id": fixture.parcel["ticket_id"],
+            "scans": list(fixture.chain_scans),
+            "status_center": fixture.parcel["owner_team"],
+            "issue": "chain_break" if dispatch else "chain_complete",
+        }
+        if fixture.chain_break is not None:
+            chain["break_node"] = fixture.chain_break
+        return chain
     return {
         "ticket_id": fixture.parcel["ticket_id"],
         "scans": list(fixture.chain_scans),
         "status_center": fixture.parcel["owner_team"],
-        "issue": issue,
+        "issue": "status_lag" if dispatch else "reports_conflict",
     }
 
 
@@ -435,6 +514,188 @@ async def run_status_agent(
             "VERIFIED"
             if advice == expected
             and completed_tools == {STATUS_TOOL, CHAIN_TOOL}
+            else "UNVERIFIED"
+        ),
+        "model_calls": provider.calls,
+        "expert_id": run_context.expert_id,
+        "expert_version": run_context.expert_version,
+        "expert_digest": run_context.expert_digest,
+    }
+
+
+class LossOfflineProvider:
+    """Deterministic Provider: request chain + loss report, then advise."""
+
+    def __init__(self, ticket_id: str) -> None:
+        self.ticket_id = ticket_id
+        self.calls = 0
+
+    async def aclose(self) -> None:
+        pass
+
+    async def chat(  # pylint: disable=unused-argument
+        self,
+        messages: list[dict],
+        tools=None,
+        response_format=None,
+    ) -> LLMResponse:
+        self.calls += 1
+        evidence = {
+            msg["name"]: json.loads(msg["content"])
+            for msg in messages
+            if msg.get("role") == "tool"
+            and msg.get("name") in (CHAIN_TOOL, LOSS_TOOL)
+        }
+        if CHAIN_TOOL not in evidence or LOSS_TOOL not in evidence:
+            return LLMResponse(
+                tool_calls=[
+                    ToolCall(
+                        "chain",
+                        CHAIN_TOOL,
+                        {"ticket_id": self.ticket_id},
+                    ),
+                    ToolCall(
+                        "loss",
+                        LOSS_TOOL,
+                        {"ticket_id": self.ticket_id},
+                    ),
+                ],
+            )
+        signed = any(
+            scan["scan"] == "签收" for scan in evidence[CHAIN_TOOL]["scans"]
+        )
+        if not signed:
+            advice = Advice(
+                self.ticket_id,
+                "dispatch",
+                CLAIMS_TO_STATUS,
+                "chain_break_at_hub",
+            )
+        else:
+            advice = Advice(
+                self.ticket_id,
+                "manual",
+                None,
+                "chain_complete_not_lost",
+            )
+        return LLMResponse(content=json.dumps(asdict(advice)))
+
+    async def chat_stream(
+        self,
+        messages: list[dict],
+        tools=None,
+        response_format=None,
+    ) -> AsyncIterator[LLMChunk]:
+        response = await self.chat(messages, tools, response_format)
+        if response.tool_calls:
+            yield LLMChunk(
+                tool_calls=response.tool_calls,
+                finish_reason="tool_calls",
+            )
+        else:
+            yield LLMChunk(
+                delta_content=response.content,
+                finish_reason="end_turn",
+            )
+
+
+def _loss_registry(fixture: ParcelFixture) -> ToolRegistry:
+    registry = ToolRegistry()
+
+    @registry.register(
+        ToolDefinition(
+            name=CHAIN_TOOL,
+            description="读取包裹全链路扫描证据（只读）",
+            parameters=_PARCEL_PARAMS,
+        ),
+    )
+    def read_chain(ticket_id: str) -> str:
+        if ticket_id != fixture.parcel["ticket_id"]:
+            raise KeyError(ticket_id)
+        return json.dumps(
+            {
+                "ticket_id": ticket_id,
+                "scans": list(fixture.chain_scans),
+            },
+        )
+
+    @registry.register(
+        ToolDefinition(
+            name=LOSS_TOOL,
+            description="读取客户报失记录（只读）",
+            parameters=_PARCEL_PARAMS,
+        ),
+    )
+    def read_loss(ticket_id: str) -> str:
+        if ticket_id != fixture.parcel["ticket_id"]:
+            raise KeyError(ticket_id)
+        return json.dumps(fixture.loss_report or {"ticket_id": ticket_id})
+
+    return registry
+
+
+async def run_loss_agent(
+    run_context: RunContext,
+    ticket_id: str,
+    workspace: Path,
+    record: Callable[[dict], None],
+) -> dict:
+    """Run the real Core loop in an isolated runtime; advise, never write."""
+    fixture = parcel_fixture(run_context.tenant_id, ticket_id)
+    seed = loss_seed()
+    provider = LossOfflineProvider(ticket_id)
+    tools = _loss_registry(fixture)
+    isolated = build_isolated_runtime(
+        run_context,
+        workspace_root=workspace,
+        config=Config(memory_enabled=False, session_persist=False),
+        tool_root=workspace,
+    )
+    output: str | None = None
+    completed_tools: set[str] = set()
+    try:
+        ctx = isolated.runtime.context
+        with (
+            bind_workspace_paths(isolated.workspace_paths),
+            bind_audit_logger(
+                AuditLogger(isolated.workspace_paths.audit_file),
+            ),
+        ):
+            async with Agent(
+                provider=provider,
+                executor=Executor(),
+                max_turns=3,
+                system_prompt=seed.system_prompt,
+                allow_delegate=False,
+                allowed_tools=[CHAIN_TOOL, LOSS_TOOL],
+                hook_bus=ctx.hook_bus,
+                memory_manager=MemoryManager(workspace),
+                skill_manager=SkillManager(tool_registry=tools),
+                session_manager=ctx.session_manager,
+                tool_registry=tools,
+                runtime_config=isolated.runtime.config,
+                provider_name="offline",
+                model_name="guided-parcel-loss-fixture",
+            ) as agent:
+                async for event in agent.run_events(LOSS_USER_TASK):
+                    if event.type == AgentEventType.TOOL_FINISHED:
+                        name = event.payload["name"]
+                        ok = event.payload["success"]
+                        if ok:
+                            completed_tools.add(name)
+                        record({"tool": name, "ok": ok})
+                    elif event.type == AgentEventType.TURN_FINISHED:
+                        output = event.payload["output"]
+    finally:
+        await isolated.aclose()
+    advice = json.loads(output or "null")
+    expected = expected_loss_advice(fixture)
+    return {
+        "advice": advice,
+        "acceptance": (
+            "VERIFIED"
+            if advice == expected
+            and completed_tools == {CHAIN_TOOL, LOSS_TOOL}
             else "UNVERIFIED"
         ),
         "model_calls": provider.calls,

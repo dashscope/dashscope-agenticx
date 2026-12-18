@@ -111,6 +111,24 @@ def submit_read(client):
 
 
 @pytest.fixture
+def submit_loss(client):
+    def _submit(ticket_id, key):
+        response = client.post(
+            "/api/guided/tasks",
+            headers=HEADERS,
+            json={
+                "scenario": "lost_trace",
+                "ticket_id": ticket_id,
+                "idempotency_key": key,
+            },
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return _submit
+
+
+@pytest.fixture
 def wait_state(client):
     def _wait(task_id, states, *, timeout=15.0):
         deadline = time.monotonic() + timeout

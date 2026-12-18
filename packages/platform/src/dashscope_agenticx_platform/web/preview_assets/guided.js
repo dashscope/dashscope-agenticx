@@ -32,9 +32,13 @@ const PARCELS = [
   ["002", "末端报告冲突 · 转人工"],
   ["003", "候选评测保留（批次 B）"],
 ];
+const LOSS_PARCELS = [
+  ["001", "客户报失 · 链路中断 · 建议开立理赔"],
+  ["002", "链路完整已签收 · 转人工"],
+];
 const PANELS = ["panel-tasks", "panel-approvals", "panel-audit", "panel-admin", "panel-developer"];
 const KEY_FIELDS = [
-  "create-key", "dispatch-key", "cap-key", "fault-key", "build-key",
+  "create-key", "create-loss-key", "dispatch-key", "cap-key", "fault-key", "build-key",
   "eval-key", "program-key", "precheck-key", "rollback-key",
   "reconcile-key", "task-reconcile-key",
 ];
@@ -153,6 +157,14 @@ function showWorkspace(data) {
   });
   $("ticket").replaceChildren(...options.map((o) => o.cloneNode(true)));
   $("program-ticket").replaceChildren(...options);
+  const lossOptions = LOSS_PARCELS.map(([suffix, noteText]) => {
+    const option = document.createElement("option");
+    option.value = `LST-${prefix}-${suffix}`;
+    option.textContent = `LST-${prefix}-${suffix} · ${noteText}`;
+    return option;
+  });
+  $("ticket-loss").replaceChildren(...lossOptions);
+  selectScenario("status_reconcile");
   for (const id of KEY_FIELDS) $(id).value = newKey();
   $("cap-value").value = "2";
   $("fault-toggle").checked = false;
@@ -190,6 +202,14 @@ function renderTaskList(items) {
   }));
 }
 
+function selectScenario(scenario) {
+  const loss = scenario === "lost_trace";
+  $("scenario-status").hidden = loss;
+  $("scenario-loss").hidden = !loss;
+  $("tab-status").setAttribute("aria-selected", String(!loss));
+  $("tab-loss").setAttribute("aria-selected", String(loss));
+}
+
 function renderChain(chain) {
   const list = $("chain-timeline");
   if (!chain) {
@@ -200,6 +220,9 @@ function renderChain(chain) {
   list.hidden = false;
   const items = chain.scans.map((scan) => {
     const li = document.createElement("li");
+    if (chain.break_node && scan.node === chain.break_node) {
+      li.className = "chain-break";
+    }
     li.textContent = `${HUB_NAMES[scan.node] ?? scan.node} · ${scan.scan}（${scan.system}）`;
     return li;
   });
@@ -208,7 +231,9 @@ function renderChain(chain) {
   center.dataset.issue = chain.issue ?? "";
   center.textContent = `状态中心 · ${STATUS_NAMES[chain.status_center] ?? chain.status_center}`
     + (chain.issue === "status_lag" ? "（滞后于末端签收）" : "")
-    + (chain.issue === "reports_conflict" ? "（末端报告冲突）" : "");
+    + (chain.issue === "reports_conflict" ? "（末端报告冲突）" : "")
+    + (chain.issue === "chain_break" ? "（链路在此中断，疑似丢失）" : "")
+    + (chain.issue === "chain_complete" ? "（链路完整，未丢失）" : "");
   items.push(center);
   list.replaceChildren(...items);
 }
@@ -230,12 +255,19 @@ function renderTask(view) {
       : `排队中：公平队列 · 位次 ${queue.position}`;
   }
   const advice = view.advice;
+  const loss = view.scenario === "lost_trace";
   $("task-advice").hidden = !advice;
   if (advice) {
     $("task-advice").dataset.state = advice.recommendation;
-    $("task-advice").textContent = advice.recommendation === "dispatch"
-      ? `建议：修正状态为 ${STATUS_NAMES[advice.to_team] ?? advice.to_team}（未写入，需审批）`
-      : "建议：转人工处理（末端报告冲突，永不擅自改状态）";
+    if (advice.recommendation === "dispatch") {
+      $("task-advice").textContent = loss
+        ? `建议：开立理赔至 ${HUB_NAMES[advice.to_team] ?? advice.to_team}（未写入，需审批）`
+        : `建议：修正状态为 ${STATUS_NAMES[advice.to_team] ?? advice.to_team}（未写入，需审批）`;
+    } else {
+      $("task-advice").textContent = loss
+        ? "建议：转人工处理（链路完整未丢失，永不擅自开立理赔）"
+        : "建议：转人工处理（末端报告冲突，永不擅自改状态）";
+    }
   }
   $("task-withheld").hidden = view.withheld.length === 0;
   if (view.withheld.length > 0) {
@@ -243,11 +275,19 @@ function renderTask(view) {
   }
   const canApply = view.business_state === "advice_dispatch";
   $("dispatch-form").hidden = !canApply;
+  $("dispatch-claim").hidden = true;
   if (canApply) {
+    $("to-team-label").textContent = loss ? "理赔中心" : "目标状态";
+    $("dispatch-submit").textContent = loss ? "申请开立理赔（需审批）" : "申请修正状态（需审批）";
+    $("expected-version").min = loss ? "0" : "1";
     if (!$("dispatch-key").value) $("dispatch-key").value = newKey();
     if (view.dispatch) {
       $("expected-version").value = view.dispatch.current_version;
       $("to-team").value = view.dispatch.to_team;
+      if (loss && view.dispatch.new_ticket_id) {
+        $("dispatch-claim").hidden = false;
+        $("dispatch-claim").textContent = `将新建理赔单 ${view.dispatch.new_ticket_id}（期望版本 0 → 1，经审批后唯一创建）`;
+      }
     }
   }
   const canReconcile = view.business_state === "unknown";
@@ -312,7 +352,7 @@ function renderApprovals(items) {
     const params = document.createElement("p");
     params.className = "approval-params";
     params.textContent = approval.params
-      ? `包裹 ${approval.params.ticket_id} → ${STATUS_NAMES[approval.params.to_team] ?? approval.params.to_team} · 期望版本 ${approval.params.expected_version} · ${approval.object_ref}`
+      ? `单据 ${approval.params.ticket_id} → ${STATUS_NAMES[approval.params.to_team] ?? HUB_NAMES[approval.params.to_team] ?? approval.params.to_team} · 期望版本 ${approval.params.expected_version} · ${approval.object_ref}`
       : "参数引用缺失";
     const meta = document.createElement("p");
     meta.className = "audit-meta";
@@ -619,6 +659,19 @@ bindForm("create-form", async () => {
   $("create-key").value = newKey();
   selectTask(created.task_id);
 });
+
+bindForm("create-loss-form", async () => {
+  const created = await post("/api/guided/tasks", {
+    scenario: "lost_trace",
+    ticket_id: $("ticket-loss").value,
+    idempotency_key: $("create-loss-key").value.trim(),
+  });
+  $("create-loss-key").value = newKey();
+  selectTask(created.task_id);
+});
+
+$("tab-status").addEventListener("click", () => selectScenario("status_reconcile"));
+$("tab-loss").addEventListener("click", () => selectScenario("lost_trace"));
 
 bindForm("dispatch-form", async () => {
   const applied = await post(

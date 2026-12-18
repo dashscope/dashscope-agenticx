@@ -168,9 +168,14 @@ def test_fixtures_cover_both_tenants_and_holdout():
             f"PKG-{prefix}-001",
             f"PKG-{prefix}-002",
             f"PKG-{prefix}-003",
+            f"LST-{prefix}-001",
+            f"LST-{prefix}-002",
         }
         holdout = FIXTURES[tenant_id][f"PKG-{prefix}-003"]
         assert holdout.expected.recommendation == "dispatch"
+        loss = FIXTURES[tenant_id][f"LST-{prefix}-001"]
+        assert loss.scenario == "lost_trace"
+        assert loss.chain_break == "hub-b"
 
 
 def test_expected_chain_is_structural_and_owner_visible():

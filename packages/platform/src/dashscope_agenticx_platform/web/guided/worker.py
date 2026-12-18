@@ -19,6 +19,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ...assets.verification import Check, OracleSpec, verify
+from ...business import VersionConflict
 from ...contracts.dto import RunContext
 from ...contracts.errors import ContractError
 from ...gateway import REQUIRE_APPROVAL
@@ -29,6 +30,7 @@ from .projection import EVAL_KIND, READ_KIND
 from .agents import (
     EXPERT_VERSION,
     digest_for_version,
+    run_loss_agent,
     run_status_agent,
 )
 
@@ -207,11 +209,18 @@ class GuidedWorker:
         run: dict,
     ) -> None:
         ticket_id = ctx.inputs[task["task_id"]]["ticket_id"]
+        scenario = ctx.inputs[task["task_id"]].get(
+            "scenario",
+            "status_reconcile",
+        )
+        runner = (
+            run_loss_agent if scenario == "lost_trace" else run_status_agent
+        )
         events: list[dict] = []
         try:
             with TemporaryDirectory() as tmp:
                 report = await asyncio.wait_for(
-                    run_status_agent(
+                    runner(
                         self._run_context(ctx, task, run),
                         ticket_id,
                         Path(tmp),
@@ -688,16 +697,43 @@ class GuidedWorker:
     ) -> None:
         action = ctx.actions.get_action(intent["action_id"])
         operation_id = intent["operation_id"]
-        result = ctx.dispatch_target.apply(
-            operation_id,
-            domain=BUSINESS_DOMAIN,
-            ticket_id=intent["ticket_id"],
-            to_team=intent["to_team"],
-            payload_digest=intent["params_digest"],
-            expected_version=intent["expected_version"],
-            approval_granted=True,
-            lose_response=bool(ctx.fault.get("lose_response")),
-        )
+        action_kind = intent.get("action", "correct_status")
+        if action_kind == "open_claim":
+            try:
+                record = ctx.create_target.create_ticket(
+                    operation_id,
+                    domain=BUSINESS_DOMAIN,
+                    ticket_id=intent["ticket_id"],
+                    payload={
+                        "ticket_id": intent["ticket_id"],
+                        "owner_team": intent["to_team"],
+                        "version": intent["expected_version"] + 1,
+                    },
+                    payload_digest=intent["params_digest"],
+                    expected_version=intent["expected_version"],
+                    approval_granted=True,
+                )
+            except VersionConflict:
+                await self._fail_run(ctx, task, run, reason="version_conflict")
+                return
+            # create_ticket has no lose_response knob: the fault wrapper stays
+            # honest by discarding an already-committed receipt, never faking.
+            result = (
+                {"state": "UNKNOWN", "operation_id": operation_id}
+                if ctx.fault.get("lose_response")
+                else record
+            )
+        else:
+            result = ctx.dispatch_target.apply(
+                operation_id,
+                domain=BUSINESS_DOMAIN,
+                ticket_id=intent["ticket_id"],
+                to_team=intent["to_team"],
+                payload_digest=intent["params_digest"],
+                expected_version=intent["expected_version"],
+                approval_granted=True,
+                lose_response=bool(ctx.fault.get("lose_response")),
+            )
         if result.get("state") == "UNKNOWN":
             async with Tx(ctx.scope) as uow:
                 ctx.sender.uncertain(
@@ -735,12 +771,16 @@ class GuidedWorker:
         # Independent recheck against the authoritative business double.
         observed = ctx.read_target.query(intent["ticket_id"])
         record = ctx.ledger.get(BUSINESS_DOMAIN, operation_id)
+        receipt_ok = record is not None and (
+            record["operation_id"] == operation_id
+            if action_kind == "open_claim"
+            else record["receipt"]["operation_id"] == operation_id
+        )
         verified = (
             observed is not None
             and observed["owner_team"] == intent["to_team"]
             and observed["version"] == intent["expected_version"] + 1
-            and record is not None
-            and record["receipt"]["operation_id"] == operation_id
+            and receipt_ok
         )
         result_ref = f"obj://{BUSINESS_DOMAIN}/{operation_id}/result"
         receipt_ref = f"obj://{BUSINESS_DOMAIN}/{operation_id}/receipt"

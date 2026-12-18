@@ -71,10 +71,11 @@ from .agents import (
     candidate_definition,
     candidate_digest,
     expected_chain,
+    loss_seed_execution_ref,
     seed_execution_ref,
     status_seed,
 )
-from .fixtures import parcel_fixture
+from .fixtures import claim_id, parcel_fixture
 from .worker import (
     ACCEPTANCE_RULE_VERSION,
     APPROVAL_TTL_SECONDS,
@@ -107,8 +108,16 @@ _IN_FLIGHT_STATES = frozenset(
 )
 
 
-def _expert_ref(ctx: TenantContext) -> dict:
-    """New submits pin the active gray binding, else the controlled seed."""
+def _expert_ref(
+    ctx: TenantContext,
+    scenario: str = "status_reconcile",
+) -> dict:
+    """New submits pin the active gray binding, else the controlled seed.
+
+    The loss investigation has its own controlled seed and no candidate gray
+    binding (the candidate lifecycle only re-themes the status rule)."""
+    if scenario == "lost_trace":
+        return loss_seed_execution_ref(ctx.scope)
     if ctx.active_binding is None:
         return seed_execution_ref(ctx.scope)
     binding = ctx.expert_bindings[ctx.active_binding]
@@ -180,7 +189,7 @@ def _cancel_denied(ctx: TenantContext, uow, action: dict, sus: dict) -> None:
 class ReadTaskSubmit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    scenario: Literal["status_reconcile"]
+    scenario: Literal["status_reconcile", "lost_trace"]
     ticket_id: str = Field(max_length=64)
     idempotency_key: str = Field(min_length=1, max_length=128)
 
@@ -195,7 +204,7 @@ class DispatchApply(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     idempotency_key: str = Field(min_length=1, max_length=128)
-    expected_version: int = Field(ge=1)
+    expected_version: int = Field(ge=0)
     params: DispatchParams
 
 
@@ -342,18 +351,26 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
             )
         if view["business_state"] == "advice_dispatch" and advice is not None:
             ticket_id = ctx.inputs[task["task_id"]]["ticket_id"]
-            # preview requires an expected_version; only current_version is
-            # read here so the form can pre-fill the live ticket version.
-            preview = ctx.dispatch_target.preview(
-                ticket_id,
-                to_team=advice["to_team"],
-                expected_version=1,
-            )
-            if preview is not None:
+            if view["scenario"] == "lost_trace":
+                # A confirmed loss opens a brand-new claim (version 0 -> 1).
                 view["dispatch"] = {
-                    "current_version": preview["current_version"],
+                    "current_version": 0,
                     "to_team": advice["to_team"],
+                    "new_ticket_id": claim_id(ticket_id),
                 }
+            else:
+                # preview requires an expected_version; only current_version is
+                # read here so the form can pre-fill the live ticket version.
+                preview = ctx.dispatch_target.preview(
+                    ticket_id,
+                    to_team=advice["to_team"],
+                    expected_version=1,
+                )
+                if preview is not None:
+                    view["dispatch"] = {
+                        "current_version": preview["current_version"],
+                        "to_team": advice["to_team"],
+                    }
         return view
 
     def _own_task(
@@ -398,6 +415,21 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
                 cid,
             )
         ticket_id = ctx.inputs[task["task_id"]]["ticket_id"]
+        scenario = ctx.inputs[task["task_id"]].get(
+            "scenario",
+            "status_reconcile",
+        )
+        if scenario == "lost_trace":
+            # A claim is created once; an existing claim id is a CAS conflict.
+            new_id = claim_id(ticket_id)
+            if new_id in ctx.tickets:
+                return _error(
+                    409,
+                    "version_conflict",
+                    "The object changed; a new application is required.",
+                    cid,
+                )
+            return run, None
         preview = ctx.dispatch_target.preview(
             ticket_id,
             to_team=body.params.to_team,
@@ -485,7 +517,7 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
                         task_id=task_id,
                         run_id=run_id,
                         idempotency_key=key,
-                        expert_ref=_expert_ref(ctx),
+                        expert_ref=_expert_ref(ctx, body.scenario),
                         authenticated_principal={
                             "actor_id": actor,
                             "actor_type": "human",
@@ -606,7 +638,14 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
             return checked
         run, _preview = checked
         actor = session.actor["actor_id"]
-        ticket_id = ctx.inputs[task_id]["ticket_id"]
+        origin_ticket_id = ctx.inputs[task_id]["ticket_id"]
+        scenario = ctx.inputs[task_id].get("scenario", "status_reconcile")
+        if scenario == "lost_trace":
+            action = "open_claim"
+            ticket_id = claim_id(origin_ticket_id)
+        else:
+            action = "correct_status"
+            ticket_id = origin_ticket_id
         params = {
             "ticket_id": ticket_id,
             "to_team": body.params.to_team,
@@ -618,6 +657,7 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
         write_run_id = f"run-{uuid4().hex}"
         intent = {
             **params,
+            "action": action,
             "params_digest": digest,
             "operation_id": operation_id,
             "action_id": f"act-{write_task_id}",
@@ -649,7 +689,7 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
                         task_id=write_task_id,
                         run_id=write_run_id,
                         idempotency_key=operation_id,
-                        expert_ref=_expert_ref(ctx),
+                        expert_ref=_expert_ref(ctx, scenario),
                         authenticated_principal={
                             "actor_id": actor,
                             "actor_type": "human",
@@ -1622,13 +1662,17 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
                     )
                     observed = ctx.read_target.query(intent["ticket_id"])
                     record = ctx.ledger.get(BUSINESS_DOMAIN, operation_id)
+                    receipt_ok = record is not None and (
+                        record["operation_id"] == operation_id
+                        if intent.get("action") == "open_claim"
+                        else record["receipt"]["operation_id"] == operation_id
+                    )
                     verified = (
                         observed is not None
                         and observed["owner_team"] == intent["to_team"]
                         and observed["version"]
                         == intent["expected_version"] + 1
-                        and record is not None
-                        and record["receipt"]["operation_id"] == operation_id
+                        and receipt_ok
                     )
                     result_ref = (
                         f"obj://{BUSINESS_DOMAIN}/{operation_id}/result"

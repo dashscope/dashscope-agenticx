@@ -68,7 +68,11 @@
         <p class="error" id="workspace-error" role="alert" hidden></p>
 
         <section id="panel-tasks" hidden>
-          <div class="scenario card">
+          <div class="scenario-tabs" role="tablist" aria-label="排查场景">
+            <button id="tab-status" type="button" role="tab" aria-selected="true">状态不一致排查</button>
+            <button id="tab-loss" type="button" role="tab" aria-selected="false">丢失全链路排查</button>
+          </div>
+          <div class="scenario card" id="scenario-status">
             <div>
               <p class="eyebrow">入口 01 · 状态不一致排查</p>
               <h2>包裹状态全链路核对（status_reconcile）</h2>
@@ -79,6 +83,20 @@
               <select id="ticket" name="ticket"></select>
               <label for="create-key">幂等键</label>
               <input id="create-key" name="create-key" maxlength="128" required>
+              <button class="primary" type="submit">提交排查任务</button>
+            </form>
+          </div>
+          <div class="scenario card" id="scenario-loss" hidden>
+            <div>
+              <p class="eyebrow">入口 02 · 丢失全链路排查</p>
+              <h2>包裹丢失断点排查（lost_trace）</h2>
+              <p class="muted">客户报失且链路在分拨后中断 → 建议开立理赔；链路完整已签收 → 转人工，永不擅自开立理赔。理赔单经审批后唯一创建。</p>
+            </div>
+            <form id="create-loss-form" class="inline-form">
+              <label for="ticket-loss">报失包裹</label>
+              <select id="ticket-loss" name="ticket-loss"></select>
+              <label for="create-loss-key">幂等键</label>
+              <input id="create-loss-key" name="create-loss-key" maxlength="128" required>
               <button class="primary" type="submit">提交排查任务</button>
             </form>
           </div>
@@ -98,14 +116,15 @@
                 <p id="task-advice" class="acceptance" hidden></p>
                 <p id="task-withheld" class="fine" hidden></p>
                 <form id="dispatch-form" class="inline-form" hidden>
-                  <label for="to-team">目标状态</label>
+                  <label for="to-team" id="to-team-label">目标状态</label>
                   <input id="to-team" name="to-team" maxlength="64" value="delivered" required>
                   <label for="expected-version">期望版本</label>
-                  <input id="expected-version" name="expected-version" type="number" min="1" value="1" required>
+                  <input id="expected-version" name="expected-version" type="number" min="0" value="1" required>
                   <label for="dispatch-key">幂等键</label>
                   <input id="dispatch-key" name="dispatch-key" maxlength="128" required>
-                  <button class="primary" type="submit">申请修正状态（需审批）</button>
+                  <button class="primary" type="submit" id="dispatch-submit">申请修正状态（需审批）</button>
                 </form>
+                <p id="dispatch-claim" class="fine" hidden></p>
                 <p id="task-acceptance" class="acceptance" hidden></p>
                 <p id="task-summary" class="muted" hidden></p>
                 <form id="task-reconcile-form" class="inline-form" hidden>

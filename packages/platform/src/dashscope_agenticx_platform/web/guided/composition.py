@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from ...business import (
     DispatchWriteTarget,
+    IdempotentWriteTarget,
     OperationLedger,
     ReadOnlyQueryTarget,
 )
@@ -117,6 +118,7 @@ class TenantContext:
     tickets: dict[str, dict]
     read_target: ReadOnlyQueryTarget
     dispatch_target: DispatchWriteTarget
+    create_target: IdempotentWriteTarget
     connections: ConnectionRegistry
     binding_id: str
     policy: dict
@@ -218,6 +220,7 @@ def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
         tickets=tickets,
         read_target=ReadOnlyQueryTarget(tickets),
         dispatch_target=DispatchWriteTarget(ledger, tickets),
+        create_target=IdempotentWriteTarget(ledger, tickets),
         connections=connections,
         binding_id=binding_id,
         policy={
