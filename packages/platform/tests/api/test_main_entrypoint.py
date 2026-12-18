@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 
+import pytest
 from fastapi.testclient import TestClient
 
 from dashscope_agenticx_platform.api import __main__ as api_main
@@ -218,3 +219,114 @@ def test_healthz_is_a_public_liveness_probe():
         response = client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_sqlite_requires_oidc_before_creating_file(
+    monkeypatch,
+    tmp_path,
+    capsys,
+):
+    path = tmp_path / "identity.sqlite3"
+    _set_sqlite_args(monkeypatch, path)
+    monkeypatch.delenv("AGENTICX_OIDC_ISSUER")
+    assert api_main.main() == 2
+    err = capsys.readouterr().err
+    assert "AGENTICX_OIDC_ISSUER" in err
+    assert "AGENTICX_DATABASE_URL" not in err
+    assert not path.exists()
+
+
+def _set_sqlite_args(monkeypatch, path, *args):
+    monkeypatch.setattr(sys, "argv", ["api", "--sqlite", str(path), *args])
+    monkeypatch.setenv("AGENTICX_OIDC_ISSUER", "https://issuer.invalid")
+    monkeypatch.setenv("AGENTICX_OIDC_AUDIENCE", "agenticx-test")
+    for name in (
+        "AGENTICX_API_HOST",
+        "AGENTICX_DATABASE_URL",
+        "ALEMBIC_DATABASE_URL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_sqlite_refuses_public_binding_or_mixed_config(
+    monkeypatch,
+    tmp_path,
+    capsys,
+):
+    path = tmp_path / "identity.sqlite3"
+    _set_sqlite_args(monkeypatch, path, "--host", "0.0.0.0")
+    with pytest.raises(SystemExit) as error:
+        api_main.main()
+    assert error.value.code == 2
+    assert "only supports 127.0.0.1 or ::1" in capsys.readouterr().err
+
+    _set_sqlite_args(monkeypatch, path)
+    monkeypatch.setenv("AGENTICX_DATABASE_URL", APP_DSN)
+    with pytest.raises(SystemExit) as error:
+        api_main.main()
+    assert error.value.code == 2
+    assert "cannot be combined with PostgreSQL URLs" in capsys.readouterr().err
+    assert not path.exists()
+
+
+def test_sqlite_entrypoint_serves_persistent_admin_routes_without_asyncpg(
+    tmp_path,
+):
+    # No sockets, no IdP, and a subprocess guard against importing a PG driver.
+    # Replace only transport/startup and token verification for this exercise.
+    script = """
+import os
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+from uvicorn import Server
+from dashscope_agenticx_platform.api import __main__ as api_main
+from dashscope_agenticx_platform.identity.oidc import OidcVerifier
+from dashscope_agenticx_platform.identity.sqlite_stores import (
+    SQLiteIdentityAdapter,
+)
+
+sys.modules['asyncpg'] = None
+path = Path(sys.argv[1])
+sys.argv = ['api', '--sqlite', str(path)]
+for name in ('AGENTICX_DATABASE_URL', 'ALEMBIC_DATABASE_URL',
+             'AGENTICX_API_HOST'):
+    os.environ.pop(name, None)
+os.environ.update(AGENTICX_OIDC_ISSUER='https://issuer.invalid',
+                  AGENTICX_OIDC_AUDIENCE='agenticx-test')
+
+scope = {'deployment_id': 'local', 'tenant_id': 'demo', 'workspace_id': 'ops'}
+
+async def verified_claims(self, token):
+    assert token == 'synthetic-token'
+    return {**scope, 'sub': 'bootstrap', 'actor_type': 'human',
+            'platform_admin': True}
+
+async def serve(self):
+    assert self.config.host == '127.0.0.1'
+    body = {'tenant_id': 'demo'}
+    headers = {'Authorization': 'Bearer synthetic-token'}
+    transport = httpx.ASGITransport(app=self.config.app)
+    async with httpx.AsyncClient(transport=transport,
+                                 base_url='http://local.invalid') as client:
+        anonymous = await client.post('/admin/tenants', json=body)
+        assert anonymous.status_code == 401
+        response = await client.post('/admin/tenants', json=body,
+                                     headers=headers)
+        assert response.status_code == 200, response.text
+    reopened = await SQLiteIdentityAdapter.open(path)
+    assert (await reopened.get_tenant(scope, 'demo'))['status'] == 'ACTIVE'
+
+with patch.object(OidcVerifier, 'verify', verified_claims):
+    with patch.object(Server, 'serve', serve):
+        assert api_main.main() == 0
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path / "identity.sqlite3")],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr

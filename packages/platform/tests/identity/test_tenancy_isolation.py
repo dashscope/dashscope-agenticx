@@ -8,10 +8,12 @@ and revocation is a status transition rather than a delete. These in-memory
 doubles mirror the PostgreSQL RLS contract until real infra is provisioned.
 """
 
-# pylint: disable=redefined-outer-name
+# pylint: disable=redefined-outer-name,confusing-with-statement
 from __future__ import annotations
 
 import asyncio
+import sqlite3
+from contextlib import closing
 
 import pytest
 from dashscope_agenticx_platform.identity import (
@@ -23,8 +25,13 @@ from dashscope_agenticx_platform.identity import (
     ScopeViolation,
     TenancyStore,
 )
+from dashscope_agenticx_platform.identity.sqlite_stores import (
+    SQLiteIdentityAdapter,
+    SQLiteStorageError,
+)
 
 TS = "2026-12-15T00:00:00Z"
+
 DEP = "dep-1"
 TENANTS = {"t-a": ["ws-a1", "ws-a2"], "t-b": ["ws-b1", "ws-b2"]}
 ACTOR_TYPES = ["human", "service"]
@@ -93,12 +100,18 @@ def _membership_record(tenant: str, workspace: str, actor: str) -> dict:
     }
 
 
-@pytest.fixture
-def populated():
+@pytest.fixture(params=["memory", "sqlite"])
+def populated(request, tmp_path):
     async def build():
-        tenancy = InMemoryTenancyStore()
-        identity = InMemoryIdentityStore()
-        membership = InMemoryMembershipStore()
+        if request.param == "sqlite":
+            db = await SQLiteIdentityAdapter.open(
+                tmp_path / "identity.sqlite3",
+            )
+            tenancy = identity = membership = db
+        else:
+            tenancy = InMemoryTenancyStore()
+            identity = InMemoryIdentityStore()
+            membership = InMemoryMembershipStore()
         for tenant, workspaces in TENANTS.items():
             await tenancy.create_tenant(
                 _scope(tenant, workspaces[0]),
@@ -233,3 +246,77 @@ async def test_revoke_is_status_transition_not_delete(populated):
     again = await membership.get_membership(scope, "human-t-a", "ws-a1")
     assert again is not None
     assert again["status"] == "REVOKED"
+
+
+async def test_sqlite_file_reopens_with_scoped_records(tmp_path):
+    path = tmp_path / "identity.sqlite3"
+    db = await SQLiteIdentityAdapter.open(path)
+    assert isinstance(db, TenancyStore)
+    assert isinstance(db, IdentityStore)
+    assert isinstance(db, MembershipStore)
+    scope = _scope("t-a", "ws-a1")
+    await db.create_tenant(scope, _tenant_record("t-a"))
+    await db.create_workspace(scope, _workspace_record("t-a", "ws-a1"))
+    identity = _identity_record("t-a", "same-id", "human")
+    identity["credential_refs"] = ["vault://example/reference"]
+    await db.put_identity(scope, identity)
+    await db.grant_membership(
+        scope,
+        _membership_record("t-a", "ws-a1", "same-id"),
+    )
+    assert await db.revoke_membership(scope, "same-id", "ws-a2") is None
+    assert await db.revoke_membership(scope, "same-id", "ws-a1")
+
+    reopened = await SQLiteIdentityAdapter.open(path)
+    assert (await reopened.get_identity(scope, "same-id"))[
+        "credential_refs"
+    ] == [
+        "vault://example/reference",
+    ]
+    assert (await reopened.get_membership(scope, "same-id", "ws-a1"))[
+        "status"
+    ] == "REVOKED"
+    assert (
+        await reopened.list_memberships({**scope, "deployment_id": "other"})
+        == []
+    )
+    assert await reopened.list_identities(_scope("t-b", "ws-a1")) == []
+
+
+async def test_sqlite_rejects_duplicates_and_missing_references(tmp_path):
+    db = await SQLiteIdentityAdapter.open(tmp_path / "identity.sqlite3")
+    scope = _scope("t-a", "ws-a1")
+    tenant = _tenant_record("t-a")
+    outcomes = await asyncio.gather(
+        db.create_tenant(scope, tenant),
+        db.create_tenant(scope, tenant),
+        return_exceptions=True,
+    )
+    assert sum(isinstance(item, dict) for item in outcomes) == 1
+    assert sum(isinstance(item, ScopeViolation) for item in outcomes) == 1
+    await db.create_workspace(scope, _workspace_record("t-a", "ws-a1"))
+    with pytest.raises(ScopeViolation):
+        await db.grant_membership(
+            scope,
+            _membership_record("t-a", "ws-a1", "missing"),
+        )
+    assert await db.list_memberships(scope) == []
+
+
+async def test_sqlite_refuses_unrelated_or_newer_database(tmp_path):
+    other = tmp_path / "other.sqlite3"
+    with closing(sqlite3.connect(other)) as conn, conn:
+        conn.execute("CREATE TABLE another_application (id INTEGER)")
+    with pytest.raises(SQLiteStorageError, match="dedicated"):
+        await SQLiteIdentityAdapter.open(other)
+    with closing(sqlite3.connect(other)) as conn:
+        assert conn.execute("SELECT name FROM sqlite_master").fetchall() == [
+            ("another_application",),
+        ]
+
+    newer = tmp_path / "newer.sqlite3"
+    await SQLiteIdentityAdapter.open(newer)
+    with closing(sqlite3.connect(newer)) as conn, conn:
+        conn.execute("PRAGMA user_version = 2")
+    with pytest.raises(SQLiteStorageError, match="schema v1"):
+        await SQLiteIdentityAdapter.open(newer)

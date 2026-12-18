@@ -67,6 +67,63 @@ See the [role handbook](docs/guided-demo-role-handbook.md) for per-role
 walkthroughs, forbidden actions, demo markers, and a manual browser smoke
 checklist. Real IdP/PG/network/cloud/production entry remain gated (batch C).
 
+## Local identity storage without PostgreSQL
+
+`SQLiteIdentityAdapter` implements the same `TenancyStore`, `IdentityStore`
+and `MembershipStore` protocols as the PostgreSQL adapters. It persists
+Tenants, Workspaces, Identities and Memberships in one local file using the
+Python standard library (`sqlite3`, SQLite 3.35+). No database server or new
+Python dependency is needed. PostgreSQL is still the default and there is no
+automatic fallback from a failed PostgreSQL connection.
+
+To run the Admin API with local storage, use your configured OIDC issuer
+and audience. From the source checkout with the platform venv ready:
+
+```bash
+mkdir -p .agenticx
+export AGENTICX_OIDC_ISSUER='https://idp.example/realms/your-realm'
+export AGENTICX_OIDC_AUDIENCE='your-admin-audience'
+PYTHONPATH="$PWD/src:$PWD/packages/platform/src" \
+  packages/platform/.venv/bin/python -m dashscope_agenticx_platform.api \
+  --sqlite "$PWD/.agenticx/local-identity.sqlite3"
+```
+
+Unset `AGENTICX_DATABASE_URL` and `ALEMBIC_DATABASE_URL` for this mode. The
+file is initialized on first use; do not run the PostgreSQL Alembic entrypoint
+against it. The API binds only `127.0.0.1` or `::1` and still verifies OIDC
+bearer tokens and applies the same admin roles. The API exposes only the
+existing admin routes. A trusted local integration can seed a Workspace,
+Identity and initial Membership through the storage protocols; this option
+creates no default accounts and grants no permissions on startup.
+
+To try the adapter itself without an IdP, call it from Python as the trusted
+host (the direct storage API is not an end-user authentication boundary):
+
+```python
+import asyncio
+
+from dashscope_agenticx_platform.identity.sqlite_stores import (
+    SQLiteIdentityAdapter,
+)
+
+async def main():
+    path = ".agenticx/local-identity.sqlite3"
+    scope = {"deployment_id": "local", "tenant_id": "example"}
+    db = await SQLiteIdentityAdapter.open(path)
+    if await db.get_tenant(scope, "example") is None:
+        await db.create_tenant(scope, {**scope, "display_name": "Example"})
+    reopened = await SQLiteIdentityAdapter.open(path)
+    print(await reopened.get_tenant(scope, "example"))
+
+asyncio.run(main())
+```
+
+**Scope:** local development, demos and trusted host integration. Scope is
+checked by the application adapter, **not** by database row-level security.
+Keep the file private and do not expose this mode through a proxy. It does not
+replace the PG queue, credential vault, task persistence or production
+isolation. The no-IdP `/guided` trial remains separate and in-memory.
+
 ## Layout
 
 - `contracts/` — versioned JSON Schema/enums/fixtures registry (M0 batches)

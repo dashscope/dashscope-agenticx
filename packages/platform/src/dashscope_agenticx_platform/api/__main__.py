@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Production ASGI entrypoint for the admin API (``python -m ...api``).
+"""Admin API entrypoint (``python -m ...api``).
 
 Wires the REAL infrastructure adapters — asyncpg pool, PG tenancy/identity/
 membership stores, AdminAuthorizer and OidcVerifier — into
 :func:`dashscope_agenticx_platform.api.admin.create_admin_app`. Every required
 setting comes from the environment and a missing one is fatal: there is no
-development fallback, no implicit public binding and no authentication bypass.
+implicit fallback, no implicit public binding and no authentication bypass.
+An explicit ``--sqlite FILE`` selects the local identity adapter instead of PG;
+OIDC is still required and the server must bind to loopback.
 """
 
 from __future__ import annotations
@@ -14,6 +16,9 @@ import argparse
 import asyncio
 import os
 import sys
+from pathlib import Path
+
+from ..identity.stores import IdentityStore, MembershipStore, TenancyStore
 
 _REQUIRED = (
     "AGENTICX_DATABASE_URL",
@@ -47,6 +52,34 @@ def _rejected_dsn() -> str | None:
     return None
 
 
+async def _serve_stores(
+    host: str,
+    port: int,
+    *,
+    tenancy: TenancyStore,
+    identity: IdentityStore,
+    membership: MembershipStore,
+) -> None:
+    import uvicorn
+
+    from ..identity.admin_authz import AdminAuthorizer
+    from ..identity.oidc import OidcVerifier
+    from .admin import create_admin_app
+
+    app = create_admin_app(
+        verifier=OidcVerifier(
+            os.environ["AGENTICX_OIDC_ISSUER"],
+            os.environ["AGENTICX_OIDC_AUDIENCE"],
+        ),
+        authorizer=AdminAuthorizer(membership),
+        tenancy=tenancy,
+        identity=identity,
+        membership=membership,
+    )
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
+    await server.serve()
+
+
 async def _serve(host: str, port: int) -> None:
     """Serve until shutdown, owning the pool for the whole run.
 
@@ -54,35 +87,31 @@ async def _serve(host: str, port: int) -> None:
     that serves the app: an asyncpg pool is bound to the loop it was created
     on, so it must never outlive or precede :func:`asyncio.run`.
     """
-    import uvicorn
-
     from ..db.pg import create_pool
-    from ..identity.admin_authz import AdminAuthorizer
-    from ..identity.oidc import OidcVerifier
     from ..identity.pg_stores import (
         PgIdentityStore,
         PgMembershipStore,
         PgTenancyStore,
     )
-    from .admin import create_admin_app
 
     pool = await create_pool(os.environ["AGENTICX_DATABASE_URL"])
     try:
-        membership = PgMembershipStore(pool)
-        app = create_admin_app(
-            verifier=OidcVerifier(
-                os.environ["AGENTICX_OIDC_ISSUER"],
-                os.environ["AGENTICX_OIDC_AUDIENCE"],
-            ),
-            authorizer=AdminAuthorizer(membership),
+        await _serve_stores(
+            host,
+            port,
             tenancy=PgTenancyStore(pool),
             identity=PgIdentityStore(pool),
-            membership=membership,
+            membership=PgMembershipStore(pool),
         )
-        server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
-        await server.serve()
     finally:
         await pool.close()
+
+
+async def _serve_sqlite(host: str, port: int, path: Path) -> None:
+    from ..identity.sqlite_stores import SQLiteIdentityAdapter
+
+    db = await SQLiteIdentityAdapter.open(path)
+    await _serve_stores(host, port, tenancy=db, identity=db, membership=db)
 
 
 def main() -> int:
@@ -93,14 +122,35 @@ def main() -> int:
         default=os.environ.get("AGENTICX_API_HOST", "127.0.0.1"),
     )
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument(
+        "--sqlite",
+        type=Path,
+        metavar="FILE",
+        help="use a local SQLite file (loopback only; OIDC required)",
+    )
     args = parser.parse_args()
     missing = _missing()
+    if args.sqlite is not None:
+        if args.host not in ("127.0.0.1", "::1"):
+            parser.error("--sqlite only supports 127.0.0.1 or ::1")
+        if any(
+            os.environ.get(name)
+            for name in (
+                "AGENTICX_DATABASE_URL",
+                "ALEMBIC_DATABASE_URL",
+            )
+        ):
+            parser.error("--sqlite cannot be combined with PostgreSQL URLs")
+        missing = [name for name in missing if name != "AGENTICX_DATABASE_URL"]
     if missing:
         print(
             "missing required environment: " + ", ".join(missing),
             file=sys.stderr,
         )
         return 2
+    if args.sqlite is not None:
+        asyncio.run(_serve_sqlite(args.host, args.port, args.sqlite))
+        return 0
     rejected = _rejected_dsn()
     if rejected:
         print(rejected, file=sys.stderr)
