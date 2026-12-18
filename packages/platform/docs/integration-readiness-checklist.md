@@ -45,6 +45,17 @@ B06 依赖清单 `docs/baselines/B06-dependency-manifest.md`、迁移
 > IdP/PG/网络/云/生产入口/强沙箱/正式签出仍 gated（批次 C）。详见 §16.1 与
 > [guided-demo-role-handbook.md](guided-demo-role-handbook.md)。
 
+> **生产入口与 wheel 资源轮 · measured(2026-12-18)**：api / db.migrate / kernel
+> 三个入口已实现（fail-closed；worker **故意**非零退出），wheel 运行资源由
+> `setup.py` + `_resources_build.py` 复制进包内 `_resources/`，解析收敛到
+> `contracts/paths.py`（完整性校验 + 启动期一次解析 + 失败不回退）。platform pytest
+> 实测 **2148 passed / 78 skipped**；pre-commit 全绿。**仍未验收**：真实 wheel
+> 构建/安装（`platform-wheel-smoke` CI job 已写但**未跑过**；workflow 只在 main
+> push / 面向 main 的 PR 触发）、容器启动、真实 PG/IdP、真实 Worker 纵切。
+> 可部署 profile **不再启动未实现的 Worker**（仅 `worker_diagnostic`，
+> `restart: no`）；结构校验通过 **≠** `reference_full` 可部署。详见
+> [gap-report-1.1.0.md](gap-report-1.1.0.md) §1.1 与 §6。
+
 ---
 
 ## 0. 硬约束（执行前必须遵守）

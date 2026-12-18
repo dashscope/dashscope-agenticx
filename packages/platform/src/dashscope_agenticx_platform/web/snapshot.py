@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from ..assets._schema import contract_errors, contract_validator
+from ..contracts.paths import contracts_dir
 from ..contracts.uow import InMemoryUnitOfWork
 from ..repositories.base import MemoryStore, _now, new_record
 from ..skills.definition import DefinitionValidation
@@ -35,13 +36,13 @@ from .dto import WebRejected, content_digest
 _CONTRACT = "PlatformAPIContract"
 _BATCH = "M0-D"
 _ENTITY = "ContractSnapshot"
-_FIXTURES = (
-    Path(__file__).resolve().parents[3]
-    / "contracts"
-    / "fixtures"
-    / _BATCH
-    / _CONTRACT
-)
+
+
+def _fixtures_dir() -> Path:
+    """Frozen M0-D fixture directory for the web contract snapshot."""
+    return contracts_dir() / "fixtures" / _BATCH / _CONTRACT
+
+
 _WAVE_FILES = {
     "API-A": "wave-a-task-admission-and-list.json",
     "API-B": "wave-b-task-retry-and-event-stream.json",
@@ -321,7 +322,7 @@ class SnapshotRegistry:
 
 @lru_cache(maxsize=1)
 def _fixture_json(kind: str) -> tuple[tuple[str, str], ...]:
-    base = _FIXTURES / kind
+    base = _fixtures_dir() / kind
     return tuple(
         (path.stem, path.read_text(encoding="utf-8"))
         for path in sorted(base.glob("*.json"))
@@ -347,7 +348,7 @@ def fixture_catalog(wave: str = "API-A") -> dict:
     """One frozen valid catalog by delivery wave (deep copy)."""
     if wave not in _WAVE_FILES:
         raise WebRejected("unknown_delivery_wave")
-    path = _FIXTURES / "valid" / _WAVE_FILES[wave]
+    path = _fixtures_dir() / "valid" / _WAVE_FILES[wave]
     return json.loads(path.read_text(encoding="utf-8"))
 
 

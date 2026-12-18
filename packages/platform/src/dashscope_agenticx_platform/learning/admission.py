@@ -23,11 +23,8 @@ from __future__ import annotations
 import hashlib
 import json
 from functools import lru_cache
-from pathlib import Path
-
 from ..contracts.errors import ContractError
-
-_CONTRACTS_DIR = Path(__file__).resolve().parents[3] / "contracts"
+from ..contracts.paths import contracts_dir
 
 
 class LearningRejected(ContractError):
@@ -45,7 +42,7 @@ def task_kinds() -> frozenset[str]:
     """The frozen M0-B TaskKind enum (single source, never re-listed)."""
     schema = json.loads(
         (
-            _CONTRACTS_DIR / "schemas" / "M0-B" / "TaskKind.schema.json"
+            contracts_dir() / "schemas" / "M0-B" / "TaskKind.schema.json"
         ).read_text(
             encoding="utf-8",
         ),

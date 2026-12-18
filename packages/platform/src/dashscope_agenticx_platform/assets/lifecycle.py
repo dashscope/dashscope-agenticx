@@ -25,11 +25,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
-
+from ..contracts.paths import contracts_dir
 from ..contracts.statemachine import StateMachine
-
-_CONTRACTS_DIR = Path(__file__).resolve().parents[3] / "contracts"
 
 
 class PublishRejected(ValueError):
@@ -44,7 +41,7 @@ class PublishRejected(ValueError):
 def asset_state_machine() -> StateMachine:
     """Frozen guard over the M0-E entities (Candidate/Verification/...)."""
     table = json.loads(
-        (_CONTRACTS_DIR / "state_machines" / "M0-E.json").read_text(
+        (contracts_dir() / "state_machines" / "M0-E.json").read_text(
             encoding="utf-8",
         ),
     )

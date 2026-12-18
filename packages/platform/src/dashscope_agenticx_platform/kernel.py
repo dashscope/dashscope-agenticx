@@ -26,6 +26,7 @@ only.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
@@ -154,3 +155,23 @@ def platform_agent_factory(
         return agent
 
     return build
+
+
+def main() -> int:
+    """Fail-closed worker entrypoint (the deploy worker image CMD).
+
+    The production worker vertical slice — PG queue claim, isolated runtime,
+    unique sender, audit/Outbox and recovery — is NOT wired, so this refuses
+    to run instead of exiting 0 and letting the container report itself
+    healthy.
+    """
+    print(
+        "agenticx worker entrypoint is not wired: the production worker loop "
+        "is gated (no PG queue/model/audit/Outbox vertical slice)",
+        file=sys.stderr,
+    )
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

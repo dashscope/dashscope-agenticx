@@ -24,8 +24,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from .errors import IllegalTransition
+from .paths import contracts_dir as resolve_contracts_dir
 
-_CONTRACTS_DIR = Path(__file__).resolve().parents[3] / "contracts"
 _TABLE_FILES = ("M0-B.json", "M0-D.json")
 
 
@@ -37,7 +37,7 @@ class StateMachine:
 
     @classmethod
     def load(cls, contracts_dir: Path | None = None) -> "StateMachine":
-        base = contracts_dir or _CONTRACTS_DIR
+        base = contracts_dir or resolve_contracts_dir()
         entities: dict = {}
         for name in _TABLE_FILES:
             table = json.loads(

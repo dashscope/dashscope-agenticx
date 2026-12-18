@@ -52,6 +52,13 @@ def create_admin_app(
     async def _scope(_request: Request, exc: ScopeViolation):
         return JSONResponse({"error": "forbidden", "reason": str(exc)}, 403)
 
+    @app.get("/healthz")
+    async def health():
+        """Liveness only: the process answers. Not a readiness proof — it
+        touches no database and no IdP, so it never says the API can serve
+        admin traffic."""
+        return {"status": "ok"}
+
     @app.post("/admin/tenants")
     async def create_tenant(request: Request):
         principal = await _principal(request)

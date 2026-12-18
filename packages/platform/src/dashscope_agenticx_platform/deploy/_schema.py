@@ -12,12 +12,10 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from ..assets._schema import _registry
-
-_CONTRACTS_DIR = Path(__file__).resolve().parents[3] / "contracts"
+from ..contracts.paths import contracts_dir
 
 
 @lru_cache(maxsize=32)
@@ -26,7 +24,7 @@ def deploy_validator(contract_id: str, batch: str) -> Any:
     resolved through the shared registry."""
     from jsonschema import Draft202012Validator
 
-    path = _CONTRACTS_DIR / "schemas" / batch / f"{contract_id}.schema.json"
+    path = contracts_dir() / "schemas" / batch / f"{contract_id}.schema.json"
     schema = json.loads(path.read_text(encoding="utf-8"))
     return Draft202012Validator(schema, registry=_registry())
 

@@ -61,15 +61,36 @@ def test_build_compose_services(artifacts, profile, has_web):
     compose = build_compose(profile, artifacts)
     validate_template_structure(compose)
     services = compose["services"]
-    assert {"api", "worker", "migrate"} <= set(services)
+    assert {"api", "migrate"} <= set(services)
     assert ("web" in services) is has_web
     assert services["migrate"]["restart"] == "no"
     assert (
         services["api"]["depends_on"]["migrate"]["condition"]
         == "service_completed_successfully"
     )
-    for name in ("api", "worker"):
-        assert services[name]["healthcheck"]["test"]
+    for name in ("api", "web"):
+        if name in services:
+            assert services[name]["healthcheck"]["test"]
+
+
+def test_deployable_profiles_never_start_the_unwired_worker(artifacts):
+    for profile in ("customer_sidecar", "customer_embedded", "reference_full"):
+        assert "worker" not in build_compose(profile, artifacts)["services"]
+
+
+def test_diagnostic_profile_runs_the_worker_once(artifacts):
+    compose = build_compose("worker_diagnostic", artifacts)
+    validate_template_structure(compose)
+    worker = compose["services"]["worker"]
+    assert worker["restart"] == "no"
+    assert "depends_on" not in worker
+
+
+def test_diagnostic_profile_needs_the_worker_image(artifacts):
+    del artifacts["images"]["worker"]
+    with pytest.raises(DeployRejected) as exc:
+        build_compose("worker_diagnostic", artifacts)
+    assert exc.value.reason == "image_digest_missing"
 
 
 def test_build_compose_binds_artifact_digests(artifacts):
@@ -96,7 +117,7 @@ def test_build_compose_unknown_profile(artifacts):
 
 
 def test_build_compose_missing_image_digest(artifacts):
-    del artifacts["images"]["worker"]
+    del artifacts["images"]["api"]
     with pytest.raises(DeployRejected) as exc:
         build_compose("reference_full", artifacts)
     assert exc.value.reason == "image_digest_missing"
@@ -118,10 +139,18 @@ def test_build_compose_missing_config_binding(artifacts):
 
 def test_validate_missing_service(artifacts):
     compose = build_compose("reference_full", artifacts)
-    del compose["services"]["worker"]
+    del compose["services"]["api"]
     with pytest.raises(DeployRejected) as exc:
         validate_template_structure(compose)
     assert exc.value.reason == "missing_service"
+
+
+def test_validate_worker_that_would_be_restarted(artifacts):
+    compose = build_compose("worker_diagnostic", artifacts)
+    compose["services"]["worker"]["restart"] = "unless-stopped"
+    with pytest.raises(DeployRejected) as exc:
+        validate_template_structure(compose)
+    assert exc.value.reason == "worker_restart_not_allowed"
 
 
 def test_validate_missing_healthcheck(artifacts):
@@ -163,6 +192,7 @@ def test_static_compose_file_valid():
         (_COMPOSE_DIR / "docker-compose.yml").read_text("utf-8"),
     )
     validate_template_structure(compose)
+    assert "worker" not in compose["services"]
     assert not scan_sensitive(str(compose))
 
 
@@ -171,3 +201,45 @@ def test_static_dockerfiles(component):
     text = (_COMPOSE_DIR / f"Dockerfile.{component}").read_text("utf-8")
     assert text == render_dockerfile(component)
     assert not scan_sensitive(text)
+
+
+@pytest.mark.parametrize("component", ["api", "worker", "web"])
+def test_dockerfiles_require_core_and_platform_wheels(component):
+    assert (
+        "dist/ MUST hold BOTH the Core and Platform wheels"
+        in render_dockerfile(component)
+    )
+
+
+def test_compose_declares_the_entrypoint_environment(artifacts):
+    compose = build_compose("reference_full", artifacts)
+    validate_template_structure(compose)
+    services = compose["services"]
+    assert services["migrate"]["environment"] == {
+        "ALEMBIC_DATABASE_URL": "${ALEMBIC_DATABASE_URL}",
+    }
+    api_env = services["api"]["environment"]
+    assert set(api_env) == {
+        "AGENTICX_DATABASE_URL",
+        "AGENTICX_OIDC_ISSUER",
+        "AGENTICX_OIDC_AUDIENCE",
+        "AGENTICX_API_HOST",
+    }
+    assert api_env["AGENTICX_API_HOST"] == "0.0.0.0"
+    interpolated = {
+        name: value
+        for name, value in api_env.items()
+        if name != "AGENTICX_API_HOST"
+    }
+    assert all(
+        value == "${" + name + "}" for name, value in interpolated.items()
+    )
+
+
+def test_static_compose_matches_the_generated_environment(artifacts):
+    generated = build_compose("reference_full", artifacts)["services"]
+    static = yaml.safe_load(
+        (_COMPOSE_DIR / "docker-compose.yml").read_text("utf-8"),
+    )["services"]
+    for name in ("api", "migrate"):
+        assert static[name]["environment"] == generated[name]["environment"]

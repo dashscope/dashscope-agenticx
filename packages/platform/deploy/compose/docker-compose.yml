@@ -4,9 +4,14 @@
 name: agenticx-reference-full
 services:
   api:
-    depends_on: &id001
+    depends_on:
       migrate:
         condition: service_completed_successfully
+    environment:
+      AGENTICX_API_HOST: 0.0.0.0
+      AGENTICX_DATABASE_URL: ${AGENTICX_DATABASE_URL}
+      AGENTICX_OIDC_AUDIENCE: ${AGENTICX_OIDC_AUDIENCE}
+      AGENTICX_OIDC_ISSUER: ${AGENTICX_OIDC_ISSUER}
     healthcheck:
       interval: 10s
       retries: 3
@@ -23,6 +28,8 @@ services:
     - python
     - -m
     - dashscope_agenticx_platform.db.migrate
+    environment:
+      ALEMBIC_DATABASE_URL: ${ALEMBIC_DATABASE_URL}
     image: registry.example.com/agenticx/api@sha256:0000000000000000000000000000000000000000000000000000000000000000
     restart: 'no'
   web:
@@ -39,20 +46,6 @@ services:
       - import urllib.request as u; u.urlopen('http://127.0.0.1:3000/healthz')
       timeout: 3s
     image: registry.example.com/agenticx/web@sha256:0000000000000000000000000000000000000000000000000000000000000000
-    restart: unless-stopped
-  worker:
-    depends_on: *id001
-    healthcheck:
-      interval: 10s
-      retries: 3
-      test:
-      - CMD
-      - python
-      - -c
-      - import pathlib,sys; sys.exit(0 if pathlib.Path('/tmp/worker-alive').exists()
-        else 1)
-      timeout: 3s
-    image: registry.example.com/agenticx/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
     restart: unless-stopped
 x-artifact-digests:
   config: sha256:0000000000000000000000000000000000000000000000000000000000000000

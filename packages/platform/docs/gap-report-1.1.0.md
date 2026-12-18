@@ -38,28 +38,38 @@ pre-commit（black/flake8 ≤79、mypy、pylint 全绿）。Core `src/dashscope_
 
 ## 1. 仍 gated（未验收，不得宣称完成）
 
-### 1.1 发现 1 余量 — 打包 / 安装 / 启动
+### 1.1 发现 1 余量 — 打包 / 安装 / 启动（2026-12-18 轮更新）
 
-- **入口点未实现**：deploy 模板（`deploy/templates.py`）已引用但目标缺失——
-  - api 镜像 CMD `python -m dashscope_agenticx_platform.api`：`api/__main__.py`
-    **不存在**（`create_admin_app` 需真实 PG 适配器 + OidcVerifier 布线，infra-gated）。
-  - worker 镜像 CMD `python -m dashscope_agenticx_platform.kernel`：`kernel.py`
-    **无 `__main__`/`main()`**，无真实 Worker 循环。
-  - compose migrate 命令 `python -m dashscope_agenticx_platform.db.migrate`：
-    `db/migrate.py` **不存在**（需 alembic over `migrations/env.py` 接线）。
-  - 这些入口属真实启动纵切，需 infra 布线 + 容器启动 smoke 才能验收；本轮**未写
-    骨架/未执行**，避免半成品与「可运行」假象。
-- **wheel 不含运行资源**：`contracts/` 与 `migrations/` 位于 `packages/platform/`
-  （在 `src/dashscope_agenticx_platform/` 包目录**之外**）；`packages.find where=["src"]`
-  + package-data（仅 web preview_assets）**不会**把它们打进 wheel。运行时
-  `_CONTRACTS_DIR = Path(__file__).resolve().parents[3]/"contracts"`
-  （`contracts/statemachine.py:28`、`assets/_schema.py:18`、`assets/lifecycle.py:32`）
-  在 installed wheel 内解析到包外⇒失效。
-  - 修复需 setuptools build hook 把资源字节一致复制进包内 `_resources/` +
-    `importlib.resources` 加载（保留 in-tree 回退）。**该 hook 只能由真实 wheel
-    构建验证**，而本轮禁止 build/install；契约文件**不可搬/改名**（batch 来源已写进
-    manifest/$id/代码）。故本轮**未加**未经构建验证的 build hook / 推测性
-    `resources.py`（避免死代码与空 drift-guard），留待 gated build smoke。
+**已实现、进程内已实测；wheel / 容器 / 真 infra 未验收（不得宣称完成）。**
+
+- **入口点已补齐（fail-closed）**：
+  - `api/__main__.py`：缺 `AGENTICX_DATABASE_URL` / `AGENTICX_OIDC_ISSUER` /
+    `AGENTICX_OIDC_AUDIENCE` 即 exit 2；DSN 必须是 asyncpg 形式（`postgresql://` /
+    `postgres://`）且**不得**与 `ALEMBIC_DATABASE_URL` 共用（迁移身份与应用身份
+    分离）；连接池在服务的**同一事件循环**内创建/使用/关闭（stub 实测：正常启动、
+    初始化失败、退出三条路径）；`/healthz` 只代表**存活**，不触 DB/IdP，不是就绪证明。
+  - `db/migrate.py`：无 `ALEMBIC_DATABASE_URL` 即 exit 2（不回退 alembic.ini 默认）；
+    只接受 `postgresql+asyncpg://`（迁移身份）。URL 由 `migrations/env.py` **唯一**
+    写入并对 `%` 转义——含 `%40`/`%25` 的合法 URL 直接进 ConfigParser 会抛
+    `ValueError`，该回归已测。
+  - `kernel.py`：worker 入口**显式非零退出**（真实 Worker 循环未接线，见 §1.2）。
+  - 以上**未**在容器 / 真实 PG / 真实 IdP 上启动验收。
+- **wheel 运行资源（A2：已实现、未验收）**：`setup.py` + `_resources_build.py` 在
+  `build_py` 之后把 `contracts/`、`migrations/` 字节一致复制进包内 `_resources/`
+  （契约**未搬/未改名**）；单一解析点 `contracts/paths.py`（覆盖 → 打包 → in-tree；
+  选中的目录必须含关键文件，否则报错**不回退**；进程内**只解析一次**，避免运行中
+  混用两套契约）。`MANIFEST.in` 显式含 `_resources_build.py` 与 `setup.py`（sdist
+  可重建 wheel）；package-data 补 `preview_assets/*.svg`（原只收 html/css/js，
+  `logo.svg` 会被漏掉）。
+  - **未验收**：本机无法构建 wheel（两个 venv 均无 setuptools/build/wheel，且禁止
+    pip install）。新增 `platform-wheel-smoke` CI job（源码构建 + **sdist 重建
+    wheel** + 干净环境安装 + `scripts/wheel_smoke.py` 冒烟：加载状态机、校验带
+    `$ref` 的 Schema、发现 Alembic head、请求 `/guided` 与 `logo.svg`）**尚未跑过**；
+    workflow 只在 main push / 面向 main 的 PR 触发，**本地提交拿不到 wheel 证据**。
+    在获准的 CI 或隔离构建环境实际过关前，A2 保持「已实现、未验收」。
+- **未实现的 Worker 不被默认部署误启动**：可部署 profile 只起 `migrate` + `api`
+  （+ `web`）；`worker_diagnostic` profile 以 `restart: no` 起一次以显示明确失败；
+  结构校验拒绝任何会重启 worker 的模板。**结构校验通过 ≠ `reference_full` 可部署。**
 - **B06 重签出**：jsonschema/referencing 由 dev→dependencies 是**已批准依赖的归类
   纠正**（B06 §1.5 原列 dev，但 §1.1-1.3 运行时栈应含；总量不变）。B06 清单
   §1.5→运行时栈的重新归类 + 锁文件/audit/SBOM 重签出**仍 pending**（signouts.json
@@ -121,7 +131,8 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 \
 PYTHONPATH="$(pwd)/src:$(pwd)/packages/platform/src" \
 packages/platform/.venv/bin/python -m pytest -q packages/platform/tests \
   -p no:cacheprovider --confcutdir="$(pwd)" --rootdir="$(pwd)" -o asyncio_mode=auto
-# 期望：2083 passed / 78 skipped（含企业引导试用新增；修复轮基线 1939，见 §5）
+# 期望：2148 passed / 78 skipped（入口/资源轮新增后；引导试用轮 2083，修复轮基线
+# 1939，见 §5、§6）
 
 # Core 回归（证 Core 未触碰）
 .venv/bin/python -m pytest -q tests/ut
@@ -131,6 +142,8 @@ packages/platform/.venv/bin/python -m pytest -q packages/platform/tests \
 CI：`.github/workflows/test.yml` 的 `platform-tests` job（py3.11/3.13）在 GitHub
 Actions 内 `pip install -e . -e "packages/platform[dev]"` 后跑同一平台套件；根 jobs
 不变。该 install 仅发生在 CI 环境，**不**推翻本机「不 install」约束。
+`platform-wheel-smoke` job（源码构建 + sdist 重建 wheel + 干净环境冒烟）为 A2 的
+唯一验收路径，**本轮未跑过**（见 §1.1、§6）。
 
 ---
 
@@ -185,3 +198,37 @@ pre-commit（black/flake8 ≤79、mypy、pylint、add-trailing-comma 全绿）�
 - [ ] 真实浏览器自动化（无新依赖⇒TestClient E2E + 手册手动冒烟清单，诚实注明）。
 
 详见 [guided-demo-role-handbook.md](guided-demo-role-handbook.md) 与清单 §16.1。
+
+---
+
+## 6. 生产入口与 wheel 资源轮 · measured(2026-12-18)
+
+按评审意见（4 项 P1 + 1 项 P2）补齐生产入口与 wheel 资源。**未**新增依赖、**未**
+pip install、**未** build wheel、**未**起容器、**未**接真 PG/IdP、**未** push/PR/
+签出/版本冻结；Core `src/dashscope_agenticx/**` 与冻结契约**未触碰**。
+
+platform pytest 实测 **2148 passed / 78 skipped**（上一轮 2083/78）；pre-commit
+（black/flake8 ≤79、mypy、pylint、add-trailing-comma）全绿。
+
+| 评审项 | 本轮处理 |
+| --- | --- |
+| P1 wheel 验收太浅 | `MANIFEST.in` 显式含 `_resources_build.py`/`setup.py`；package-data 补 `*.svg` 并加「preview_assets 每个文件都必须被 glob 覆盖」的 drift-guard；新增 `platform-wheel-smoke` CI job：源码构建 **与 sdist 重建 wheel** 各跑一次，干净环境安装后执行 `scripts/wheel_smoke.py`（状态机、带 `$ref` 的 Schema、Alembic head、`/guided` + `logo.svg`）。**CI 尚未跑过 ⇒ A2 仍「已实现、未验收」。** |
+| P1 迁移 DSN 可复现失败 | URL 传递统一为「`migrations/env.py` 唯一写入 + `%` 转义」；`db/migrate.py` 不再写 URL，只校验存在与 `postgresql+asyncpg://` 形式；含 `%40`/`%25` 的回归覆盖入口与 env.py（子进程 stub context，离线）。应用侧只接受 `postgresql://`/`postgres://`，且拒绝与 `ALEMBIC_DATABASE_URL` 共用。 |
+| P1 API 启动路径未覆盖 | 子进程 stub（`uvicorn` + `create_pool`）跑**实际入口**：正常启动（create→serve→close，同一事件循环）、初始化失败（不起服务、不关不存在的池）、服务失败仍关池；`/healthz` 明确为存活而非就绪。 |
+| P1 默认 compose 反复重启未实现 Worker | 可部署 profile 不再包含 worker；新增 `worker_diagnostic`（`restart: no`）；结构校验拒绝会重启 worker 的模板。 |
+| P2 资源解析只看 `is_dir()` | 选中的目录必须含关键文件（契约：`manifest.json`、`schemas/common/core.schema.json`、三张状态机表；迁移：`env.py` + `versions/*.py`），不完整即报错**不回退**；解析结果进程内只定一次（覆盖＝启动期配置）。 |
+
+### 6.1 本轮验收口径
+
+> 安装产物能加载真实契约与迁移资源；迁移和 Admin API 入口能正确启动或明确失败；
+> 未实现的 Worker 不会被默认部署误启动。
+
+其中「安装产物」一条**只能**由 `platform-wheel-smoke`（CI）或获准的隔离构建环境
+验收；本机两个 venv 均无 setuptools/build/wheel，**本轮未验收**。
+
+### 6.2 仍 gated
+
+- [ ] `platform-wheel-smoke` 首次实跑（需 push 到 main 或面向 main 的 PR）。
+- [ ] 容器启动 smoke（PG16 + Keycloak）、真实迁移与真实 Admin API 启动。
+- [ ] 真实 Worker 纵切（§1.2）——worker 入口当前**故意**非零退出。
+- [ ] B06 重签出 / signouts DRAFT→FROZEN / 发布（需用户显式确认）。

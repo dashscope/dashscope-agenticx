@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """Alembic async environment for the platform migrations (asyncpg).
 
-The database URL comes from ALEMBIC_DATABASE_URL when set, otherwise the
-alembic.ini default. Migrations execute the reviewed raw SQL batches
-(0001/0002) which carry the frozen two-role / RLS / SKIP LOCKED contract.
+The database URL is whatever the caller already put on the Config, otherwise
+ALEMBIC_DATABASE_URL — written here once, ``%``-escaped for ConfigParser.
+Migrations execute the reviewed raw SQL batches (0001/0002) which carry the
+frozen two-role / RLS / SKIP LOCKED contract.
 """
 
 from __future__ import annotations
@@ -21,10 +22,18 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-_url = os.environ.get("ALEMBIC_DATABASE_URL") or config.get_main_option(
-    "sqlalchemy.url",
-)
-config.set_main_option("sqlalchemy.url", _url)
+# Single writer for the URL. A caller that already set ``sqlalchemy.url`` on
+# the Config wins; otherwise ALEMBIC_DATABASE_URL is written once, with ``%``
+# escaped — ConfigParser raises ValueError on a raw ``%`` (an encoded
+# password), so the value must never reach it unescaped.
+_configured = config.get_main_option("sqlalchemy.url")
+_url = _configured or os.environ.get("ALEMBIC_DATABASE_URL")
+if not _url:
+    raise RuntimeError(
+        "no database URL: set ALEMBIC_DATABASE_URL (or sqlalchemy.url)",
+    )
+if not _configured:
+    config.set_main_option("sqlalchemy.url", _url.replace("%", "%%"))
 
 target_metadata = None
 

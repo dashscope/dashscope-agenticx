@@ -1,0 +1,4 @@
+include _resources_build.py
+include setup.py
+recursive-include contracts *
+recursive-include migrations *

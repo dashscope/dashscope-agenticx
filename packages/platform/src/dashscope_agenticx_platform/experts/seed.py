@@ -18,14 +18,9 @@ from __future__ import annotations
 import json
 import platform as _platform
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
-_CONTRACTS_DIR = Path(__file__).resolve().parents[3] / "contracts"
-_SCHEMA_PATH = (
-    _CONTRACTS_DIR / "schemas" / "M0-B" / "ExpertExecutionRef.schema.json"
-)
-_COMMON_PATH = _CONTRACTS_DIR / "schemas" / "common" / "core.schema.json"
+from ..contracts.paths import contracts_dir
 
 _validator_cache: Any = None
 
@@ -36,8 +31,17 @@ def _validator():
         from jsonschema import Draft202012Validator
         from referencing import Registry, Resource
 
-        schema = json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
-        common = json.loads(_COMMON_PATH.read_text(encoding="utf-8"))
+        base = contracts_dir()
+        schema = json.loads(
+            (
+                base / "schemas" / "M0-B" / "ExpertExecutionRef.schema.json"
+            ).read_text(encoding="utf-8"),
+        )
+        common = json.loads(
+            (base / "schemas" / "common" / "core.schema.json").read_text(
+                encoding="utf-8",
+            ),
+        )
         registry = Registry().with_resources(
             [
                 (schema["$id"], Resource.from_contents(schema)),

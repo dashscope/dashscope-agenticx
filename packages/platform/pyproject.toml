@@ -45,7 +45,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-"dashscope_agenticx_platform.web" = ["preview_assets/*.html", "preview_assets/*.css", "preview_assets/*.js"]
+"dashscope_agenticx_platform.web" = ["preview_assets/*.html", "preview_assets/*.css", "preview_assets/*.js", "preview_assets/*.svg"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

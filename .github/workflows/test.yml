@@ -73,6 +73,56 @@ jobs:
           pytest packages/platform/tests -q -p no:cacheprovider
           --confcutdir="$PWD" --rootdir="$PWD" -o asyncio_mode=auto
 
+  platform-wheel-smoke:
+    # Acceptance for the packaged resources: a wheel built from the checkout
+    # AND a wheel rebuilt from the sdist must install and work outside the
+    # source tree. No database, IdP or network beyond PyPI is used.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11"]
+        source: [checkout, sdist]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - run: python -m pip install --upgrade build
+
+      - name: Build the Core wheel
+        run: python -m build --wheel --outdir dist .
+
+      - name: Build the platform sdist
+        run: python -m build --sdist --outdir dist packages/platform
+
+      - name: Build the platform wheel from the checkout
+        if: matrix.source == 'checkout'
+        run: python -m build --wheel --outdir dist packages/platform
+
+      - name: Rebuild the platform wheel from the sdist
+        if: matrix.source == 'sdist'
+        run: |
+          mkdir -p /tmp/sdist
+          tar -xzf dist/*.tar.gz -C /tmp/sdist
+          python -m build --wheel --outdir dist /tmp/sdist/*/
+
+      - name: Install both wheels in a clean environment
+        run: |
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/python -m pip install --upgrade pip
+          /tmp/smoke/bin/python -m pip install \
+            dist/dashscope_agenticx-*.whl \
+            dist/dashscope_agenticx_platform-*.whl
+
+      - name: Smoke the installed artifact outside the source tree
+        run: |
+          cd /tmp
+          /tmp/smoke/bin/python \
+            "$GITHUB_WORKSPACE/packages/platform/scripts/wheel_smoke.py"
+
   e2e-tests:
     runs-on: ubuntu-latest
     strategy:

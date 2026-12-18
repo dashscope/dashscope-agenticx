@@ -20,12 +20,7 @@ from typing import Any, Callable
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-_CONTRACTS_DIR = Path(
-    os.environ.get(
-        "AGENTICX_CONTRACTS_DIR",
-        str(Path(__file__).resolve().parents[3] / "contracts"),
-    ),
-)
+from ..contracts.paths import contracts_dir
 
 
 def _registry() -> Registry:
@@ -34,7 +29,7 @@ def _registry() -> Registry:
             (s["$id"], Resource.from_contents(s))
             for s in (
                 json.loads(p.read_text(encoding="utf-8"))
-                for p in _CONTRACTS_DIR.rglob("*.schema.json")
+                for p in contracts_dir().rglob("*.schema.json")
             )
         ],
     )
@@ -49,7 +44,7 @@ def validate_record(record: dict) -> None:
     if contract_id not in _VALIDATORS:
         schema = json.loads(
             (
-                _CONTRACTS_DIR
+                contracts_dir()
                 / "schemas"
                 / "M0-B"
                 / f"{contract_id}.schema.json"
