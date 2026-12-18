@@ -158,7 +158,7 @@ PYTHONPATH="$PWD/src:$PWD/packages/platform/src" \
    `reconciliation_read` 授权，非任务 owner 也可）。
 
 禁止项：
-- `role_read_only` → decide 审批拒绝；无 `body_read` → 正文扣留。
+- `capability_required` → decide 审批拒绝；无 `body_read` → 正文扣留。
 - 审计正文脱敏，denial 非敏感（无 cross_tenant_details/body_content_in_message）。
 
 ### 4.5 开发者（developer，MEMBER，demo_developer + investigation）
@@ -253,9 +253,9 @@ PYTHONPATH="$PWD/src:$PWD/packages/platform/src" \
       批准 → `CLM-N-101` 唯一创建；`LST-N-002` → `advice_manual`。
 - [ ] approver 拒绝另一审批 → 零写入，状态 `CANCELLED`；自批 → 拒绝提示。
 - [ ] employee2 登录看不到 employee1 任务；north 登录看不到 south 对象。
-- [ ] admin 设 `cap=1` → 第二任务排队且原因可见；开「丢回包」→ 修正/理赔停 `unknown`。
+- [ ] admin 设 `cap=1` → 第二任务排队且原因可见（`fair_queue`）；开「丢回包」→ 修正/理赔停 `unknown`。
 - [ ] employee/auditor 对账 `unknown` 任务 → `accepted`；重复对账不二次写入。
-- [ ] auditor 时间线脱敏、可按任务过滤；decide 被拒（role_read_only）。
+- [ ] auditor 时间线脱敏、可按任务过滤；decide 被拒（capability_required）。
 - [ ] developer 构建+评测候选 → approver 复核+发布 → 新任务 pin 新版本；回退只改新绑定。
 - [ ] developer 运行 `schema-validate-v1` → 校验通过+快照+租约 RELEASED，包裹未改。
 - [ ] developer 出口预检 → blocked、三原因、外呼 0。
