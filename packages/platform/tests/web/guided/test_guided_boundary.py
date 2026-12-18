@@ -31,7 +31,7 @@ PRECHECK_PATH = "/api/guided/boundary/egress-precheck"
 
 
 def run_program(client, key="prog-1", caps=None, program_ref=None):
-    payload = {"ticket_id": "TK-N-001", "idempotency_key": key}
+    payload = {"ticket_id": "PKG-N-001", "idempotency_key": key}
     if caps is not None:
         payload["requested_capabilities"] = caps
     if program_ref is not None:
@@ -78,9 +78,9 @@ def test_fixed_program_runs_snapshots_and_stops(client, guided, login):
     assert north.leases.get_lease(env_id)["state"] == "RELEASED"
     record = north.store.get(north.scope, "ProgramRun", env_id)
     assert record["snapshot_ref"] == body["snapshot_ref"]
-    # Read-only: the ticket is untouched.
-    assert north.tickets["TK-N-001"]["version"] == 1
-    assert north.tickets["TK-N-001"]["owner_team"] == "team-a"
+    # Read-only: the parcel is untouched.
+    assert north.tickets["PKG-N-001"]["version"] == 1
+    assert north.tickets["PKG-N-001"]["owner_team"] == "in_transit"
     events = [
         e
         for e in north.audit.list_audits()
@@ -257,7 +257,7 @@ def test_waiting_approval_does_not_occupy_slot(
     login(ADMIN)
     assert set_cap(client, 1).status_code == 201
     login(EMPLOYEE)
-    read = submit_read("TK-N-001", "read-slot")
+    read = submit_read("PKG-N-001", "read-slot")
     wait_state(read["task_id"], {"advice_dispatch"})
     applied = client.post(
         f"/api/guided/tasks/{read['task_id']}/dispatch-apply",
@@ -265,14 +265,14 @@ def test_waiting_approval_does_not_occupy_slot(
         json={
             "idempotency_key": "apply-slot",
             "expected_version": 1,
-            "params": {"to_team": "team-b"},
+            "params": {"to_team": "delivered"},
         },
     )
     assert applied.status_code == 201, applied.text
     write_id = applied.json()["task_id"]
     wait_state(write_id, {"awaiting_approval"})
     # cap=1, one run WAITING_APPROVAL: a new read must still be admitted.
-    other = submit_read("TK-N-001", "read-other")
+    other = submit_read("PKG-N-001", "read-other")
     view = wait_state(other["task_id"], {"advice_dispatch"})
     assert view["business_state"] == "advice_dispatch"
     north = guided.tenants["north"]

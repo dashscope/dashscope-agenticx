@@ -23,7 +23,7 @@ APPROVER = "north-approver"
 
 def read_payload(ticket_id, key):
     return {
-        "scenario": "ownership_check",
+        "scenario": "status_reconcile",
         "ticket_id": ticket_id,
         "idempotency_key": key,
     }
@@ -33,7 +33,7 @@ def apply_payload(key="d1", expected_version=1):
     return {
         "idempotency_key": key,
         "expected_version": expected_version,
-        "params": {"to_team": "team-b"},
+        "params": {"to_team": "delivered"},
     }
 
 
@@ -44,11 +44,11 @@ def test_same_key_same_payload_replays_own_task(
     submit_read,
 ):
     login(EMPLOYEE)
-    first = submit_read("TK-N-001", "dup")
+    first = submit_read("PKG-N-001", "dup")
     replay = client.post(
         "/api/guided/tasks",
         headers=HEADERS,
-        json=read_payload("TK-N-001", "dup"),
+        json=read_payload("PKG-N-001", "dup"),
     )
     assert replay.status_code == 200
     assert replay.json() == first
@@ -64,11 +64,11 @@ def test_same_key_changed_payload_conflicts(
     submit_read,
 ):
     login(EMPLOYEE)
-    submit_read("TK-N-001", "dup")
+    submit_read("PKG-N-001", "dup")
     conflict = client.post(
         "/api/guided/tasks",
         headers=HEADERS,
-        json=read_payload("TK-N-002", "dup"),
+        json=read_payload("PKG-N-002", "dup"),
     )
     assert conflict.status_code == 409
     assert conflict.json()["code"] == "idempotency_payload_conflict"
@@ -82,9 +82,9 @@ def test_same_key_different_actor_is_independent(
     submit_read,
 ):
     login(EMPLOYEE)
-    first = submit_read("TK-N-001", "shared")
+    first = submit_read("PKG-N-001", "shared")
     login("north-employee2")
-    second = submit_read("TK-N-001", "shared")
+    second = submit_read("PKG-N-001", "shared")
     assert second["task_id"] != first["task_id"]
     mine = client.get("/api/guided/tasks").json()["items"]
     assert [t["task_id"] for t in mine] == [second["task_id"]]
@@ -99,7 +99,7 @@ def test_dispatch_apply_replay_creates_one_approval(
     wait_state,
 ):
     login(EMPLOYEE)
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     url = f"/api/guided/tasks/{created['task_id']}/dispatch-apply"
     first = client.post(url, headers=HEADERS, json=apply_payload())
@@ -123,7 +123,7 @@ def test_repeat_decide_conflicts_and_effect_is_once(
     wait_state,
 ):
     login(EMPLOYEE)
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     applied = client.post(
         f"/api/guided/tasks/{created['task_id']}/dispatch-apply",
@@ -143,7 +143,7 @@ def test_repeat_decide_conflicts_and_effect_is_once(
     # Extra worker ticks after the terminal state: never a second effect.
     time.sleep(0.5)
     north = guided.tenants["north"]
-    assert north.tickets["TK-N-001"]["version"] == 2
+    assert north.tickets["PKG-N-001"]["version"] == 2
     intent = north.intents[applied["task_id"]]
     assert (
         north.ledger.get("tickets", intent["operation_id"])["state"]

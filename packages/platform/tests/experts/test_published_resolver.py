@@ -19,13 +19,13 @@ from dashscope_agenticx_platform.repositories import (
     MemoryStore,
     TaskRepository,
 )
-from dashscope_agenticx_platform.web.guided.ticket_agent import (
+from dashscope_agenticx_platform.web.guided.agents import (
     CANDIDATE_VERSION,
     EXPERT_VERSION,
     candidate_definition,
     candidate_execution_ref,
     seed_execution_ref,
-    ticket_seed,
+    status_seed,
 )
 
 
@@ -42,7 +42,7 @@ def registry(store, scope) -> ExpertRegistry:
 @pytest.fixture
 def resolver(registry) -> PublishedAssetResolver:
     catalog = ControlledSeedCatalog()
-    catalog.author(ticket_seed())
+    catalog.author(status_seed())
     seeds = SeedResolver(
         catalog,
         runtime_version="1.1.0",
@@ -79,7 +79,7 @@ async def test_published_candidate_resolves(resolver, registry, scope):
     assert result.ref["expert_version"] == CANDIDATE_VERSION
     assert result.ref["status"] == "RESOLVED"
     assert result.ref["build_ref"] == (
-        "build://plans/guided-ticket-dispatch-candidate"
+        "build://plans/guided-parcel-status-candidate"
     )
 
 
@@ -131,7 +131,7 @@ def test_schema_invalid_rejected(resolver, scope):
 async def test_incompatible_runtime_rejected(registry, scope):
     await _publish_candidate(registry, scope)
     catalog = ControlledSeedCatalog()
-    catalog.author(ticket_seed())
+    catalog.author(status_seed())
     seeds = SeedResolver(catalog, runtime_version="1.1.0")
     strict = PublishedAssetResolver(
         registry,
@@ -145,7 +145,7 @@ async def test_incompatible_runtime_rejected(registry, scope):
 
 async def test_submit_pins_each_ref_at_submit_time(store, registry, scope):
     catalog = ControlledSeedCatalog()
-    catalog.author(ticket_seed())
+    catalog.author(status_seed())
     seeds = SeedResolver(catalog, runtime_version="1.1.0")
     tasks = TaskRepository(
         store,

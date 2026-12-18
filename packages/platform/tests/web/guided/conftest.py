@@ -8,10 +8,10 @@ import time
 
 import pytest
 from dashscope_agenticx_platform.contracts.dto import RunContext
-from dashscope_agenticx_platform.web.guided.ticket_agent import (
+from dashscope_agenticx_platform.web.guided.agents import (
     EXPERT_ID,
     EXPERT_VERSION,
-    ticket_seed,
+    status_seed,
 )
 from dashscope_agenticx_platform.web.preview import create_preview_app
 from fastapi.testclient import TestClient
@@ -50,7 +50,7 @@ def make_run_context():
             session_id=f"session-{run_id}",
             expert_id=EXPERT_ID,
             expert_version=EXPERT_VERSION,
-            expert_digest=ticket_seed().expert_digest,
+            expert_digest=status_seed().expert_digest,
             policy_ref="policy://guided-dispatch",
             policy_revision=1,
             quota_ref="quota://guided-demo",
@@ -99,7 +99,7 @@ def submit_read(client):
             "/api/guided/tasks",
             headers=HEADERS,
             json={
-                "scenario": "ownership_check",
+                "scenario": "status_reconcile",
                 "ticket_id": ticket_id,
                 "idempotency_key": key,
             },

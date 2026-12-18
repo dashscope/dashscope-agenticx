@@ -21,7 +21,7 @@ EVAL_KIND = "expert_evaluation"
 _LABELS: dict[str, tuple[str, bool]] = {
     "queued": ("排队中", False),
     "executing": ("执行中", False),
-    "dispatching": ("派发中", False),
+    "dispatching": ("处置中", False),
     "awaiting_approval": ("待审批", False),
     "unknown": ("结果未知（待对账）", False),
     "failed": ("执行失败", False),

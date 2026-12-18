@@ -32,7 +32,7 @@ def apply_dispatch(client, task_id, *, key="d1"):
         json={
             "idempotency_key": key,
             "expected_version": 1,
-            "params": {"to_team": "team-b"},
+            "params": {"to_team": "delivered"},
         },
     )
     assert response.status_code == 201, response.text
@@ -48,7 +48,7 @@ def decide(client, approval_id, *, approve):
 
 
 def pending_approval(client, submit_read, wait_state):
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     applied = apply_dispatch(client, created["task_id"])
     wait_state(applied["task_id"], {"awaiting_approval"})
@@ -59,8 +59,8 @@ def assert_zero_writes(guided, applied):
     north = guided.tenants["north"]
     intent = north.intents[applied["task_id"]]
     assert north.ledger.get("tickets", intent["operation_id"]) is None
-    assert north.tickets["TK-N-001"]["version"] == 1
-    assert north.tickets["TK-N-001"]["owner_team"] == "team-a"
+    assert north.tickets["PKG-N-001"]["version"] == 1
+    assert north.tickets["PKG-N-001"]["owner_team"] == "in_transit"
 
 
 def test_cross_tenant_detail_equals_missing(
@@ -70,7 +70,7 @@ def test_cross_tenant_detail_equals_missing(
     wait_state,
 ):
     login(EMPLOYEE)
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     login("south-employee")
     foreign = client.get(f"/api/guided/tasks/{created['task_id']}")
@@ -87,7 +87,7 @@ def test_other_actor_task_is_not_visible(
     wait_state,
 ):
     login(EMPLOYEE)
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     login("north-employee2")
     response = client.get(f"/api/guided/tasks/{created['task_id']}")
@@ -101,8 +101,8 @@ def test_forged_identity_fields_are_rejected(client, guided, login):
         "/api/guided/tasks",
         headers=HEADERS,
         json={
-            "scenario": "ownership_check",
-            "ticket_id": "TK-N-001",
+            "scenario": "status_reconcile",
+            "ticket_id": "PKG-N-001",
             "idempotency_key": "forge",
             "actor_id": APPROVER,
             "tenant_id": "south",
@@ -125,8 +125,8 @@ def test_self_approval_is_denied(client, guided, login, wait_state):
         "/api/guided/tasks",
         headers=HEADERS,
         json={
-            "scenario": "ownership_check",
-            "ticket_id": "TK-N-001",
+            "scenario": "status_reconcile",
+            "ticket_id": "PKG-N-001",
             "idempotency_key": "read-self",
         },
     )
@@ -164,8 +164,8 @@ def test_auditor_is_read_only(client, login, submit_read, wait_state):
         "/api/guided/tasks",
         headers=HEADERS,
         json={
-            "scenario": "ownership_check",
-            "ticket_id": "TK-N-001",
+            "scenario": "status_reconcile",
+            "ticket_id": "PKG-N-001",
             "idempotency_key": "audit-create",
         },
     )
@@ -292,8 +292,8 @@ def test_revocation_after_approval_cancels_with_zero_writes(manual):
         "/api/guided/tasks",
         headers=HEADERS,
         json={
-            "scenario": "ownership_check",
-            "ticket_id": "TK-N-001",
+            "scenario": "status_reconcile",
+            "ticket_id": "PKG-N-001",
             "idempotency_key": "read-1",
         },
     )
@@ -340,18 +340,18 @@ def test_cap_queue_reason_is_visible(
     north = guided.tenants["north"]
     north.scheduler.set_max_concurrent(1)
     gate = threading.Event()
-    original = worker_module.run_ticket_agent
+    original = worker_module.run_status_agent
 
     async def stalled(*args):
         while not gate.is_set():
             await asyncio.sleep(0.02)
         return await original(*args)
 
-    monkeypatch.setattr(worker_module, "run_ticket_agent", stalled)
+    monkeypatch.setattr(worker_module, "run_status_agent", stalled)
     login(EMPLOYEE)
-    first = submit_read("TK-N-001", "read-1")
+    first = submit_read("PKG-N-001", "read-1")
     wait_state(first["task_id"], {"executing"})
-    second = submit_read("TK-N-001", "read-2")
+    second = submit_read("PKG-N-001", "read-2")
     view = client.get(f"/api/guided/tasks/{second['task_id']}").json()
     assert view["business_state"] == "queued"
     assert view["queue"] == {

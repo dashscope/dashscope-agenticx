@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""A2: controlled ticket seed resolution + real Core loop over read-only
-fixtures; acceptance is the independent hand-checked oracle, not the
-provider's own completion."""
+"""A2: controlled parcel-status seed resolution + real Core loop over
+read-only fixtures; acceptance is the independent hand-checked oracle, not
+the provider's own completion."""
 
 # pylint: disable=redefined-outer-name
 from __future__ import annotations
@@ -11,19 +11,20 @@ from dataclasses import asdict
 
 import pytest
 from dashscope_agenticx_platform.experts import SeedResolver
-from dashscope_agenticx_platform.web.guided import ticket_agent
+from dashscope_agenticx_platform.web.guided import agents
+from dashscope_agenticx_platform.web.guided.agents import (
+    CHAIN_TOOL,
+    STATUS_TOOL,
+    expected_chain,
+    guided_seed_catalog,
+    run_status_agent,
+    seed_execution_ref,
+    status_seed,
+)
 from dashscope_agenticx_platform.web.guided.fixtures import (
     FIXTURES,
-    fresh_tickets,
-    ticket_fixture,
-)
-from dashscope_agenticx_platform.web.guided.ticket_agent import (
-    OWNERSHIP_TOOL,
-    TICKET_TOOL,
-    run_ticket_agent,
-    seed_execution_ref,
-    ticket_seed,
-    ticket_seed_catalog,
+    fresh_parcels,
+    parcel_fixture,
 )
 
 from dashscope_agenticx.providers.base import LLMResponse
@@ -39,18 +40,18 @@ def test_seed_resolves_including_python_314():
     ref = seed_execution_ref(SCOPE)
     for python_version in (None, "3.14.0"):
         resolver = SeedResolver(
-            ticket_seed_catalog(),
+            guided_seed_catalog(),
             runtime_version="1.1.0",
             python_version=python_version,
         )
         result = resolver.resolve(ref)
         assert result.resolved, result.reason
         assert result.ref["status"] == "RESOLVED"
-        assert result.seed.system_prompt == ticket_seed().system_prompt
+        assert result.seed.system_prompt == status_seed().system_prompt
 
 
 def test_seed_rejects_digest_mismatch_and_non_seed():
-    resolver = SeedResolver(ticket_seed_catalog(), runtime_version="1.1.0")
+    resolver = SeedResolver(guided_seed_catalog(), runtime_version="1.1.0")
     bad = seed_execution_ref(SCOPE)
     bad["expert_digest"] = "sha256:" + "ab" * 32
     assert resolver.resolve(bad).reason == "digest_mismatch"
@@ -61,51 +62,51 @@ def test_seed_rejects_digest_mismatch_and_non_seed():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tenant_id", ["north", "south"])
-async def test_clear_ownership_advises_dispatch(
+async def test_clear_status_advises_dispatch(
     make_run_context,
     tmp_path,
     tenant_id,
 ):
-    ticket_id = f"TK-{'N' if tenant_id == 'north' else 'S'}-001"
+    ticket_id = f"PKG-{'N' if tenant_id == 'north' else 'S'}-001"
     events: list[dict] = []
-    result = await run_ticket_agent(
+    result = await run_status_agent(
         make_run_context(tenant_id),
         ticket_id,
         tmp_path / "ws",
         events.append,
     )
-    fixture = ticket_fixture(tenant_id, ticket_id)
+    fixture = parcel_fixture(tenant_id, ticket_id)
     assert result["advice"] == {
         "ticket_id": ticket_id,
         **asdict(fixture.expected),
     }
     assert result["advice"]["recommendation"] == "dispatch"
-    assert result["advice"]["to_team"] == "team-b"
+    assert result["advice"]["to_team"] == "delivered"
     assert result["acceptance"] == "VERIFIED"
     assert result["model_calls"] == 2
-    assert result["expert_id"] == "expert-seed-ticket-dispatch"
+    assert result["expert_id"] == "expert-seed-parcel-status"
     assert {event["tool"] for event in events if event["ok"]} == {
-        TICKET_TOOL,
-        OWNERSHIP_TOOL,
+        STATUS_TOOL,
+        CHAIN_TOOL,
     }
-    # Read-only: the authoritative ticket record is untouched.
-    assert fixture.ticket == {
+    # Read-only: the authoritative status-center record is untouched.
+    assert fixture.parcel == {
         "ticket_id": ticket_id,
-        "owner_team": "team-a",
+        "owner_team": "in_transit",
         "version": 1,
     }
-    assert fresh_tickets(tenant_id)[ticket_id] == fixture.ticket
+    assert fresh_parcels(tenant_id)[ticket_id] == fixture.parcel
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tenant_id", ["north", "south"])
-async def test_conflicting_ownership_advises_manual(
+async def test_conflicting_reports_advises_manual(
     make_run_context,
     tmp_path,
     tenant_id,
 ):
-    ticket_id = f"TK-{'N' if tenant_id == 'north' else 'S'}-002"
-    result = await run_ticket_agent(
+    ticket_id = f"PKG-{'N' if tenant_id == 'north' else 'S'}-002"
+    result = await run_status_agent(
         make_run_context(tenant_id),
         ticket_id,
         tmp_path / "ws",
@@ -113,7 +114,7 @@ async def test_conflicting_ownership_advises_manual(
     )
     assert result["advice"]["recommendation"] == "manual"
     assert result["advice"]["to_team"] is None
-    assert result["advice"]["reason"] == "ownership_sources_conflict"
+    assert result["advice"]["reason"] == "last_mile_reports_conflict"
     assert result["acceptance"] == "VERIFIED"
 
 
@@ -123,7 +124,7 @@ async def test_wrong_advice_is_unverified(
     tmp_path,
     monkeypatch,
 ):
-    class WrongProvider(ticket_agent.TicketOfflineProvider):
+    class WrongProvider(agents.StatusOfflineProvider):
         async def chat(  # pylint: disable=unused-argument
             self,
             messages,
@@ -134,14 +135,14 @@ async def test_wrong_advice_is_unverified(
             if response.content:
                 advice = json.loads(response.content)
                 advice["recommendation"] = "dispatch"
-                advice["to_team"] = "team-b"
+                advice["to_team"] = "delivered"
                 return LLMResponse(content=json.dumps(advice))
             return response
 
-    monkeypatch.setattr(ticket_agent, "TicketOfflineProvider", WrongProvider)
-    result = await run_ticket_agent(
+    monkeypatch.setattr(agents, "StatusOfflineProvider", WrongProvider)
+    result = await run_status_agent(
         make_run_context("north"),
-        "TK-N-002",
+        "PKG-N-002",
         tmp_path / "ws",
         lambda _event: None,
     )
@@ -150,11 +151,11 @@ async def test_wrong_advice_is_unverified(
 
 
 @pytest.mark.asyncio
-async def test_unknown_ticket_is_rejected(make_run_context, tmp_path):
+async def test_unknown_parcel_is_rejected(make_run_context, tmp_path):
     with pytest.raises(KeyError):
-        await run_ticket_agent(
+        await run_status_agent(
             make_run_context("north"),
-            "TK-N-999",
+            "PKG-N-999",
             tmp_path / "ws",
             lambda _event: None,
         )
@@ -164,9 +165,35 @@ def test_fixtures_cover_both_tenants_and_holdout():
     assert set(FIXTURES) == {"north", "south"}
     for tenant_id, prefix in (("north", "N"), ("south", "S")):
         assert set(FIXTURES[tenant_id]) == {
-            f"TK-{prefix}-001",
-            f"TK-{prefix}-002",
-            f"TK-{prefix}-003",
+            f"PKG-{prefix}-001",
+            f"PKG-{prefix}-002",
+            f"PKG-{prefix}-003",
         }
-        holdout = FIXTURES[tenant_id][f"TK-{prefix}-003"]
+        holdout = FIXTURES[tenant_id][f"PKG-{prefix}-003"]
         assert holdout.expected.recommendation == "dispatch"
+
+
+def test_expected_chain_is_structural_and_owner_visible():
+    lag = expected_chain(parcel_fixture("north", "PKG-N-001"))
+    assert lag["issue"] == "status_lag"
+    assert lag["status_center"] == "in_transit"
+    assert lag["ticket_id"] == "PKG-N-001"
+    systems = [scan["system"] for scan in lag["scans"]]
+    assert systems == [
+        "intake-system",
+        "hub-scan",
+        "linehaul",
+        "last-mile",
+        "last-mile",
+    ]
+    conflict = expected_chain(parcel_fixture("north", "PKG-N-002"))
+    assert conflict["issue"] == "reports_conflict"
+    last = [s for s in conflict["scans"] if s["system"] == "last-mile"]
+    assert {s["scan"] for s in last} == {"派送", "签收", "拒收"}
+
+
+def test_expected_chain_carries_no_root_cause_body():
+    chain = expected_chain(parcel_fixture("south", "PKG-S-001"))
+    assert "reason" not in chain
+    assert "recommendation" not in chain
+    assert "to_team" not in chain

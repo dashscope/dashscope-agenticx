@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>AgenticX · 企业引导试用</title>
+    <title>AgenticX · 物流异常排查</title>
     <link rel="stylesheet" href="/assets/preview.css">
     <link rel="stylesheet" href="/assets/guided.css">
     <script defer src="/assets/guided.js"></script>
@@ -12,7 +12,7 @@
   <body>
     <header class="topbar">
       <div class="frame bar-content">
-        <div class="brand"><img class="brand-logo" src="/assets/logo.svg" alt="DashScope AgenticX" width="160" height="40"><span class="brand-sub">企业引导试用</span></div>
+        <div class="brand"><img class="brand-logo" src="/assets/logo.svg" alt="DashScope AgenticX" width="160" height="40"><span class="brand-sub">物流业务引导试用</span></div>
         <div class="bar-links"><a href="/">快速对账预览</a><span class="badge">本地预览</span></div>
       </div>
     </header>
@@ -22,14 +22,14 @@
       <section id="login" class="signin" aria-labelledby="login-title" hidden>
         <div class="intro">
           <p class="eyebrow">GUIDED ENTERPRISE TRIAL</p>
-          <h1 id="login-title">核对证据 → 审批 →<br>唯一发送 → 业务回执。</h1>
-          <p>双租户、五类角色与一个 Worker 服务身份。每一步业务状态都由权威记录派生，拒绝与取消零写入。</p>
-          <div class="steps"><span>只读核对</span><span>建议（未写入）</span><span>审批</span><span>回执验收</span></div>
+          <h1 id="login-title">全链路核对 → 审批 →<br>唯一处置 → 业务回执。</h1>
+          <p>双租户、五类角色与一个 Worker 服务身份。状态不一致与丢失断点都由权威记录派生，冲突与取消零写入。</p>
+          <div class="steps"><span>只读排查</span><span>建议（未写入）</span><span>审批</span><span>回执验收</span></div>
         </div>
         <div class="card login-card">
           <h2>选择租户与角色</h2>
           <p class="muted">点击快捷账号填入表单，再点击登录。角色切换即重新登录。</p>
-          <h3>北区租户 north</h3>
+          <h3>华北分公司 north</h3>
           <div class="accounts" id="accounts-north">
             <button type="button" data-account="north-employee"><b>员工</b><span>north-employee</span></button>
             <button type="button" data-account="north-employee2"><b>员工二号</b><span>north-employee2</span></button>
@@ -38,7 +38,7 @@
             <button type="button" data-account="north-auditor"><b>审计员</b><span>north-auditor</span></button>
             <button type="button" data-account="north-developer"><b>开发者</b><span>north-developer</span></button>
           </div>
-          <h3>南区租户 south</h3>
+          <h3>华南分公司 south</h3>
           <div class="accounts" id="accounts-south">
             <button type="button" data-account="south-employee"><b>员工</b><span>south-employee</span></button>
             <button type="button" data-account="south-employee2"><b>员工二号</b><span>south-employee2</span></button>
@@ -70,16 +70,16 @@
         <section id="panel-tasks" hidden>
           <div class="scenario card">
             <div>
-              <p class="eyebrow">入口 01 · 只读核对</p>
-              <h2>工单归属核对（ownership_check）</h2>
-              <p class="muted">两个归属来源一致 → 建议派发；冲突 → 建议转人工，永不派发。只读任务不产生业务回执。</p>
+              <p class="eyebrow">入口 01 · 状态不一致排查</p>
+              <h2>包裹状态全链路核对（status_reconcile）</h2>
+              <p class="muted">末端已签收但状态中心仍投递中 → 建议修正状态；末端报告冲突 → 转人工，永不擅自改状态。只读排查不产生业务回执。</p>
             </div>
             <form id="create-form" class="inline-form">
-              <label for="ticket">工单</label>
+              <label for="ticket">包裹</label>
               <select id="ticket" name="ticket"></select>
               <label for="create-key">幂等键</label>
               <input id="create-key" name="create-key" maxlength="128" required>
-              <button class="primary" type="submit">提交核对任务</button>
+              <button class="primary" type="submit">提交排查任务</button>
             </form>
           </div>
           <div class="run-grid">
@@ -90,20 +90,21 @@
             </aside>
             <section class="card result" aria-labelledby="result-title">
               <div class="result-heading"><h2 id="result-title">任务详情</h2><span id="task-badge" class="badge" hidden></span></div>
-              <p class="muted" id="detail-empty">提交核对任务后，业务状态会出现在这里。</p>
+              <p class="muted" id="detail-empty">提交排查任务后，业务状态会出现在这里。</p>
               <div id="task-detail" hidden>
                 <p class="fine" id="task-id"></p>
+                <ol id="chain-timeline" class="chain" hidden></ol>
                 <p id="task-queue" class="queue" hidden></p>
                 <p id="task-advice" class="acceptance" hidden></p>
                 <p id="task-withheld" class="fine" hidden></p>
                 <form id="dispatch-form" class="inline-form" hidden>
-                  <label for="to-team">目标团队</label>
-                  <input id="to-team" name="to-team" maxlength="64" value="team-b" required>
+                  <label for="to-team">目标状态</label>
+                  <input id="to-team" name="to-team" maxlength="64" value="delivered" required>
                   <label for="expected-version">期望版本</label>
                   <input id="expected-version" name="expected-version" type="number" min="1" value="1" required>
                   <label for="dispatch-key">幂等键</label>
                   <input id="dispatch-key" name="dispatch-key" maxlength="128" required>
-                  <button class="primary" type="submit">申请派发（需审批）</button>
+                  <button class="primary" type="submit">申请修正状态（需审批）</button>
                 </form>
                 <p id="task-acceptance" class="acceptance" hidden></p>
                 <p id="task-summary" class="muted" hidden></p>
@@ -193,7 +194,7 @@
           <div id="candidate-detail" class="boundary"></div>
           <h3>固定程序参考环境</h3>
           <form id="program-form" class="inline-form">
-            <label for="program-ticket">工单</label>
+            <label for="program-ticket">包裹</label>
             <select id="program-ticket" name="program-ticket"></select>
             <label for="program-key">幂等键</label>
             <input id="program-key" name="program-key" maxlength="128" required>

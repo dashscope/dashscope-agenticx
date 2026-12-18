@@ -39,7 +39,7 @@ def dispatch_to_unknown(client, login, submit_read, wait_state, suffix):
     login(ADMIN)
     assert set_fault(client, True, key=f"fault-{suffix}").status_code == 201
     login(EMPLOYEE)
-    read = submit_read("TK-N-001", f"read-{suffix}")
+    read = submit_read("PKG-N-001", f"read-{suffix}")
     wait_state(read["task_id"], {"advice_dispatch"})
     applied = client.post(
         f"/api/guided/tasks/{read['task_id']}/dispatch-apply",
@@ -47,7 +47,7 @@ def dispatch_to_unknown(client, login, submit_read, wait_state, suffix):
         json={
             "idempotency_key": f"apply-{suffix}",
             "expected_version": 1,
-            "params": {"to_team": "team-b"},
+            "params": {"to_team": "delivered"},
         },
     )
     assert applied.status_code == 201, applied.text
@@ -85,8 +85,8 @@ def test_lost_response_is_unknown_but_committed(
     assert view["summary"]["success"] is False
     north = guided.tenants["north"]
     # The business effect DID commit; only the response was lost.
-    assert north.tickets["TK-N-001"]["owner_team"] == "team-b"
-    assert north.tickets["TK-N-001"]["version"] == 2
+    assert north.tickets["PKG-N-001"]["owner_team"] == "delivered"
+    assert north.tickets["PKG-N-001"]["version"] == 2
     intent = north.intents[write_id]
     action = north.actions.get_action(intent["action_id"])
     assert action["state"] == "UNKNOWN"
@@ -132,14 +132,14 @@ def test_reconcile_by_original_operation_accepts(
         if key[0] == BUSINESS_DOMAIN
     ]
     assert len(records) == 1
-    assert north.tickets["TK-N-001"]["version"] == 2
+    assert north.tickets["PKG-N-001"]["version"] == 2
     replay = reconcile(client, write_id)
     assert replay.status_code == 200
     assert replay.json() == response.json()
     again = reconcile(client, write_id, key="rec-2")
     assert again.status_code == 409
     assert again.json()["code"] == "conflict"
-    assert north.tickets["TK-N-001"]["version"] == 2
+    assert north.tickets["PKG-N-001"]["version"] == 2
 
 
 def test_expired_receipt_never_replays(
@@ -168,7 +168,7 @@ def test_expired_receipt_never_replays(
     assert north.actions.get_action(intent["action_id"])["state"] == (
         "UNKNOWN"
     )
-    assert north.tickets["TK-N-001"]["version"] == 2
+    assert north.tickets["PKG-N-001"]["version"] == 2
 
 
 def test_lookup_miss_stays_unknown(
@@ -199,7 +199,7 @@ def test_lookup_miss_stays_unknown(
     assert north.actions.get_action(intent["action_id"])["state"] == (
         "UNKNOWN"
     )
-    assert north.tickets["TK-N-001"]["version"] == 2
+    assert north.tickets["PKG-N-001"]["version"] == 2
 
 
 def test_auditor_reconciles_foreign_task(
@@ -231,7 +231,7 @@ def test_reconcile_requires_unknown_state(
     wait_state,
 ):
     login(EMPLOYEE)
-    read = submit_read("TK-N-001", "read-ok")
+    read = submit_read("PKG-N-001", "read-ok")
     wait_state(read["task_id"], {"advice_dispatch"})
     response = reconcile(client, read["task_id"])
     assert response.status_code == 409

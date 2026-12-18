@@ -23,10 +23,10 @@ SCOPE = {
 }
 DIGEST = "sha256:" + "ab" * 32
 ADVICE = {
-    "ticket_id": "TK-N-001",
+    "ticket_id": "PKG-N-001",
     "recommendation": "dispatch",
-    "to_team": "team-b",
-    "reason": "ownership_sources_agree",
+    "to_team": "delivered",
+    "reason": "delivery_scan_status_lag",
 }
 MANUAL = {**ADVICE, "recommendation": "manual", "to_team": None}
 
@@ -40,7 +40,7 @@ def _task(kind=READ_KIND, state="ACTIVE"):
         kind=kind,
         actor_id="north-employee",
         actor_type="human",
-        expert_id="expert-seed-ticket-dispatch",
+        expert_id="expert-seed-parcel-status",
         expert_version="0.1.0",
         expert_digest=DIGEST,
         revision=0,
@@ -158,7 +158,7 @@ def test_advice_detail_requires_body_read():
     view = task_view(task, run, advice=ADVICE)
     assert view["advice"] == {
         "recommendation": "dispatch",
-        "to_team": "team-b",
+        "to_team": "delivered",
     }
     assert "advice_detail" not in view
     assert view["withheld"] == ["advice_detail"]

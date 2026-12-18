@@ -3,8 +3,8 @@
 
 The reference backend runs ONLY declared programs against a persistent
 in-memory workspace — never arbitrary model-generated code. schema-validate-v1
-is a read-only jsonschema validation of a ticket payload; it inspects the
-payload and returns a verdict without mutating the workspace or the ticket.
+is a read-only jsonschema validation of a parcel status payload; it inspects
+the payload and returns a verdict without mutating the workspace or record.
 This is a reference environment, NOT a production isolation sandbox (T10b).
 """
 

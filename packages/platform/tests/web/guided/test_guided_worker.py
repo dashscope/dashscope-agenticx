@@ -18,7 +18,7 @@ from dashscope_agenticx_platform.web.guided.composition import (
     Tx,
 )
 from dashscope_agenticx_platform.web.guided.projection import business_state
-from dashscope_agenticx_platform.web.guided.ticket_agent import (
+from dashscope_agenticx_platform.web.guided.agents import (
     seed_execution_ref,
 )
 from dashscope_agenticx_platform.web.guided.worker import GuidedWorker
@@ -77,8 +77,8 @@ async def submit_write(
     *,
     task_id="task-w1",
     run_id="run-w1",
-    ticket_id="TK-N-001",
-    to_team="team-b",
+    ticket_id="PKG-N-001",
+    to_team="delivered",
     expected_version=1,
     actor_id=EMPLOYEE,
     key="key-w1",
@@ -160,7 +160,7 @@ async def test_read_task_reaches_verified_advice(ctx, worker):
         ctx,
         task_id="task-1",
         run_id="run-1",
-        ticket_id="TK-N-001",
+        ticket_id="PKG-N-001",
     )
     await worker.tick()
     run = ctx.runs.get_run("run-1")
@@ -168,15 +168,15 @@ async def test_read_task_reaches_verified_advice(ctx, worker):
     assert run["state"] == "SUCCEEDED"
     assert task["state"] == "VERIFIED"
     assert run["report"]["advice"] == {
-        "ticket_id": "TK-N-001",
+        "ticket_id": "PKG-N-001",
         "recommendation": "dispatch",
-        "to_team": "team-b",
-        "reason": "ownership_sources_agree",
+        "to_team": "delivered",
+        "reason": "delivery_scan_status_lag",
     }
     # Read tasks never carry a business receipt: acceptance stays UNVERIFIED.
     assert run["acceptance"]["acceptance_state"] == "UNVERIFIED"
-    assert ctx.tickets["TK-N-001"]["owner_team"] == "team-a"
-    assert ctx.tickets["TK-N-001"]["version"] == 1
+    assert ctx.tickets["PKG-N-001"]["owner_team"] == "in_transit"
+    assert ctx.tickets["PKG-N-001"]["version"] == 1
     events = {a["event_type"] for a in ctx.audit.list_audits()}
     assert {"run_claimed", "run_verified"} <= events
     service = [
@@ -186,12 +186,12 @@ async def test_read_task_reaches_verified_advice(ctx, worker):
     assert all(a["actor_id"] == "guided-worker" for a in service)
 
 
-async def test_conflict_ticket_advises_manual(ctx, worker):
+async def test_conflict_parcel_advises_manual(ctx, worker):
     await submit_read(
         ctx,
         task_id="task-1",
         run_id="run-1",
-        ticket_id="TK-N-002",
+        ticket_id="PKG-N-002",
     )
     await worker.tick()
     run = ctx.runs.get_run("run-1")
@@ -205,14 +205,14 @@ async def test_agent_failure_is_definite_failure(ctx, worker, monkeypatch):
         raise RuntimeError("provider down")
 
     monkeypatch.setattr(
-        "dashscope_agenticx_platform.web.guided.worker.run_ticket_agent",
+        "dashscope_agenticx_platform.web.guided.worker.run_status_agent",
         boom,
     )
     await submit_read(
         ctx,
         task_id="task-1",
         run_id="run-1",
-        ticket_id="TK-N-001",
+        ticket_id="PKG-N-001",
     )
     await worker.tick()
     run = ctx.runs.get_run("run-1")
@@ -231,7 +231,7 @@ async def test_write_flow_suspend_approve_dispatch_accept(
         ctx,
         task_id="task-1",
         run_id="run-1",
-        ticket_id="TK-N-001",
+        ticket_id="PKG-N-001",
     )
     await worker.tick()
     intent = await submit_write(ctx)
@@ -247,7 +247,7 @@ async def test_write_flow_suspend_approve_dispatch_accept(
         "WAITING_APPROVAL"
     )
     assert ctx.ledger.get("tickets", intent["operation_id"]) is None
-    assert ctx.tickets["TK-N-001"]["version"] == 1
+    assert ctx.tickets["PKG-N-001"]["version"] == 1
 
     await decide(ctx, intent["approval_id"], approve=True)
     await worker.tick()
@@ -269,15 +269,15 @@ async def test_write_flow_suspend_approve_dispatch_accept(
         ctx.suspensions.get_suspension(intent["suspension_id"])["state"]
         == "RESOLVED"
     )
-    assert ctx.tickets["TK-N-001"] == {
-        "ticket_id": "TK-N-001",
-        "owner_team": "team-b",
+    assert ctx.tickets["PKG-N-001"] == {
+        "ticket_id": "PKG-N-001",
+        "owner_team": "delivered",
         "version": 2,
     }
     record = ctx.ledger.get("tickets", intent["operation_id"])
     assert record["state"] == "COMMITTED"
-    assert state.tenants["south"].tickets["TK-S-001"]["owner_team"] == (
-        "team-a"
+    assert state.tenants["south"].tickets["PKG-S-001"]["owner_team"] == (
+        "in_transit"
     )
     events = {a["event_type"] for a in ctx.audit.list_audits()}
     assert {
@@ -289,7 +289,7 @@ async def test_write_flow_suspend_approve_dispatch_accept(
 
     # Repeated ticks never produce a second business effect.
     await worker.tick()
-    assert ctx.tickets["TK-N-001"]["version"] == 2
+    assert ctx.tickets["PKG-N-001"]["version"] == 2
     assert ctx.runs.get_run("run-w1")["state"] == "SUCCEEDED"
 
 
@@ -302,7 +302,7 @@ async def test_waiting_approval_releases_slot(ctx, worker):
         ctx,
         task_id="task-2",
         run_id="run-2",
-        ticket_id="TK-N-001",
+        ticket_id="PKG-N-001",
     )
     await worker.tick()
     assert ctx.runs.get_run("run-2")["state"] == "SUCCEEDED"
@@ -315,7 +315,7 @@ async def test_cap_keeps_second_run_queued(ctx, worker):
         ctx,
         task_id="task-1",
         run_id="run-1",
-        ticket_id="TK-N-001",
+        ticket_id="PKG-N-001",
     )
     async with Tx(ctx.scope) as uow:
         ctx.scheduler.admit_and_claim(
@@ -332,7 +332,7 @@ async def test_cap_keeps_second_run_queued(ctx, worker):
         ctx,
         task_id="task-2",
         run_id="run-2",
-        ticket_id="TK-N-001",
+        ticket_id="PKG-N-001",
     )
     await worker.tick()
     assert ctx.runs.get_run("run-2")["state"] == "QUEUED"
@@ -357,7 +357,7 @@ async def test_expiry_sweep_cancels_with_zero_writes(state, ctx):
         "CANCELLED"
     )
     assert ctx.ledger.get("tickets", f"{EMPLOYEE}:key-w1") is None
-    assert ctx.tickets["TK-N-001"]["version"] == 1
+    assert ctx.tickets["PKG-N-001"]["version"] == 1
 
 
 async def test_policy_revocation_at_resume_cancels(ctx, worker):
@@ -380,7 +380,7 @@ async def test_policy_revocation_at_resume_cancels(ctx, worker):
         == "CANCELLED"
     )
     assert ctx.ledger.get("tickets", intent["operation_id"]) is None
-    assert ctx.tickets["TK-N-001"]["version"] == 1
+    assert ctx.tickets["PKG-N-001"]["version"] == 1
 
 
 async def test_lost_response_goes_needs_reconciliation(ctx, worker):
@@ -396,5 +396,5 @@ async def test_lost_response_goes_needs_reconciliation(ctx, worker):
     assert ctx.claims.get_claim(intent["claim_id"])["state"] == "UNKNOWN"
     assert business_state(task, run) == "unknown"
     # The effect committed; only the response was lost. Never auto-replay.
-    assert ctx.tickets["TK-N-001"]["version"] == 2
+    assert ctx.tickets["PKG-N-001"]["version"] == 2
     assert ctx.ledger.get("tickets", intent["operation_id"]) is not None

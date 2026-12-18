@@ -56,9 +56,9 @@ from ..snapshot import ContractSnapshot, SnapshotRegistry
 from ..submit import IdempotencyLedger, ledger_for_interface
 from .accounts import GUIDED_TENANTS
 from .catalog import guided_interfaces, pin_guided_snapshot
-from .fixtures import fresh_tickets
+from .agents import guided_seed_catalog
+from .fixtures import fresh_parcels
 from .programs import PROGRAM_REF, schema_validate_v1
-from .ticket_agent import ticket_seed_catalog
 
 DEPLOYMENT_ID = "preview"
 POLICY_REF = "policy://guided-dispatch"
@@ -147,7 +147,7 @@ def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
         "tenant_id": tenant_id,
         "workspace_id": f"{tenant_id}-ops",
     }
-    seed_catalog = ticket_seed_catalog()
+    seed_catalog = guided_seed_catalog()
     seeds = SeedResolver(
         seed_catalog,
         runtime_version="1.1.0",
@@ -171,7 +171,7 @@ def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
     sender = UniqueSender(actions, claims, gateway, grants, recovery)
     ledger = OperationLedger()
     business = BusinessReconciliation(ledger, actions)
-    tickets = fresh_tickets(tenant_id)
+    tickets = fresh_parcels(tenant_id)
     binding_id = f"bind-{tenant_id}-dispatch"
     connections = ConnectionRegistry()
     connections.bind(

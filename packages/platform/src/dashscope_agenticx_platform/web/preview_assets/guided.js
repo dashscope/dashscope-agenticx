@@ -6,9 +6,9 @@ const PERSONAS = {
   developer: "开发者", admin: "管理员", auditor: "审计员",
 };
 const NAV_LABELS = {
-  guided_me: "会话", guided_create_task: "提交只读核对",
+  guided_me: "会话", guided_create_task: "提交只读排查",
   guided_list_tasks: "我的任务", guided_task_detail: "任务详情",
-  guided_dispatch_apply: "申请派发", guided_list_approvals: "审批收件箱",
+  guided_dispatch_apply: "申请执行处置", guided_list_approvals: "审批收件箱",
   guided_decide_approval: "审批决定", guided_audit_timeline: "审计时间线",
   guided_admin_concurrency: "并发上限", guided_admin_fault: "故障注入",
   guided_reconcile_task: "对账", guided_build_candidate: "构建候选",
@@ -20,9 +20,16 @@ const NAV_LABELS = {
   create_task: "创建任务（生产形态参考）", list_tasks: "任务列表（生产形态参考）",
 };
 const ACTIVE_STATES = new Set(["queued", "executing", "dispatching", "awaiting_approval"]);
-const TICKETS = [
-  ["001", "归属一致 · 建议派发"],
-  ["002", "归属冲突 · 建议转人工"],
+const STATUS_NAMES = {
+  in_transit: "投递中", delivered: "已投递", signed: "已签收（复核确认）",
+};
+const HUB_NAMES = {
+  "hub-a": "揽收枢纽", "hub-b": "二号分拨", "hub-c": "三号分拨",
+  "claims-hub": "售后理赔中心",
+};
+const PARCELS = [
+  ["001", "已签收 · 状态滞后 · 建议修正"],
+  ["002", "末端报告冲突 · 转人工"],
   ["003", "候选评测保留（批次 B）"],
 ];
 const PANELS = ["panel-tasks", "panel-approvals", "panel-audit", "panel-admin", "panel-developer"];
@@ -138,10 +145,10 @@ function showWorkspace(data) {
     : "panel-tasks";
   for (const id of PANELS) $(id).hidden = id !== panel;
   const prefix = tenant === "north" ? "N" : "S";
-  const options = TICKETS.map(([suffix, noteText]) => {
+  const options = PARCELS.map(([suffix, noteText]) => {
     const option = document.createElement("option");
-    option.value = `TK-${prefix}-${suffix}`;
-    option.textContent = `TK-${prefix}-${suffix} · ${noteText}`;
+    option.value = `PKG-${prefix}-${suffix}`;
+    option.textContent = `PKG-${prefix}-${suffix} · ${noteText}`;
     return option;
   });
   $("ticket").replaceChildren(...options.map((o) => o.cloneNode(true)));
@@ -171,7 +178,7 @@ function renderTaskList(items) {
     const label = document.createElement("b");
     label.textContent = task.label;
     const kind = document.createElement("span");
-    kind.textContent = task.kind === "business" ? "只读核对" : "派发写入";
+    kind.textContent = task.kind === "business" ? "只读排查" : "处置写入";
     line.append(label, kind);
     const sub = document.createElement("span");
     sub.className = "task-sub";
@@ -183,6 +190,29 @@ function renderTaskList(items) {
   }));
 }
 
+function renderChain(chain) {
+  const list = $("chain-timeline");
+  if (!chain) {
+    list.hidden = true;
+    list.replaceChildren();
+    return;
+  }
+  list.hidden = false;
+  const items = chain.scans.map((scan) => {
+    const li = document.createElement("li");
+    li.textContent = `${HUB_NAMES[scan.node] ?? scan.node} · ${scan.scan}（${scan.system}）`;
+    return li;
+  });
+  const center = document.createElement("li");
+  center.className = "chain-center";
+  center.dataset.issue = chain.issue ?? "";
+  center.textContent = `状态中心 · ${STATUS_NAMES[chain.status_center] ?? chain.status_center}`
+    + (chain.issue === "status_lag" ? "（滞后于末端签收）" : "")
+    + (chain.issue === "reports_conflict" ? "（末端报告冲突）" : "");
+  items.push(center);
+  list.replaceChildren(...items);
+}
+
 function renderTask(view) {
   $("detail-empty").hidden = true;
   $("task-detail").hidden = false;
@@ -191,6 +221,7 @@ function renderTask(view) {
   badge.textContent = view.label;
   badge.dataset.state = view.business_state;
   $("task-id").textContent = `任务 ${view.task_id} · 运行 ${view.run_id}`;
+  renderChain(view.chain);
   const queue = view.queue;
   $("task-queue").hidden = !queue;
   if (queue) {
@@ -203,8 +234,8 @@ function renderTask(view) {
   if (advice) {
     $("task-advice").dataset.state = advice.recommendation;
     $("task-advice").textContent = advice.recommendation === "dispatch"
-      ? `建议：派发到 ${advice.to_team}（未写入，需审批）`
-      : "建议：转人工处理（证据冲突，永不派发）";
+      ? `建议：修正状态为 ${STATUS_NAMES[advice.to_team] ?? advice.to_team}（未写入，需审批）`
+      : "建议：转人工处理（末端报告冲突，永不擅自改状态）";
   }
   $("task-withheld").hidden = view.withheld.length === 0;
   if (view.withheld.length > 0) {
@@ -214,7 +245,10 @@ function renderTask(view) {
   $("dispatch-form").hidden = !canApply;
   if (canApply) {
     if (!$("dispatch-key").value) $("dispatch-key").value = newKey();
-    if (view.dispatch) $("expected-version").value = view.dispatch.current_version;
+    if (view.dispatch) {
+      $("expected-version").value = view.dispatch.current_version;
+      $("to-team").value = view.dispatch.to_team;
+    }
   }
   const canReconcile = view.business_state === "unknown";
   $("task-reconcile-form").hidden = !canReconcile;
@@ -278,7 +312,7 @@ function renderApprovals(items) {
     const params = document.createElement("p");
     params.className = "approval-params";
     params.textContent = approval.params
-      ? `工单 ${approval.params.ticket_id} → ${approval.params.to_team} · 期望版本 ${approval.params.expected_version} · ${approval.object_ref}`
+      ? `包裹 ${approval.params.ticket_id} → ${STATUS_NAMES[approval.params.to_team] ?? approval.params.to_team} · 期望版本 ${approval.params.expected_version} · ${approval.object_ref}`
       : "参数引用缺失";
     const meta = document.createElement("p");
     meta.className = "audit-meta";
@@ -482,8 +516,8 @@ function renderCandidateDetail(detail) {
     ["生成人", detail.generator_id ?? "—"],
     ["评测", evaluation?.result ?? "未评测"],
     ["holdout", evaluation?.holdout_ticket_id ?? "—"],
-    ["基准建议", evaluation?.baseline_advice?.to_team ?? "—"],
-    ["候选建议", evaluation?.candidate_advice?.to_team ?? "—"],
+    ["基准建议", STATUS_NAMES[evaluation?.baseline_advice?.to_team] ?? evaluation?.baseline_advice?.to_team ?? "—"],
+    ["候选建议", STATUS_NAMES[evaluation?.candidate_advice?.to_team] ?? evaluation?.candidate_advice?.to_team ?? "—"],
   ]);
 }
 
@@ -494,7 +528,7 @@ async function refreshDeveloper(version) {
   const tenant = me.session.scope.tenant_id;
   let detail = null;
   try {
-    detail = await api(`/api/guided/candidates/cand-${tenant}-ticket`);
+    detail = await api(`/api/guided/candidates/cand-${tenant}-status`);
   } catch (error) {
     if (error.status !== 404) throw error;
   }
@@ -578,7 +612,7 @@ $("switch-role").addEventListener("click", () => showLogin());
 
 bindForm("create-form", async () => {
   const created = await post("/api/guided/tasks", {
-    scenario: "ownership_check",
+    scenario: "status_reconcile",
     ticket_id: $("ticket").value,
     idempotency_key: $("create-key").value.trim(),
   });
@@ -629,7 +663,7 @@ bindForm("build-form", async () => {
 
 bindForm("evaluate-form", async () => {
   const tenant = me.session.scope.tenant_id;
-  await post(`/api/guided/candidates/cand-${tenant}-ticket/evaluate`, {
+  await post(`/api/guided/candidates/cand-${tenant}-status/evaluate`, {
     idempotency_key: $("eval-key").value.trim(),
   });
   $("eval-key").value = newKey();

@@ -113,20 +113,20 @@ def test_http_cap_change_enforced_at_admission(
     monkeypatch,
 ):
     gate = threading.Event()
-    original = worker_module.run_ticket_agent
+    original = worker_module.run_status_agent
 
     async def stalled(*args):
         while not gate.is_set():
             await asyncio.sleep(0.02)
         return await original(*args)
 
-    monkeypatch.setattr(worker_module, "run_ticket_agent", stalled)
+    monkeypatch.setattr(worker_module, "run_status_agent", stalled)
     login(ADMIN)
     assert set_cap(client, 1).status_code == 201
     login(EMPLOYEE)
-    first = submit_read("TK-N-001", "read-1")
+    first = submit_read("PKG-N-001", "read-1")
     wait_state(first["task_id"], {"executing"})
-    second = submit_read("TK-N-001", "read-2")
+    second = submit_read("PKG-N-001", "read-2")
     view = client.get(f"/api/guided/tasks/{second['task_id']}").json()
     assert view["business_state"] == "queued"
     assert view["queue"] == {

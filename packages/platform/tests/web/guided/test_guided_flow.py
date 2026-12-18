@@ -8,7 +8,7 @@ authoritative objects (app.state.guided), never HTTP alone."""
 
 from __future__ import annotations
 
-from dashscope_agenticx_platform.web.guided.ticket_agent import (
+from dashscope_agenticx_platform.web.guided.agents import (
     EXPERT_VERSION,
 )
 
@@ -22,7 +22,7 @@ def apply_dispatch(
     task_id,
     *,
     key="d1",
-    to_team="team-b",
+    to_team="delivered",
     expected_version=1,
 ):
     response = client.post(
@@ -55,12 +55,12 @@ def test_north_full_flow(client, guided, login, submit_read, wait_state):
     assert "guided_decide_approval" not in names
     assert "重启即失" in me["disclosure"]
 
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     advice = wait_state(created["task_id"], {"advice_dispatch"})
     assert advice["written"] is False
     assert advice["advice"] == {
         "recommendation": "dispatch",
-        "to_team": "team-b",
+        "to_team": "delivered",
     }
     # A read task never carries a business receipt: acceptance stays
     # UNVERIFIED even though the execution itself passed verification.
@@ -80,8 +80,8 @@ def test_north_full_flow(client, guided, login, submit_read, wait_state):
     assert approval["state"] == "REQUESTED"
     assert approval["requested_by"] == EMPLOYEE
     assert approval["params"] == {
-        "ticket_id": "TK-N-001",
-        "to_team": "team-b",
+        "ticket_id": "PKG-N-001",
+        "to_team": "delivered",
         "expected_version": 1,
     }
     decided = decide(client, applied["approval_id"], approve=True)
@@ -103,15 +103,15 @@ def test_north_full_flow(client, guided, login, submit_read, wait_state):
     )
 
     north = guided.tenants["north"]
-    assert north.tickets["TK-N-001"] == {
-        "ticket_id": "TK-N-001",
-        "owner_team": "team-b",
+    assert north.tickets["PKG-N-001"] == {
+        "ticket_id": "PKG-N-001",
+        "owner_team": "delivered",
         "version": 2,
     }
     record = north.ledger.get("tickets", f"{EMPLOYEE}:d1")
     assert record["state"] == "COMMITTED"
-    assert guided.tenants["south"].tickets["TK-S-001"]["owner_team"] == (
-        "team-a"
+    assert guided.tenants["south"].tickets["PKG-S-001"]["owner_team"] == (
+        "in_transit"
     )
     audits = north.audit.list_audits()
     events = {a["event_type"] for a in audits}
@@ -130,7 +130,7 @@ def test_north_full_flow(client, guided, login, submit_read, wait_state):
     assert by_event["run_claimed"]["actor_id"] == "guided-worker"
 
 
-def test_conflict_ticket_is_manual_only(
+def test_conflict_parcel_is_manual_only(
     client,
     guided,
     login,
@@ -138,7 +138,7 @@ def test_conflict_ticket_is_manual_only(
     wait_state,
 ):
     login(EMPLOYEE)
-    created = submit_read("TK-N-002", "read-1")
+    created = submit_read("PKG-N-002", "read-1")
     view = wait_state(created["task_id"], {"advice_manual"})
     assert view["advice"]["to_team"] is None
     assert view["written"] is False
@@ -148,13 +148,13 @@ def test_conflict_ticket_is_manual_only(
         json={
             "idempotency_key": "d1",
             "expected_version": 1,
-            "params": {"to_team": "team-b"},
+            "params": {"to_team": "delivered"},
         },
     )
     assert response.status_code == 409
     assert response.json()["code"] == "manual_only"
     north = guided.tenants["north"]
-    assert north.tickets["TK-N-002"]["version"] == 1
+    assert north.tickets["PKG-N-002"]["version"] == 1
     assert north.ledger.get("tickets", f"{EMPLOYEE}:d1") is None
 
 
@@ -166,24 +166,24 @@ def test_version_drift_requires_new_application(
     wait_state,
 ):
     login(EMPLOYEE)
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     # An external change while the advice was on screen: no inherited allow.
-    guided.tenants["north"].tickets["TK-N-001"]["version"] = 2
+    guided.tenants["north"].tickets["PKG-N-001"]["version"] = 2
     response = client.post(
         f"/api/guided/tasks/{created['task_id']}/dispatch-apply",
         headers=HEADERS,
         json={
             "idempotency_key": "d1",
             "expected_version": 1,
-            "params": {"to_team": "team-b"},
+            "params": {"to_team": "delivered"},
         },
     )
     assert response.status_code == 409
     assert response.json()["code"] == "version_conflict"
 
 
-def test_dispatch_view_prefills_live_ticket_version(
+def test_dispatch_view_prefills_live_parcel_version(
     client,
     guided,
     login,
@@ -191,14 +191,14 @@ def test_dispatch_view_prefills_live_ticket_version(
     wait_state,
 ):
     login(EMPLOYEE)
-    first = submit_read("TK-N-001", "read-1")
+    first = submit_read("PKG-N-001", "read-1")
     view1 = wait_state(first["task_id"], {"advice_dispatch"})
-    assert view1["dispatch"] == {"current_version": 1, "to_team": "team-b"}
-    # The ticket advances (e.g. a prior dispatch committed) while a new
+    assert view1["dispatch"] == {"current_version": 1, "to_team": "delivered"}
+    # The parcel advances (e.g. a prior dispatch committed) while a new
     # application is prepared: the view must surface the live version so the
     # form pre-fills it instead of a stale 1 that would 409 on submit.
-    guided.tenants["north"].tickets["TK-N-001"]["version"] = 2
-    second = submit_read("TK-N-001", "read-2")
+    guided.tenants["north"].tickets["PKG-N-001"]["version"] = 2
+    second = submit_read("PKG-N-001", "read-2")
     view2 = wait_state(second["task_id"], {"advice_dispatch"})
     assert view2["dispatch"]["current_version"] == 2
     applied = apply_dispatch(
@@ -218,7 +218,7 @@ def test_denial_cancels_with_zero_writes(
     wait_state,
 ):
     login(EMPLOYEE)
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     applied = apply_dispatch(client, created["task_id"])
     wait_state(applied["task_id"], {"awaiting_approval"})
@@ -234,7 +234,7 @@ def test_denial_cancels_with_zero_writes(
     north = guided.tenants["north"]
     intent = north.intents[applied["task_id"]]
     assert north.ledger.get("tickets", intent["operation_id"]) is None
-    assert north.tickets["TK-N-001"]["version"] == 1
+    assert north.tickets["PKG-N-001"]["version"] == 1
     run = north.runs.get_run(applied["run_id"])
     assert run["state"] == "CANCELLED"
     assert run["cancel_reason"] == "approval_denied"
@@ -255,7 +255,7 @@ def test_independent_recheck_failure_is_not_acceptance(
     monkeypatch,
 ):
     login(EMPLOYEE)
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     applied = apply_dispatch(client, created["task_id"])
     wait_state(applied["task_id"], {"awaiting_approval"})
@@ -268,7 +268,7 @@ def test_independent_recheck_failure_is_not_acceptance(
         "query",
         lambda ticket_id: {
             "ticket_id": ticket_id,
-            "owner_team": "team-z",
+            "owner_team": "lost",
             "version": 2,
         },
     )
@@ -290,7 +290,7 @@ def test_auditor_sees_redacted_timeline(
     wait_state,
 ):
     login(EMPLOYEE)
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     login("north-auditor")
     response = client.get(

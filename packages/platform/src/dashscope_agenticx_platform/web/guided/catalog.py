@@ -147,7 +147,7 @@ def guided_interfaces() -> list[dict]:
         ),
         _interface(
             "guided_create_task",
-            description="提交只读核对任务（幂等前置，Task+Run 同一 UoW）。",
+            description="提交只读排查任务（幂等前置，Task+Run 同一 UoW）。",
             path="/api/guided/tasks",
             method="POST",
             kind="command",
@@ -180,7 +180,7 @@ def guided_interfaces() -> list[dict]:
         ),
         _interface(
             "guided_dispatch_apply",
-            description="申请派发：预览重读 + 版本 CAS + 审批绑定。",
+            description="申请执行处置：预览重读 + 版本 CAS + 审批绑定。",
             path="/api/guided/tasks/{task_id}/dispatch-apply",
             method="POST",
             kind="command",

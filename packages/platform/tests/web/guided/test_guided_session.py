@@ -19,7 +19,7 @@ APPROVER = "north-approver"
 
 def test_relogin_continues_same_task(client, login, submit_read, wait_state):
     login(EMPLOYEE)
-    created = submit_read("TK-N-001", "read-1")
+    created = submit_read("PKG-N-001", "read-1")
     wait_state(created["task_id"], {"advice_dispatch"})
     first = client.get(f"/api/guided/tasks/{created['task_id']}").json()
     login(EMPLOYEE)

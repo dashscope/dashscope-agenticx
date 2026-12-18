@@ -26,10 +26,10 @@ from ..dto import content_digest
 from .accounts import WORKER_ID, WORKER_IDENTITY_REF
 from .composition import DISPATCH_TOOL_REF, GuidedState, TenantContext, Tx
 from .projection import EVAL_KIND, READ_KIND
-from .ticket_agent import (
+from .agents import (
     EXPERT_VERSION,
     digest_for_version,
-    run_ticket_agent,
+    run_status_agent,
 )
 
 APPROVAL_TTL_SECONDS = 300
@@ -211,7 +211,7 @@ class GuidedWorker:
         try:
             with TemporaryDirectory() as tmp:
                 report = await asyncio.wait_for(
-                    run_ticket_agent(
+                    run_status_agent(
                         self._run_context(ctx, task, run),
                         ticket_id,
                         Path(tmp),
@@ -302,7 +302,7 @@ class GuidedWorker:
                         expert_digest=digest_for_version(version),
                     )
                     reports[label] = await asyncio.wait_for(
-                        run_ticket_agent(
+                        run_status_agent(
                             variant,
                             holdout,
                             Path(tmp) / label,

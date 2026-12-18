@@ -64,15 +64,17 @@ from .projection import (
     task_view,
 )
 from .programs import PROGRAM_REF
-from .ticket_agent import (
+from .agents import (
     CANDIDATE_VERSION,
     EXPERT_ID,
     EXPERT_VERSION,
     candidate_definition,
     candidate_digest,
+    expected_chain,
     seed_execution_ref,
-    ticket_seed,
+    status_seed,
 )
+from .fixtures import parcel_fixture
 from .worker import (
     ACCEPTANCE_RULE_VERSION,
     APPROVAL_TTL_SECONDS,
@@ -90,9 +92,9 @@ _INTERFACES = {i["name"]: i for i in guided_interfaces()}
 _TICKET_FIELDS = ("ticket_id", "to_team", "expected_version")
 _SIDE_EFFECTS = ("ticket_ownership_change",)
 _TICKET_GRANT = AuthorizationGrant(
-    frozenset({"tickets.read"}),
-    frozenset({"tickets.read"}),
-    frozenset({"tickets.read"}),
+    frozenset({"parcels.read"}),
+    frozenset({"parcels.read"}),
+    frozenset({"parcels.read"}),
 )
 _IN_FLIGHT_STATES = frozenset(
     {
@@ -178,7 +180,7 @@ def _cancel_denied(ctx: TenantContext, uow, action: dict, sus: dict) -> None:
 class ReadTaskSubmit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    scenario: Literal["ownership_check"]
+    scenario: Literal["status_reconcile"]
     ticket_id: str = Field(max_length=64)
     idempotency_key: str = Field(min_length=1, max_length=128)
 
@@ -214,7 +216,7 @@ class CandidateBuild(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     requested_capabilities: list[str] = Field(
-        default_factory=lambda: ["tickets.read"],
+        default_factory=lambda: ["parcels.read"],
         max_length=8,
     )
     idempotency_key: str = Field(min_length=1, max_length=128)
@@ -332,6 +334,12 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
             ),
             capabilities=session.capabilities,
         )
+        inputs = ctx.inputs.get(task["task_id"], {})
+        view["scenario"] = inputs.get("scenario", "status_reconcile")
+        if task["kind"] == READ_KIND and inputs.get("ticket_id"):
+            view["chain"] = expected_chain(
+                parcel_fixture(ctx.scope["tenant_id"], inputs["ticket_id"]),
+            )
         if view["business_state"] == "advice_dispatch" and advice is not None:
             ticket_id = ctx.inputs[task["task_id"]]["ticket_id"]
             # preview requires an expected_version; only current_version is
@@ -960,7 +968,7 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
         if self._persona(session) != "developer":
             return _error(403, "denied", "Not available in this scope.", cid)
         actor = session.actor["actor_id"]
-        candidate_id = f"cand-{ctx.scope['tenant_id']}-ticket"
+        candidate_id = f"cand-{ctx.scope['tenant_id']}-status"
         holdout = self._holdout(ctx)
         diff = permission_diff([body.requested_capabilities], _TICKET_GRANT)
         try:
@@ -969,7 +977,7 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
                 candidate_id=candidate_id,
                 candidate_type="EXPERT_CONFIG",
                 content_digest=candidate_digest(),
-                base_skill_digest=ticket_seed().expert_digest,
+                base_skill_digest=status_seed().expert_digest,
                 source_records=[f"task://holdout/{holdout}"],
                 permission_diff_ref={
                     "ref": f"obj://permissions/{candidate_id}",

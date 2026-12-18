@@ -16,18 +16,18 @@ import pytest
 from dashscope_agenticx_platform.learning.admission import LearningRejected
 from dashscope_agenticx_platform.learning.candidate import build_candidate
 from dashscope_agenticx_platform.web.guided import worker as worker_module
-from dashscope_agenticx_platform.web.guided.ticket_agent import (
+from dashscope_agenticx_platform.web.guided.agents import (
     CANDIDATE_VERSION,
     EXPERT_ID,
     EXPERT_VERSION,
-    ticket_seed,
+    status_seed,
 )
 
 HEADERS = {"X-AgenticX-Preview": "1"}
 DEVELOPER = "north-developer"
 APPROVER = "north-approver"
 EMPLOYEE = "north-employee"
-CANDIDATE_ID = "cand-north-ticket"
+CANDIDATE_ID = "cand-north-status"
 BASE = f"/api/guided/candidates/{CANDIDATE_ID}"
 
 
@@ -81,9 +81,9 @@ def run_lifecycle(client, login, wait_state):
     assert view["written"] is False
     evaluation = view["evaluation"]
     assert evaluation["result"] == "PASS"
-    assert evaluation["holdout_ticket_id"] == "TK-N-003"
-    assert evaluation["baseline_advice"]["to_team"] == "team-b"
-    assert evaluation["candidate_advice"]["to_team"] == "team-c"
+    assert evaluation["holdout_ticket_id"] == "PKG-N-003"
+    assert evaluation["baseline_advice"]["to_team"] == "delivered"
+    assert evaluation["candidate_advice"]["to_team"] == "signed"
     login(APPROVER)
     inbox = client.get("/api/guided/candidates", headers=HEADERS).json()
     assert inbox["items"][0]["state"] == "REVIEW"
@@ -107,12 +107,12 @@ def test_publish_pins_new_version_end_to_end(
     assert definition["status"] == "PUBLISHED"
     assert definition["seed"] is False
     login(EMPLOYEE)
-    task = submit_read("TK-N-001", "read-v2")
+    task = submit_read("PKG-N-001", "read-v2")
     view = wait_state(task["task_id"], {"advice_dispatch"})
     assert view["evidence"]["expert_version"] == CANDIDATE_VERSION
     assert view["advice"] == {
         "recommendation": "dispatch",
-        "to_team": "team-c",
+        "to_team": "signed",
     }
     applied = client.post(
         f"/api/guided/tasks/{task['task_id']}/dispatch-apply",
@@ -120,7 +120,7 @@ def test_publish_pins_new_version_end_to_end(
         json={
             "idempotency_key": "apply-v2",
             "expected_version": 1,
-            "params": {"to_team": "team-c"},
+            "params": {"to_team": "signed"},
         },
     )
     assert applied.status_code == 201, applied.text
@@ -137,7 +137,7 @@ def test_publish_pins_new_version_end_to_end(
     login(EMPLOYEE)
     accepted = wait_state(write_task_id, {"accepted"})
     assert accepted["written"] is True
-    assert north.tickets["TK-N-001"]["owner_team"] == "team-c"
+    assert north.tickets["PKG-N-001"]["owner_team"] == "signed"
     events = {e["event_type"] for e in north.audit.list_audits()}
     assert {
         "candidate_built",
@@ -157,16 +157,16 @@ def test_in_flight_run_never_drifts_on_rollback(
 ):
     run_lifecycle(client, login, wait_state)
     gate = threading.Event()
-    original = worker_module.run_ticket_agent
+    original = worker_module.run_status_agent
 
     async def stalled(*args):
         while not gate.is_set():
             await asyncio.sleep(0.02)
         return await original(*args)
 
-    monkeypatch.setattr(worker_module, "run_ticket_agent", stalled)
+    monkeypatch.setattr(worker_module, "run_status_agent", stalled)
     login(EMPLOYEE)
-    in_flight = submit_read("TK-N-001", "read-inflight")
+    in_flight = submit_read("PKG-N-001", "read-inflight")
     view = wait_state(in_flight["task_id"], {"executing"})
     assert view["evidence"]["expert_version"] == CANDIDATE_VERSION
     login(APPROVER)
@@ -177,15 +177,15 @@ def test_in_flight_run_never_drifts_on_rollback(
     assert body["in_flight_unchanged"] is True
     assert CANDIDATE_VERSION in body["in_flight_versions"]
     login(EMPLOYEE)
-    after = submit_read("TK-N-001", "read-after")
+    after = submit_read("PKG-N-001", "read-after")
     queued = client.get(f"/api/guided/tasks/{after['task_id']}").json()
     assert queued["evidence"]["expert_version"] == EXPERT_VERSION
     gate.set()
     kept = wait_state(in_flight["task_id"], {"advice_dispatch"})
-    assert kept["advice"]["to_team"] == "team-c"
+    assert kept["advice"]["to_team"] == "signed"
     assert kept["evidence"]["expert_version"] == CANDIDATE_VERSION
     fresh = wait_state(after["task_id"], {"advice_dispatch"})
-    assert fresh["advice"]["to_team"] == "team-b"
+    assert fresh["advice"]["to_team"] == "delivered"
     assert fresh["evidence"]["expert_version"] == EXPERT_VERSION
     assert guided.tenants["north"].active_binding is None
 
@@ -199,9 +199,9 @@ def test_rollback_only_changes_new_bindings(
 ):
     run_lifecycle(client, login, wait_state)
     login(EMPLOYEE)
-    first = submit_read("TK-N-001", "read-gray")
+    first = submit_read("PKG-N-001", "read-gray")
     gray = wait_state(first["task_id"], {"advice_dispatch"})
-    assert gray["advice"]["to_team"] == "team-c"
+    assert gray["advice"]["to_team"] == "signed"
     login(APPROVER)
     assert rollback(client).status_code == 201
     again = rollback(client, key="rb-2")
@@ -214,9 +214,9 @@ def test_rollback_only_changes_new_bindings(
         "PUBLISHED"
     )
     login(EMPLOYEE)
-    second = submit_read("TK-N-001", "read-seed")
+    second = submit_read("PKG-N-001", "read-seed")
     seed_view = wait_state(second["task_id"], {"advice_dispatch"})
-    assert seed_view["advice"]["to_team"] == "team-b"
+    assert seed_view["advice"]["to_team"] == "delivered"
     assert seed_view["evidence"]["expert_version"] == EXPERT_VERSION
 
 
@@ -227,15 +227,15 @@ def test_failed_evaluation_rejects_and_blocks_publish(
     wait_state,
     monkeypatch,
 ):
-    original = worker_module.run_ticket_agent
+    original = worker_module.run_status_agent
 
     async def wrong_candidate(run_context, ticket_id, workspace, record):
         report = await original(run_context, ticket_id, workspace, record)
         if run_context.expert_version == CANDIDATE_VERSION:
-            report["advice"] = {**report["advice"], "to_team": "team-b"}
+            report["advice"] = {**report["advice"], "to_team": "delivered"}
         return report
 
-    monkeypatch.setattr(worker_module, "run_ticket_agent", wrong_candidate)
+    monkeypatch.setattr(worker_module, "run_status_agent", wrong_candidate)
     login(DEVELOPER)
     assert build(client).status_code == 201
     task_id = evaluate(client).json()["task_id"]
@@ -252,7 +252,7 @@ def test_failed_evaluation_rejects_and_blocks_publish(
 
 def test_permission_beyond_grant_rejected(client, guided, login):
     login(DEVELOPER)
-    response = build(client, caps=["tickets.write"])
+    response = build(client, caps=["parcels.write"])
     assert response.status_code == 409, response.text
     assert response.json()["code"] == "candidate_rejected"
     assert response.json()["message"] == "permission_beyond_grant"
@@ -261,7 +261,7 @@ def test_permission_beyond_grant_rejected(client, guided, login):
 
 
 def test_content_equals_baseline_rejected():
-    digest = ticket_seed().expert_digest
+    digest = status_seed().expert_digest
     with pytest.raises(LearningRejected) as exc:
         build_candidate(
             scope={
@@ -318,7 +318,7 @@ def test_evaluate_requires_draft_and_build_is_idempotent(client, login):
     replay = build(client)
     assert replay.status_code == 200
     assert replay.json() == first.json()
-    conflict = build(client, caps=["tickets.read", "tickets.read"])
+    conflict = build(client, caps=["parcels.read", "parcels.read"])
     assert conflict.status_code == 409
     assert conflict.json()["code"] == "idempotency_payload_conflict"
     assert evaluate(client).status_code == 201
@@ -339,7 +339,7 @@ def test_candidate_detail_is_tenant_scoped(client, login):
     assert foreign.status_code == 404
     assert build(client).status_code == 201
     south = client.get(
-        "/api/guided/candidates/cand-south-ticket",
+        "/api/guided/candidates/cand-south-status",
         headers=HEADERS,
     )
     assert south.status_code == 200
