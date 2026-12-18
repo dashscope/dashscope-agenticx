@@ -203,14 +203,16 @@ M4-B …）是**交付记录**，用来复盘「这批交付了什么、依赖�
 ## 7. 企业引导试用（本地 Web）
 
 **能力**：loopback 本地企业引导试用（`/guided`），把真实 Runtime + 可运行的参考
-治理 + 合成宿主接成一条可走查的业务流（核对证据→审批→唯一发送→业务回执→验收），
-双租户五角色 + Worker 服务身份，业务状态全部由权威内存记录派生；批次 B 治理差异
-演示（候选发布/回退、并发上限、丢回包对账、固定程序参考环境、出口预检）。
+治理 + 合成宿主接成一条可走查的物流业务流（全链路排查证据→审批→唯一发送→业务
+回执→验收）：状态不一致排查（`status_reconcile`，末端签收 vs 状态中心滞后）与
+丢失断点排查（`lost_trace`，链路中断→唯一开立理赔）。双租户五角色 + Worker 服务
+身份，业务状态全部由权威内存记录派生；批次 B 治理差异演示（候选发布/回退、并发
+上限、丢回包对账、固定程序参考环境、出口预检）。
 
 - **当前实现**：
   [`web/guided/`](../src/dashscope_agenticx_platform/web/guided/)
   （`routes.py` `composition.py` `worker.py` `catalog.py` `accounts.py`
-  `fixtures.py` `ticket_agent.py` `programs.py` `projection.py`）、
+  `fixtures.py` `agents.py` `programs.py` `projection.py`）、
   [`web/preview.py`](../src/dashscope_agenticx_platform/web/preview.py)
   （`/guided` + assets 白名单接线）、前端
   [`web/preview_assets/`](../src/dashscope_agenticx_platform/web/preview_assets/)

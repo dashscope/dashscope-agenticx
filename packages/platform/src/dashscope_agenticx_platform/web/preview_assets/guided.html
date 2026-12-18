@@ -31,21 +31,21 @@
           <p class="muted">点击快捷账号填入表单，再点击登录。角色切换即重新登录。</p>
           <h3>华北分公司 north</h3>
           <div class="accounts" id="accounts-north">
-            <button type="button" data-account="north-employee"><b>员工</b><span>north-employee</span></button>
-            <button type="button" data-account="north-employee2"><b>员工二号</b><span>north-employee2</span></button>
-            <button type="button" data-account="north-approver"><b>审批人</b><span>north-approver</span></button>
-            <button type="button" data-account="north-admin"><b>管理员</b><span>north-admin</span></button>
-            <button type="button" data-account="north-auditor"><b>审计员</b><span>north-auditor</span></button>
-            <button type="button" data-account="north-developer"><b>开发者</b><span>north-developer</span></button>
+            <button type="button" data-account="north-employee"><b>营业部客服</b><span>north-employee</span></button>
+            <button type="button" data-account="north-employee2"><b>营业部客服二号</b><span>north-employee2</span></button>
+            <button type="button" data-account="north-approver"><b>异常处置审批岗</b><span>north-approver</span></button>
+            <button type="button" data-account="north-admin"><b>系统管理员</b><span>north-admin</span></button>
+            <button type="button" data-account="north-auditor"><b>风控审计</b><span>north-auditor</span></button>
+            <button type="button" data-account="north-developer"><b>智能体规则工程师</b><span>north-developer</span></button>
           </div>
           <h3>华南分公司 south</h3>
           <div class="accounts" id="accounts-south">
-            <button type="button" data-account="south-employee"><b>员工</b><span>south-employee</span></button>
-            <button type="button" data-account="south-employee2"><b>员工二号</b><span>south-employee2</span></button>
-            <button type="button" data-account="south-approver"><b>审批人</b><span>south-approver</span></button>
-            <button type="button" data-account="south-admin"><b>管理员</b><span>south-admin</span></button>
-            <button type="button" data-account="south-auditor"><b>审计员</b><span>south-auditor</span></button>
-            <button type="button" data-account="south-developer"><b>开发者</b><span>south-developer</span></button>
+            <button type="button" data-account="south-employee"><b>营业部客服</b><span>south-employee</span></button>
+            <button type="button" data-account="south-employee2"><b>营业部客服二号</b><span>south-employee2</span></button>
+            <button type="button" data-account="south-approver"><b>异常处置审批岗</b><span>south-approver</span></button>
+            <button type="button" data-account="south-admin"><b>系统管理员</b><span>south-admin</span></button>
+            <button type="button" data-account="south-auditor"><b>风控审计</b><span>south-auditor</span></button>
+            <button type="button" data-account="south-developer"><b>智能体规则工程师</b><span>south-developer</span></button>
           </div>
           <form id="login-form" method="post" action="/api/login">
             <label for="username">用户名</label>
@@ -143,7 +143,7 @@
 
         <section id="panel-approvals" class="card panel" aria-labelledby="approvals-title" hidden>
           <h2 id="approvals-title">审批收件箱</h2>
-          <p class="muted">职责分离：发起人不能自批。审批绑定参数摘要、对象版本与现行政策；过期或撤权后必须重新申请。</p>
+          <p class="muted">职责分离：发起人不能自批。状态修正与理赔开立都绑定参数摘要、对象版本与现行政策；过期或撤权后必须重新申请。</p>
           <p class="muted" id="approvals-empty">暂无审批。</p>
           <ul id="approval-list"></ul>
           <h3>候选复核（OWNER）</h3>
@@ -186,7 +186,7 @@
             <button class="primary" type="submit">调整上限</button>
           </form>
           <form id="fault-form" class="inline-form">
-            <label for="fault-toggle">丢回包（演示故障注入）</label>
+            <label for="fault-toggle">丢回包（作用于修正/理赔写入回执）</label>
             <input id="fault-toggle" name="fault-toggle" type="checkbox">
             <label for="fault-key">幂等键</label>
             <input id="fault-key" name="fault-key" maxlength="128" required>
@@ -198,8 +198,8 @@
 
         <section id="panel-developer" class="card panel" aria-labelledby="developer-title" hidden>
           <h2 id="developer-title">开发者面板</h2>
-          <p class="muted">候选构建/评测、固定程序参考环境与出口预检。参考环境非强沙箱；出口预检为进程内守卫，零外呼。</p>
-          <h3>候选生命周期</h3>
+          <p class="muted">候选＝状态排查专家的规则变更：holdout 评测 → 审批发布 → 灰度 → 回退，替代定制开发上线。固定程序参考环境校验包裹记录；出口预检为进程内守卫，零外呼、非强沙箱。</p>
+          <h3>候选生命周期（状态排查专家）</h3>
           <form id="build-form" class="inline-form">
             <label for="build-key">幂等键</label>
             <input id="build-key" name="build-key" maxlength="128" required>
@@ -235,6 +235,7 @@
           <summary>入口 03 · 接入我的系统（最小集成清单）</summary>
           <div class="integrate-body">
             <p class="muted">本演示仅回环 127.0.0.1，无公网入口；接口经冻结 Schema 校验但非正式签出（目录 <code>guided-preview-demo</code>）。</p>
+            <p class="muted">跨系统状态对账与丢失断点排查，传统上需定制开发规则引擎、周期长；这里用受治理的 Agent + 可发布候选专家承载排查规则，规则变更走 holdout 评测 → 审批发布 → 灰度 → 回退，无需定制开发上线。</p>
             <h3>可复用的真实守卫</h3>
             <ul class="checklist">
               <li>authorize：AuthorizationMatrix 前置评估（职责分离 / 独立能力 / 统一拒绝）</li>

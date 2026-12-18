@@ -2,16 +2,16 @@
 
 const $ = (id) => document.getElementById(id);
 const PERSONAS = {
-  employee: "员工", employee2: "员工二号", approver: "审批人",
-  developer: "开发者", admin: "管理员", auditor: "审计员",
+  employee: "营业部客服", employee2: "营业部客服二号", approver: "异常处置审批岗",
+  developer: "智能体规则工程师", admin: "系统管理员", auditor: "风控审计",
 };
 const NAV_LABELS = {
   guided_me: "会话", guided_create_task: "提交只读排查",
   guided_list_tasks: "我的任务", guided_task_detail: "任务详情",
-  guided_dispatch_apply: "申请执行处置", guided_list_approvals: "审批收件箱",
+  guided_dispatch_apply: "申请修正/理赔", guided_list_approvals: "审批收件箱",
   guided_decide_approval: "审批决定", guided_audit_timeline: "审计时间线",
   guided_admin_concurrency: "并发上限", guided_admin_fault: "故障注入",
-  guided_reconcile_task: "对账", guided_build_candidate: "构建候选",
+  guided_reconcile_task: "包裹业务对账", guided_build_candidate: "构建候选",
   guided_evaluate_candidate: "候选评测", guided_candidate_detail: "候选详情",
   guided_list_candidates: "候选收件箱", guided_review_candidate: "候选复核",
   guided_publish_candidate: "候选发布", guided_rollback_candidate: "灰度回退",
@@ -351,8 +351,9 @@ function renderApprovals(items) {
     head.append(title, state);
     const params = document.createElement("p");
     params.className = "approval-params";
+    const action = approval.params?.expected_version === 0 ? "发起理赔" : "修正状态";
     params.textContent = approval.params
-      ? `单据 ${approval.params.ticket_id} → ${STATUS_NAMES[approval.params.to_team] ?? HUB_NAMES[approval.params.to_team] ?? approval.params.to_team} · 期望版本 ${approval.params.expected_version} · ${approval.object_ref}`
+      ? `${action} · 单据 ${approval.params.ticket_id} → ${STATUS_NAMES[approval.params.to_team] ?? HUB_NAMES[approval.params.to_team] ?? approval.params.to_team} · 期望版本 ${approval.params.expected_version} · ${approval.object_ref}`
       : "参数引用缺失";
     const meta = document.createElement("p");
     meta.className = "audit-meta";
@@ -556,8 +557,8 @@ function renderCandidateDetail(detail) {
     ["生成人", detail.generator_id ?? "—"],
     ["评测", evaluation?.result ?? "未评测"],
     ["holdout", evaluation?.holdout_ticket_id ?? "—"],
-    ["基准建议", STATUS_NAMES[evaluation?.baseline_advice?.to_team] ?? evaluation?.baseline_advice?.to_team ?? "—"],
-    ["候选建议", STATUS_NAMES[evaluation?.candidate_advice?.to_team] ?? evaluation?.candidate_advice?.to_team ?? "—"],
+    ["基准修正", STATUS_NAMES[evaluation?.baseline_advice?.to_team] ?? evaluation?.baseline_advice?.to_team ?? "—"],
+    ["候选修正", STATUS_NAMES[evaluation?.candidate_advice?.to_team] ?? evaluation?.candidate_advice?.to_team ?? "—"],
   ]);
 }
 
