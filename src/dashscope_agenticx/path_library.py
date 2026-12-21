@@ -1,4 +1,5 @@
-"""Host-side promotion of reviewed traces into content-addressed path libraries.
+# -*- coding: utf-8 -*-
+"""Host-side promotion of reviewed traces into content-addressed libraries.
 
 The host must supply an independently produced acceptance receipt. A local
 receipt is an operator assertion, not a cryptographic signature. The Agent
@@ -36,7 +37,7 @@ _RECEIPT_FIELDS = frozenset(
         "stop_if",
         "verify",
         "step_starts",
-    }
+    },
 )
 
 
@@ -129,13 +130,11 @@ def _verified_steps(trace: dict, receipt: dict) -> list[dict]:
         and trace.get("turn_state") == "completed"
         and type(trace.get("truncated_events")) is int
         and trace["truncated_events"] == 0,
-        "trace must be a completed, untruncated candidate matching the receipt",
+        "trace must be completed, untruncated and match the receipt",
     )
     events = trace.get("events")
-    _require(
-        isinstance(events, list) and 0 < len(events) <= 256,
-        "invalid trace events",
-    )
+    if not isinstance(events, list) or not 0 < len(events) <= 256:
+        raise ValueError("invalid trace events")
     finishes: dict[int, list[dict]] = {}
     for seq, event in enumerate(events, 1):
         _require(
@@ -175,7 +174,7 @@ def _verified_steps(trace: dict, receipt: dict) -> list[dict]:
 
 
 class PathLibrary:
-    """Immutable-by-interface cards and ordered snapshots within one workspace."""
+    """Immutable-by-interface cards and ordered snapshots in one workspace."""
 
     def __init__(self, workspace: Path):
         self.workspace = workspace.resolve()
@@ -200,14 +199,15 @@ class PathLibrary:
     def _trace(self, run_id: str) -> bytes:
         _require(_matches(_ID, run_id), "invalid run ID")
         return _read(
-            self._directory(".agenticx", "procedural-paths") / f"{run_id}.json"
+            self._directory(".agenticx", "procedural-paths")
+            / f"{run_id}.json",
         )
 
     def trace_digest(self, run_id: str) -> str:
         return _sha(self._trace(run_id))
 
     def promote_file(self, receipt_path: Path) -> str:
-        """Read a host-approved receipt without looking outside the workspace."""
+        """Read a host-approved receipt without leaving the workspace."""
         original = self.workspace / receipt_path
         path = original.resolve()
         _require(
@@ -222,7 +222,8 @@ class PathLibrary:
         _validated_receipt(receipt)
         raw = self._trace(receipt["run_id"])
         _require(
-            _sha(raw) == receipt["trace_sha256"], "receipt trace hash mismatch"
+            _sha(raw) == receipt["trace_sha256"],
+            "receipt trace hash mismatch",
         )
         # Never copy commands, outputs, permission state or unrelated events.
         card = {
@@ -258,13 +259,17 @@ class PathLibrary:
         _require(len(payload) <= _MAX_BYTES, "path object exceeds size limit")
         revision = _sha(payload)
         directory = self._directory(
-            ".agenticx", "path-library", kind, create=True
+            ".agenticx",
+            "path-library",
+            kind,
+            create=True,
         )
         target = directory / f"{revision}.json"
         temp = None
         try:
             with tempfile.NamedTemporaryFile(
-                dir=directory, delete=False
+                dir=directory,
+                delete=False,
             ) as stream:
                 temp = Path(stream.name)
                 stream.write(payload)
@@ -272,11 +277,13 @@ class PathLibrary:
                 os.fsync(stream.fileno())
             try:
                 os.link(
-                    temp, target
+                    temp,
+                    target,
                 )  # publish atomically, never replace another revision
             except FileExistsError:
                 _require(
-                    _read(target) == payload, "existing revision is corrupt"
+                    _read(target) == payload,
+                    "existing revision is corrupt",
                 )
         finally:
             if temp is not None:
@@ -287,7 +294,7 @@ class PathLibrary:
         _require(_matches(_DIGEST, revision), "invalid revision hash")
         data = _read(
             self._directory(".agenticx", "path-library", kind)
-            / f"{revision}.json"
+            / f"{revision}.json",
         )
         _require(_sha(data) == revision, "path object hash mismatch")
         return _json(data)
@@ -356,7 +363,7 @@ class PathLibrary:
             )
             used.add(key)
             pins.append(
-                {"card_id": key[0], "branch": key[1], "revision": revision}
+                {"card_id": key[0], "branch": key[1], "revision": revision},
             )
         pins.sort(key=lambda pin: (pin["card_id"], pin["branch"]))
         return self._publish("snapshots", {"schema_version": 1, "cards": pins})
@@ -389,7 +396,7 @@ class PathLibrary:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Local, host-operated procedural path library"
+        description="Local, host-operated procedural path library",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("trace-digest").add_argument("run_id")

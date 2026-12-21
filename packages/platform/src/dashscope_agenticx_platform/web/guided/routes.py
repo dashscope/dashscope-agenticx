@@ -54,6 +54,7 @@ from .composition import (
     GuidedState,
     TenantContext,
     Tx,
+    must_exist,
 )
 from .projection import (
     EVAL_KIND,
@@ -121,9 +122,11 @@ def _expert_ref(
     if ctx.active_binding is None:
         return seed_execution_ref(ctx.scope)
     binding = ctx.expert_bindings[ctx.active_binding]
-    definition = ctx.experts.get(
-        binding["expert_id"],
-        binding["expert_version"],
+    definition = must_exist(
+        ctx.experts.get(
+            binding["expert_id"],
+            binding["expert_version"],
+        ),
     )
     return dict(definition["execution_ref"])
 
@@ -167,8 +170,8 @@ def _submit_response(outcome, correlation_id: str) -> JSONResponse:
 
 def _cancel_denied(ctx: TenantContext, uow, action: dict, sus: dict) -> None:
     """Denial unwind: run/task/suspension CANCELLED, zero business writes."""
-    run = ctx.runs.get_run(action["run_id"])
-    task = ctx.tasks.get_task(action["task_id"])
+    run = must_exist(ctx.runs.get_run(action["run_id"]))
+    task = must_exist(ctx.tasks.get_task(action["task_id"]))
     ctx.suspensions.cancel(uow, sus["suspension_id"])
     ctx.runs.advance(
         uow,
@@ -760,7 +763,9 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
             reverse=True,
         )
         for approval in approvals:
-            action = ctx.actions.get_action(approval["action_ref"])
+            action = must_exist(
+                ctx.actions.get_action(approval["action_ref"]),
+            )
             intent = ctx.intents.get(action["task_id"])
             items.append(
                 {
@@ -794,7 +799,9 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
         approval = ctx.approvals.get_approval(approval_id)
         if approval is None:
             raise HTTPException(404, "approval_not_found")
-        action = ctx.actions.get_action(approval["action_ref"])
+        action = must_exist(
+            ctx.actions.get_action(approval["action_ref"]),
+        )
         intent = ctx.intents[action["task_id"]]
         if approval["state"] != "REQUESTED":
             return _error(
@@ -1640,9 +1647,11 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
                     if run["state"] != "NEEDS_RECONCILIATION":
                         raise WebRejected("task_not_reconcilable")
                     intent = ctx.intents[task_id]
-                    action = ctx.actions.get_action(intent["action_id"])
-                    claim = ctx.claims.get_claim(
-                        action["dispatch_claim_ref"],
+                    action = must_exist(
+                        ctx.actions.get_action(intent["action_id"]),
+                    )
+                    claim = must_exist(
+                        ctx.claims.get_claim(action["dispatch_claim_ref"]),
                     )
                     operation_id = intent["operation_id"]
                     # Same operation_id only — never a replay.
@@ -1748,8 +1757,10 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
         return _submit_response(outcome, cid)
 
     def _program_view(self, ctx: TenantContext, environment_id: str) -> dict:
-        record = ctx.store.get(ctx.scope, "ProgramRun", environment_id)
-        lease = ctx.leases.get_lease(environment_id)
+        record = must_exist(
+            ctx.store.get(ctx.scope, "ProgramRun", environment_id),
+        )
+        lease = must_exist(ctx.leases.get_lease(environment_id))
         return {**record, "lease_state": lease["state"]}
 
     async def run_program(self, request: Request, body: ProgramRun):
@@ -1819,7 +1830,10 @@ class GuidedBff:  # pylint: disable=too-many-public-methods
             return _error(409, exc.code, str(exc), cid)
         if outcome.status == "REPLAYED":
             return JSONResponse(
-                self._program_view(ctx, outcome.response["environment_id"]),
+                self._program_view(
+                    ctx,
+                    must_exist(outcome.response)["environment_id"],
+                ),
                 status_code=200,
             )
         if outcome.status != "COMMITTED":

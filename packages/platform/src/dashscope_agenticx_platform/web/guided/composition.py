@@ -72,6 +72,13 @@ CATALOG_SCOPE = {
 }
 
 
+def must_exist(record: dict | None) -> dict:
+    """Narrow a lookup the guided invariants guarantee to be present."""
+    if record is None:
+        raise LookupError("guided record is missing")
+    return record
+
+
 class Tx:
     """Async UoW scope: commit on clean exit, rollback on exception."""
 
@@ -254,5 +261,6 @@ class GuidedState:
 
     async def pin_catalog(self) -> ContractSnapshot:
         async with Tx(CATALOG_SCOPE) as uow:
-            self.snapshot = pin_guided_snapshot(uow, self.registry)
-        return self.snapshot
+            snapshot = pin_guided_snapshot(uow, self.registry)
+            self.snapshot = snapshot
+        return snapshot

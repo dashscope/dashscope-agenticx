@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -25,7 +26,13 @@ from ...contracts.errors import ContractError
 from ...gateway import REQUIRE_APPROVAL
 from ..dto import content_digest
 from .accounts import WORKER_ID, WORKER_IDENTITY_REF
-from .composition import DISPATCH_TOOL_REF, GuidedState, TenantContext, Tx
+from .composition import (
+    DISPATCH_TOOL_REF,
+    GuidedState,
+    TenantContext,
+    Tx,
+    must_exist,
+)
 from .projection import EVAL_KIND, READ_KIND
 from .agents import (
     EXPERT_VERSION,
@@ -167,7 +174,7 @@ class GuidedWorker:
 
     async def _admit_queued(self, ctx: TenantContext) -> None:
         for queued in ctx.scheduler.queued_runs():
-            task = ctx.tasks.get_task(queued["task_id"])
+            task = must_exist(ctx.tasks.get_task(queued["task_id"]))
             try:
                 async with Tx(ctx.scope) as uow:
                     claimed = ctx.scheduler.admit_and_claim(
@@ -377,7 +384,8 @@ class GuidedWorker:
         async with Tx(ctx.scope) as uow:
             for label, report in reports.items():
                 uow.stage(
-                    lambda label=label, report=report: ctx.store.put(
+                    partial(
+                        ctx.store.put,
                         ctx.scope,
                         "EvaluationReport",
                         f"{evaluation_id}/{label}",
@@ -509,7 +517,7 @@ class GuidedWorker:
         run: dict,
     ) -> None:
         intent = ctx.intents[task["task_id"]]
-        action = ctx.actions.get_action(intent["action_id"])
+        action = must_exist(ctx.actions.get_action(intent["action_id"]))
         async with Tx(ctx.scope) as uow:
             approval = ctx.flow.request(
                 uow,
@@ -555,8 +563,8 @@ class GuidedWorker:
         for sus in ctx.suspensions.list_suspensions():
             if sus["state"] != "WAKE_PENDING":
                 continue
-            run = ctx.runs.get_run(sus["run_id"])
-            task = ctx.tasks.get_task(run["task_id"])
+            run = must_exist(ctx.runs.get_run(sus["run_id"]))
+            task = must_exist(ctx.tasks.get_task(run["task_id"]))
             intent = ctx.intents[task["task_id"]]
             running = sum(
                 1 for r in ctx.runs.list_runs() if r["state"] == "RUNNING"
@@ -616,7 +624,7 @@ class GuidedWorker:
         run: dict,
         intent: dict,
     ) -> None:
-        action = ctx.actions.get_action(intent["action_id"])
+        action = must_exist(ctx.actions.get_action(intent["action_id"]))
         grant = ctx.grants.issue(
             jti=f"jti-{run['run_id']}-{run['fencing_token']}",
             scope=ctx.scope,
@@ -695,7 +703,7 @@ class GuidedWorker:
         run: dict,
         intent: dict,
     ) -> None:
-        action = ctx.actions.get_action(intent["action_id"])
+        action = must_exist(ctx.actions.get_action(intent["action_id"]))
         operation_id = intent["operation_id"]
         action_kind = intent.get("action", "correct_status")
         if action_kind == "open_claim":
@@ -857,11 +865,11 @@ class GuidedWorker:
         *,
         reason: str,
     ) -> None:
-        task = ctx.tasks.get_task(task_id)
-        run = ctx.runs.get_run(run_id)
-        sus = ctx.suspensions.get_suspension(suspension_id)
+        task = must_exist(ctx.tasks.get_task(task_id))
+        run = must_exist(ctx.runs.get_run(run_id))
+        sus = must_exist(ctx.suspensions.get_suspension(suspension_id))
         intent = ctx.intents[task_id]
-        action = ctx.actions.get_action(intent["action_id"])
+        action = must_exist(ctx.actions.get_action(intent["action_id"]))
         async with Tx(ctx.scope) as uow:
             if sus["state"] in ("WAITING", "WAKE_PENDING"):
                 ctx.suspensions.cancel(uow, suspension_id)
@@ -911,9 +919,11 @@ class GuidedWorker:
                 self._approval_ttl
             ):
                 continue
-            action = ctx.actions.get_action(approval["action_ref"])
-            run = ctx.runs.get_run(action["run_id"])
-            task = ctx.tasks.get_task(run["task_id"])
+            action = must_exist(
+                ctx.actions.get_action(approval["action_ref"]),
+            )
+            run = must_exist(ctx.runs.get_run(action["run_id"]))
+            task = must_exist(ctx.tasks.get_task(run["task_id"]))
             sus = next(
                 (
                     s

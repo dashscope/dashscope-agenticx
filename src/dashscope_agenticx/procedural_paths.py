@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """Opt-in, workspace-local recording of observable execution paths."""
 
 from __future__ import annotations
@@ -56,7 +57,7 @@ _SHELL_OPERATIONS = {
 # Only these normalized categories can become reusable path steps. Generic
 # shell/tool labels do not identify a sufficiently precise action.
 ROUTABLE_ACTIONS = (_TOOLS - {"run_command"}) | frozenset(
-    (*_SHELL_OPERATIONS.values(), "ci.read_logs")
+    (*_SHELL_OPERATIONS.values(), "ci.read_logs"),
 )
 _SIGNALS = frozenset(
     {
@@ -66,7 +67,7 @@ _SIGNALS = frozenset(
         "exception",
         "tool_reported",
         "exit_code",
-    }
+    },
 )
 _REFUSALS = frozenset(
     {
@@ -75,7 +76,7 @@ _REFUSALS = frozenset(
         "futility",
         "hook_blocked",
         "permission_declined",
-    }
+    },
 )
 
 
@@ -159,7 +160,12 @@ class PathRecorder:
             return None
         sequence = len(self.events) + 1
         self.events.append(
-            dict(seq=sequence, at_ms=self._elapsed(), kind=kind, **fields)
+            {
+                "seq": sequence,
+                "at_ms": self._elapsed(),
+                "kind": kind,
+                **fields,
+            },
         )
         return sequence
 
@@ -201,7 +207,8 @@ class PathRecorder:
                 self._add(
                     "permission.blocked",
                     action=_action(
-                        payload.get("tool"), payload.get("arguments")
+                        payload.get("tool"),
+                        payload.get("arguments"),
                     ),
                     outcome=outcome,
                 )
@@ -268,7 +275,10 @@ class PathRecorder:
         temp = None
         try:
             with tempfile.NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=directory, delete=False
+                mode="w",
+                encoding="utf-8",
+                dir=directory,
+                delete=False,
             ) as stream:
                 temp = Path(stream.name)
                 json.dump(record, stream, ensure_ascii=False, indent=2)
