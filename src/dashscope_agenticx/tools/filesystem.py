@@ -8,6 +8,7 @@ import shutil
 from dashscope_agenticx.tools.registry import PermissionLevel, tool
 from dashscope_agenticx.utils.paths import (
     SENSITIVE_NAMES,
+    validate_mutation_path,
     validate_path,
     validate_write_path,
 )
@@ -300,7 +301,7 @@ def create_directory(path: str) -> str:
 )
 def delete_file(path: str) -> str:
     try:
-        path = validate_path(path)
+        path = validate_mutation_path(path)
     except ValueError as e:
         return f"Error: {e}"
     if not os.path.isfile(path):
@@ -323,14 +324,16 @@ def delete_file(path: str) -> str:
 )
 def delete_directory(path: str) -> str:
     try:
-        path = validate_path(path)
+        path = validate_mutation_path(path)
     except ValueError as e:
         return f"Error: {e}"
     if not os.path.isdir(path):
         return f"Error: directory not found - {path}"
     # Prevent deleting cwd itself
+    from dashscope_agenticx.workspace import effective_tool_root
+
     abs_path = os.path.abspath(path)
-    cwd = os.path.abspath(".")
+    cwd = os.path.abspath(effective_tool_root())
     if abs_path == cwd:
         return "Error: cannot delete the current working directory"
     # Checkpoint so /undo can restore the tree; oversized trees are recorded
@@ -362,7 +365,11 @@ def _pattern_names_hidden_dir(pattern: str) -> bool:
     permission=PermissionLevel.AUTO,
 )
 def search_files(pattern: str, path: str | None = None) -> str:
-    search_root = os.path.expanduser(path) if path else os.getcwd()
+    from dashscope_agenticx.workspace import effective_tool_root
+
+    search_root = (
+        os.path.expanduser(path) if path else str(effective_tool_root())
+    )
     try:
         search_root = validate_path(search_root)
     except ValueError as e:
@@ -420,7 +427,7 @@ def search_files(pattern: str, path: str | None = None) -> str:
 )
 def move_file(src: str, dst: str) -> str:
     try:
-        src = validate_path(src)
+        src = validate_mutation_path(src)
         dst = validate_write_path(dst)
     except ValueError as e:
         return f"Error: {e}"

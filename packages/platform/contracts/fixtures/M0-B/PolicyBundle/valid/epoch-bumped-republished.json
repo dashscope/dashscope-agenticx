@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract_id": "PolicyBundle",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "policy_ref": "policy://t-1/base",
+  "policy_revision": 5,
+  "revocation_epoch": 3,
+  "rules": [
+    {
+      "rule_id": "rule-0004",
+      "subject": "role:analyst",
+      "resource": "tool://crm/query_customer",
+      "action": "invoke",
+      "purpose": "security_analysis",
+      "effect": "allow",
+      "obligations": ["audit_log", "minimal_evidence"],
+      "expiry": null
+    }
+  ],
+  "content_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+  "published_at": "2026-12-15T09:00:00Z"
+}

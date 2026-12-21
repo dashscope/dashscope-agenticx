@@ -1,14 +1,14 @@
 ---
-description: "Migrate from legacy AgenticCLI to DashScope AgenticX 1.0: naming, directories, credentials, and compatibility."
+description: "Migrate from legacy AgenticCLI to DashScope AgenticX 1.1: naming, directories, credentials, and compatibility."
 ---
-# Migrating to AgenticX 1.0
+# Migrating to AgenticX 1.1
 
 This guide describes migration from legacy AgenticCLI versions to
 DashScope AgenticX `{{ agenticx_version }}`.
 
 ## Current identities
 
-| Aspect | AgenticX 1.0 |
+| Aspect | AgenticX 1.1 |
 |---|---|
 | Product | AgenticX / DashScope AgenticX |
 | Distribution | `pip install dashscope-agenticx` (extras as needed, e.g. `"dashscope-agenticx[all]"`) |

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract_id": "LearningTrigger",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "trigger_id": "trig-9004",
+  "source_task_kind": "business",
+  "source_origin": "task://admission/root-9004",
+  "is_root_task": false,
+  "is_child_run": false,
+  "source_snapshot_digest": "sha256:1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+  "base_skill_digest": null,
+  "learning_policy_revision": 3,
+  "candidate_type": "SKILL",
+  "dedup_key": "dep-1|t-1|ws-1|sha256:1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef|null|rev3|SKILL|root-9004",
+  "admission": "AUTO_ALLOWED",
+  "exclusion_reason": null,
+  "cooldown_seconds": 0,
+  "min_trigger_interval_seconds": 0,
+  "window_budget_ref": {"quota_ref": "quota://learning/dep-1/t-1/ws-1", "reservation_ref": null},
+  "max_jobs": 1,
+  "created_at": "2026-12-15T08:05:00Z"
+}

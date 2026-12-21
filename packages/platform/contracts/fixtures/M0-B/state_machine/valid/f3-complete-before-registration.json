@@ -1,0 +1,1 @@
+{"entity": "SuspensionRecord", "from": "REGISTERING", "trigger": "facts_already_complete_at_registration", "to": "WAKE_PENDING"}

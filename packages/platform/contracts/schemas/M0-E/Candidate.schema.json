@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:Candidate:1",
+  "title": "Candidate",
+  "description": "Reviewable learning candidate for a skill, memory or expert configuration (development plan §4.7; skills spec §5.2/§5.2.1/§6.2/§7). A Candidate is a PROPOSAL, never a production artifact: continuous candidate generation never auto-modifies a published skill version, memory validity or model weights. State machine DRAFT -> VALIDATING -> REVIEW -> APPROVED | REJECTED -> PUBLISHED | REVOKED (APPROVED may be REVOKED after publication; REJECTED is terminal for that candidate_id). Invariants not expressible in JSON Schema and enforced by the learning service/SQL + state-machine fixtures: (1) new content always forms a NEW version (version is monotonic per candidate lineage, >=1) and is written as a new artifact digest — it NEVER overwrites or mutates the production artifact referenced by base_skill_digest; publication is an atomic pointer swap guarded by CAS on the target's revision plus fencing/recovery generation; (2) permission_diff_ref must be reviewed against the EFFECTIVE capability grant: a candidate requesting capabilities beyond the current authorization is rejected, never silently published with widened permissions; (3) test_set_ref + evaluation_ref evidence must come from an independent evaluation run (expert_evaluation TaskKind) whose own output is never an auto-learning source (see LearningTrigger); (4) source_records must be frozen, authorized evidence refs inside this scope — forged or cross-tenant refs are rejected; (5) PUBLISHED requires review.decision=APPROVED by an authenticated reviewer (expressed below) and a passing evaluation; (6) REVOKED propagates to derived memory/artifacts and is never resurrected — a fix creates a new candidate_id/version; (7) rejection_reason is mandatory for REJECTED and must be non-sensitive (no bodies, tokens or cross-tenant detail).",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "Candidate"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope", "description": "Isolation scope of the candidate and of every evidence ref it cites."},
+    "candidate_id": {"type": "string", "minLength": 1, "description": "Unique candidate identity; a new proposal after rejection/revocation gets a new candidate_id, never a reused terminal one."},
+    "candidate_type": {"enum": ["SKILL", "MEMORY", "EXPERT_CONFIG"], "description": "Artifact class under review. All three follow the same draft/validate/review/publish gate; none is auto-published."},
+    "source_records": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Frozen source evidence refs (Oracle-verified business results, authorized user corrections, prior memory_ids). Empty for a purely manual_authored proposal."},
+    "content_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest", "description": "Digest of the proposed NEW artifact content; distinct from base_skill_digest so a proposal can never be mistaken for the production baseline."},
+    "permission_diff_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Stored diff of requested vs effective capabilities; review must confirm the request stays inside the current grant."},
+    "test_set_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Frozen evaluation test set used by the independent validation run."},
+    "evaluation_ref": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "null"}], "description": "Evaluation report ref; null while DRAFT/VALIDATING before a report exists, required before APPROVED/PUBLISHED (service-enforced)."},
+    "review": {
+      "type": "object",
+      "description": "Human/authorized-service review gate. A decision is never model-supplied.",
+      "properties": {
+        "reviewer": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef"}, {"type": "null"}], "description": "Authenticated reviewer; null until a reviewer is assigned, mandatory (non-null) for APPROVED/REJECTED."},
+        "decision": {"enum": ["PENDING", "APPROVED", "REJECTED"], "description": "PENDING=awaiting review; APPROVED=may be published as a new version; REJECTED=terminal for this candidate."},
+        "reason": {"type": ["string", "null"], "description": "Non-sensitive review rationale; also carries the revocation rationale for a REVOKED candidate."}
+      },
+      "required": ["reviewer", "decision", "reason"],
+      "additionalProperties": false
+    },
+    "version": {"type": "integer", "minimum": 1, "description": "Monotonic proposal version within the candidate lineage (>=1). Publishing creates a new production version pointer; it never overwrites an existing artifact."},
+    "base_skill_digest": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}, {"type": "null"}], "description": "Digest of the target skill baseline this proposal diffs against; null when proposing a brand-new skill or a non-skill artifact with no baseline."},
+    "state": {"enum": ["DRAFT", "VALIDATING", "REVIEW", "APPROVED", "REJECTED", "PUBLISHED", "REVOKED"], "description": "DRAFT=being assembled; VALIDATING=independent evaluation running; REVIEW=awaiting authorized decision; APPROVED=cleared for publication; REJECTED=terminal refusal (rejection_reason required); PUBLISHED=new production version pointer committed; REVOKED=withdrawn after approval/publication, derived artifacts invalidated."},
+    "rejection_reason": {"type": ["string", "null"], "description": "Mandatory non-sensitive reason when state=REJECTED (e.g. permission diff beyond grant, evaluation regression); null otherwise."},
+    "provenance": {"enum": ["generated", "manual_curated", "manual_authored"], "description": "generated=auto-learning proposal from admitted business sources; manual_curated=human-selected/edited evidence; manual_authored=human-written content. Provenance never bypasses the review gate."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "candidate_id", "candidate_type", "source_records", "content_digest", "permission_diff_ref", "test_set_ref", "evaluation_ref", "review", "version", "base_skill_digest", "state", "rejection_reason", "provenance", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"const": "REJECTED"}}, "required": ["state"]},
+      "then": {"properties": {"rejection_reason": {"type": "string", "minLength": 1}, "review": {"properties": {"decision": {"const": "REJECTED"}}, "required": ["decision"]}}, "description": "A rejected candidate must state a non-sensitive rejection reason and carry a REJECTED review decision."}
+    },
+    {
+      "if": {"properties": {"state": {"const": "PUBLISHED"}}, "required": ["state"]},
+      "then": {"properties": {"review": {"properties": {"decision": {"const": "APPROVED"}, "reviewer": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef"}}, "required": ["decision", "reviewer"]}, "evaluation_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}}, "description": "Publication requires an APPROVED decision by an authenticated reviewer plus an evaluation report; it commits a NEW version, never an overwrite."}
+    },
+    {
+      "if": {"properties": {"state": {"const": "APPROVED"}}, "required": ["state"]},
+      "then": {"properties": {"review": {"properties": {"decision": {"const": "APPROVED"}, "reviewer": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef"}}, "required": ["decision", "reviewer"]}}, "description": "APPROVED is only reachable through an authenticated reviewer's APPROVED decision."}
+    },
+    {
+      "if": {"properties": {"state": {"enum": ["DRAFT", "VALIDATING", "REVIEW"]}}, "required": ["state"]},
+      "then": {"properties": {"review": {"properties": {"decision": {"const": "PENDING"}}, "required": ["decision"]}}, "description": "Pre-decision states cannot carry a decided review."}
+    },
+    {
+      "if": {"properties": {"review": {"properties": {"decision": {"enum": ["APPROVED", "REJECTED"]}}, "required": ["decision"]}}, "required": ["review"]},
+      "then": {"properties": {"review": {"properties": {"reviewer": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef"}}, "required": ["reviewer"]}}, "description": "Any decided review is attributed to an authenticated actor, never to a model claim."}
+    },
+    {
+      "if": {"properties": {"review": {"properties": {"decision": {"const": "REJECTED"}}, "required": ["decision"]}}, "required": ["review"]},
+      "then": {"properties": {"rejection_reason": {"type": "string", "minLength": 1}}, "description": "A REJECTED review decision always records a rejection reason."}
+    }
+  ]
+}

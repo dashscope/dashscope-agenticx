@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:DeliveryManifest:1",
+  "title": "DeliveryManifest",
+  "description": "M0-B base delivery manifest per profile (plan §2.3/§3.1): required components/governance services/stores, host-replaceable ports, optional management web/vendor dependencies and explicit capability denials. reference_full delivers the SAME components/services fully — it is never a second Agent Loop or a second source of truth. An SDK-only install without a reliable task/auth/audit/recovery backend must not claim full enterprise mode; express the gap via capability_denials. Host-provided SSO/membership/domain API/audit/storage are reused only after verification under the same contract. M0-D freezes the concrete reference host/install mode; this base does not.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "DeliveryManifest"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "delivery_id": {"type": "string", "minLength": 1},
+    "profile": {"enum": ["customer_sidecar", "customer_embedded", "reference_full", "local_sdk_compat"]},
+    "required_components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "component_ref": {"type": "string", "minLength": 1},
+          "version_range": {"type": "string", "minLength": 1, "description": "Pinned/compatible version range; exact freeze happens at signout."}
+        },
+        "required": ["component_ref", "version_range"],
+        "additionalProperties": false
+      }
+    },
+    "required_services": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Governance services that must exist (possibly host-provided via replaceable ports) for the claimed mode."},
+    "required_stores": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "host_replaceable_ports": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Ports the host may replace (SSO, audit sink, storage, domain API) after passing the same contract verification; no second source of truth."},
+    "optional_management_web": {"type": "boolean"},
+    "optional_vendor_dependencies": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Optional cloud/vendor capabilities; calling them under authorization does not mean model data leaves the customer domain."},
+    "capability_denials": {
+      "type": "array",
+      "description": "Explicitly denied capabilities with reasons; SDK-only installs must deny enterprise claims here instead of advertising full mode.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "capability": {"type": "string", "minLength": 1},
+          "reason": {"type": "string", "minLength": 1}
+        },
+        "required": ["capability", "reason"],
+        "additionalProperties": false
+      }
+    },
+    "artifact_digests": {
+      "type": "object",
+      "description": "component/artifact ref -> content digest; install/upgrade/recovery verify against these.",
+      "additionalProperties": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}
+    },
+    "version_marker": {"type": "string", "minLength": 1}
+  },
+  "required": ["schema_version", "contract_id", "scope", "delivery_id", "profile", "required_components", "required_services", "required_stores", "host_replaceable_ports", "optional_management_web", "optional_vendor_dependencies", "capability_denials", "artifact_digests", "version_marker"],
+  "additionalProperties": false
+}

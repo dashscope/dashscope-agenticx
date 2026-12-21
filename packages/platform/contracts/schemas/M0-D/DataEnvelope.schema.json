@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:DataEnvelope:1",
+  "title": "DataEnvelope",
+  "description": "Label/processing envelope attached to content returned by a trusted Connector/storage (security spec §4.1/§4.2.1). The envelope is issued by a trusted component, never self-reported by the model; unknown or missing classification is rejected, and unlabeled legacy content is never default-public or cross-scope. data_class mirrors exactly the four ExecutionDataPolicy.classes keys and class_policy reuses the frozen DataClassPolicy definition (never redefined here). Derived/model-generated content conservatively inherits the source restrictions of this context: rewriting/translation/encoding/summarization never lowers the label. Only a frozen+verified deterministic TransformRegistry entry or an authorized decryption-level SecurityDecision may change a label, and decryption never expands the original subject authorization. Mixed-tenant or provenance-lost content is blocked or routed to a human, never released on an Inspector's 'already desensitized' claim. Cross-user method sharing requires explicit approval and the transform/publisher must still hold source access and share permission; same-tenant membership never removes personal restrictions. Credentials are only controlled references (credential_ref), never admitted by any classification. Current revocation_epoch and source ACL evidence freshness are re-verified at every model input, output release and restore.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "DataEnvelope"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "envelope_id": {"type": "string", "minLength": 1},
+    "content_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Reference to the labeled content; bodies are never inlined in the envelope."},
+    "content_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"},
+    "classification": {"enum": ["public", "internal", "restricted"], "description": "First-version frozen label set (security spec §4.2.1). There is deliberately no 'unknown' value: unclassified content is rejected, not defaulted to public. Classification is not an authorization algorithm and never auto-authorizes any user."},
+    "data_class": {"enum": ["execution_state", "governance_records", "diagnostic_content", "learning_material"], "description": "The four persistent data classes; names mirror ExecutionDataPolicy.classes keys exactly and the per-class rules are reused via class_policy, not redefined."},
+    "class_policy": {"$ref": "urn:agenticx:contract:M0-B:ExecutionDataPolicy:1#/$defs/DataClassPolicy", "description": "Snapshot of the frozen DataClassPolicy for data_class at envelope issuance; must match the referenced ExecutionDataPolicy revision."},
+    "policy_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/PolicyRef", "description": "ExecutionDataPolicy revision/revocation_epoch pinned for this envelope."},
+    "origin": {"enum": ["trusted_connector", "trusted_storage", "model_derived", "legacy_import"], "description": "trusted_connector/trusted_storage: issued at read time after source-side ACL. model_derived: conservatively inherits source envelope restrictions (derived_from_envelope_refs required). legacy_import: existing unlabeled stock requires explicit classification verification (import_verification_ref) and is never default-public."},
+    "source_refs": {"type": "array", "minItems": 1, "items": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, "description": "Trusted source content references; provenance loss blocks release."},
+    "source_revision": {"type": "string", "minLength": 1, "description": "Source object revision the ACL evidence was observed at; stale evidence fails closed per AuthorizationFreshnessProfile."},
+    "source_acl_evidence_ref": {"type": "string", "minLength": 1, "description": "Reference to the source-side ACL/authorization evidence record; never a secret."},
+    "derived_from_envelope_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Parent envelope ids for model-derived content; restrictions are conservatively inherited from every parent."},
+    "import_verification_ref": {"type": ["string", "null"], "description": "Explicit classification/verification record for legacy_import; required non-null for that origin."},
+    "allowed_purposes": {"type": "array", "minItems": 1, "items": {"$ref": "urn:agenticx:contract:M0-B:TaskKind:1#/properties/kind"}, "description": "Purpose/label matrix: purposes this content may serve, reusing the frozen TaskKind kind enum. security_analysis is a distinct purpose with independent attribution/budget and never counts as business completion."},
+    "allowed_processing": {"type": "array", "items": {"enum": ["model_input", "embedding", "summarization", "rerank", "tool_arguments", "output_release", "security_analysis"]}, "description": "Allowed processing paths; retrieval/embedding/summarization/rerank/inspection are all data-processing/egress paths and are checked per destination. Empty array means no processing beyond immediate authorized use."},
+    "allowed_egress_binding_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "EgressBinding ids this content may leave through; every destination (page/SSE/report/download/OSS link/notification/email/URL query/third-party search/telemetry/audit/public contribution) is checked, not just the HTTP domain."},
+    "encryption_required": {"type": "boolean", "description": "At-rest encryption requirement; const true for execution_state and restricted content. Must agree with class_policy.encryption_required (cross-field equality enforced by the issuing service, not expressible here)."},
+    "retention_until": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}], "description": "Retention bound consistent with class_policy.ttl_seconds; null means no retention beyond immediate use."},
+    "transform_basis": {"enum": ["none", "approved_transform", "authorized_decryption"], "description": "Only a frozen+verified deterministic transform (TransformRegistry entry with digest) or an authorized decryption-level Decision can change a label. Model rewriting/summarization and automatic 'desensitization success' are never transform proof."},
+    "transform_ref": {"type": ["string", "null"], "description": "Versioned TransformRegistry entry ref (source/version, allowed fields/targets/purposes, authorization/review, validity)."},
+    "transform_digest": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}, {"type": "null"}], "description": "Digest of the approved deterministic transform; required for approved_transform."},
+    "approval_decision_ref": {"type": ["string", "null"], "description": "SecurityDecision id authorizing the transform or decryption level; decryption never expands the original subject authorization."},
+    "cross_user_sharing_allowed": {"type": "boolean", "description": "Cross-user method sharing is opt-in with approval; the transform/publisher must still hold source access and share permission. Human-curated statistics only; same tenant never removes personal restrictions."},
+    "sharing_approval_ref": {"type": ["string", "null"], "description": "Approval/decision ref for cross-user sharing; required non-null when cross_user_sharing_allowed is true."},
+    "issued_by": {"type": "string", "minLength": 1, "description": "Trusted Connector/storage/service identity that issued the envelope; models and untrusted sandboxes can never issue or relabel."},
+    "revocation_epoch": {"type": "integer", "minimum": 0, "description": "Scope revocation epoch at issuance; current epoch is re-verified at every use, stale envelopes fail closed."},
+    "issued_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "envelope_id", "content_ref", "content_digest", "classification", "data_class", "class_policy", "policy_ref", "origin", "source_refs", "source_revision", "source_acl_evidence_ref", "allowed_purposes", "allowed_processing", "allowed_egress_binding_refs", "encryption_required", "retention_until", "transform_basis", "cross_user_sharing_allowed", "issued_by", "revocation_epoch", "issued_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"data_class": {"const": "execution_state"}}, "required": ["data_class"]},
+      "then": {"properties": {"encryption_required": {"const": true}, "class_policy": {"properties": {"encryption_required": {"const": true}}}}}
+    },
+    {
+      "if": {"properties": {"classification": {"const": "restricted"}}, "required": ["classification"]},
+      "then": {"properties": {"encryption_required": {"const": true}}}
+    },
+    {
+      "if": {"properties": {"data_class": {"const": "learning_material"}}, "required": ["data_class"]},
+      "then": {"properties": {"class_policy": {"properties": {"learning_opt_in": {"const": true}}}}}
+    },
+    {
+      "if": {"properties": {"data_class": {"enum": ["execution_state", "governance_records", "diagnostic_content"]}}, "required": ["data_class"]},
+      "then": {"properties": {"class_policy": {"properties": {"learning_opt_in": {"const": false}}}}, "description": "Learning permission is never inferred from the other three classes nor granted by migration."}
+    },
+    {
+      "if": {"properties": {"origin": {"const": "model_derived"}}, "required": ["origin"]},
+      "then": {"required": ["derived_from_envelope_refs"], "properties": {"derived_from_envelope_refs": {"minItems": 1}}}
+    },
+    {
+      "if": {"properties": {"origin": {"const": "legacy_import"}}, "required": ["origin"]},
+      "then": {"required": ["import_verification_ref"], "properties": {"import_verification_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"transform_basis": {"const": "approved_transform"}}, "required": ["transform_basis"]},
+      "then": {"required": ["transform_ref", "transform_digest", "approval_decision_ref"], "properties": {"transform_ref": {"type": "string", "minLength": 1}, "transform_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}, "approval_decision_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"transform_basis": {"const": "authorized_decryption"}}, "required": ["transform_basis"]},
+      "then": {"required": ["approval_decision_ref"], "properties": {"approval_decision_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"cross_user_sharing_allowed": {"const": true}}, "required": ["cross_user_sharing_allowed"]},
+      "then": {"required": ["sharing_approval_ref"], "properties": {"sharing_approval_ref": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

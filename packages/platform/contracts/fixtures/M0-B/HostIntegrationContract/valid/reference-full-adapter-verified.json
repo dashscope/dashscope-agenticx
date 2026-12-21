@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "contract_id": "HostIntegrationContract",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "host_id": "host-0003",
+  "host_type": "reference_full",
+  "host_adapter_revision": "adapter-1.1.0",
+  "verified_identity_ref": "identity://hosts/host-0003",
+  "capability_refs": ["cap://task_execution", "cap://tool_gateway", "cap://management_web", "cap://recovery"],
+  "lifecycle": {
+    "install_ref": "lifecycle://install/reference-full-1.1.0",
+    "upgrade_ref": "lifecycle://upgrade/reference-full-1.1.0",
+    "uninstall_ref": "lifecycle://uninstall/reference-full-1.1.0"
+  },
+  "storage_refs": ["store://postgres/metadata", "store://oss/artifacts"],
+  "support_status": "adapter_verified"
+}

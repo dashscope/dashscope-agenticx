@@ -20,7 +20,7 @@ Runtime。它通过统一的运行时将模型、工具、Skill、权限与持�
 | 工作区 | `.agenticx/` |
 | 环境变量 | `AGENTICX_*` |
 | 全局应用名 | `AgenticX`（通过 `platformdirs` 使用平台标准目录） |
-| 许可证 | MIT |
+| 许可证 | Apache-2.0 |
 | 源码 | [github.com/dashscope/dashscope-agenticx](https://github.com/dashscope/dashscope-agenticx) |
 
 PyPI 上名为 `agenticx` 的发行包是**另一个无关的项目**。
@@ -70,4 +70,4 @@ App 授予权限。扩展列表参见[快速开始](quickstart.md#optional-extra
 
 ## 许可证
 
-MIT，声明于 `pyproject.toml`。
+Apache-2.0，声明于 `pyproject.toml`。

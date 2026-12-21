@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:SkillDefinition:1",
+  "title": "SkillDefinition",
+  "description": "Standalone versioned skill asset (plan §4.5.1, Skills spec §3, M0-E). Owns id/version/digest, inputs/outputs, method body, applicability and stop conditions, tool/connection/skill dependencies, acceptance, owner, sharing scope and provenance. Version content is immutable; Binding and activation state are independent and never follow main/latest. Cross-field/semantic invariants NOT expressible in schema: (1) a Skill grants NO permissions and carries NO enterprise credentials — tool/connection dependencies declare demand only, authorization is provided per-action by the platform via SkillBinding/ConnectionBinding and never inherited from the skill author; secrets and execution identity are injected from controlled services at runtime, instructions contain no real credentials or fixed production resources; (2) sharing_scope=PUBLIC_CONTRIBUTION is a SEPARATE authorization flow and is never auto-uploaded from a PUBLISHED enterprise skill; visibility does not itself grant permission to use target data; (3) skill_dependencies pin FIXED versions (id+version+digest); the dependency graph is checked for missing/conflict/cycle/max-depth; (4) requested capabilities are the deduped UNION of required dependencies, effective authorization is the constrained per-action INTERSECTION (see SkillBinding) — never merge author permissions and never intersect each skill's needs directly. compatibility is reused from M0-B ExpertExecutionRef (no duplicate type). provenance.source=generated implies no human diff; manual_curated implies a recorded human diff against the generated baseline.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "SkillDefinition"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "skill_id": {"type": "string", "minLength": 1},
+    "skill_version": {"type": "string", "minLength": 1},
+    "skill_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest", "description": "Pinned immutable content digest; never main/latest."},
+    "artifact_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Reference to the stored skill artifact/package."},
+    "inputs_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Input schema reference; business parameters only, secrets/identity injected at runtime."},
+    "outputs_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Output schema reference."},
+    "method_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Reference to the method body/instructions. Contains no real enterprise credentials or fixed production resources; executable steps run only through controlled execution interfaces."},
+    "applicability": {"type": "string", "minLength": 1, "description": "When-to-use / applicability narrative (when_to_use, when_not_to_use)."},
+    "stop_conditions": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Stop / hand-off-to-human / failure-recovery conditions; visible alongside preconditions and acceptance."},
+    "tool_dependencies": {"type": "array", "items": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "string", "minLength": 1}]}, "description": "Declared tool needs (ObjectRef or tool ref). Demand only; platform authorization and Binding provide access, never inherited from the author."},
+    "connection_dependencies": {"type": "array", "items": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "string", "minLength": 1}]}, "description": "Declared connection needs (ObjectRef or connection ref). No credentials inlined; resolved via ConnectionBinding at use time."},
+    "skill_dependencies": {"type": "array", "items": {"type": "object", "properties": {"skill_id": {"type": "string", "minLength": 1}, "skill_version": {"type": "string", "minLength": 1}, "skill_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}}, "required": ["skill_id", "skill_version", "skill_digest"], "additionalProperties": false}, "description": "Pinned FIXED skill dependency versions; graph checked for missing/conflict/cycle/max-depth."},
+    "acceptance_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Reference to the validation/acceptance suite (deterministic checks + authorized Oracle)."},
+    "owner": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef"},
+    "sharing_scope": {"enum": ["PRIVATE", "WORKSPACE", "TENANT", "PUBLIC_CONTRIBUTION"], "description": "Visibility: personal draft, workspace, enterprise-shared, or authorized public contribution. PUBLIC_CONTRIBUTION is a separate authorization flow, never auto-uploaded from PUBLISHED; visibility never grants data-use permission."},
+    "provenance": {"type": "object", "properties": {"source": {"enum": ["generated", "manual_curated", "manual_authored"], "description": "generated: model/learning-produced; manual_curated: human-curated from a generated baseline (records human_diff_ref); manual_authored: written from scratch."}, "source_ref": {"type": ["string", "null"], "description": "Reference to the learning job / baseline skill / origin record; null when authored from scratch."}, "human_diff_ref": {"type": ["string", "null"], "description": "Reference to the recorded human diff; required for manual_curated, null for generated."}}, "required": ["source", "source_ref", "human_diff_ref"], "additionalProperties": false},
+    "compatibility": {"$ref": "urn:agenticx:contract:M0-B:ExpertExecutionRef:1#/properties/compatibility", "description": "Runtime/SDK/python compatibility ranges; reused from ExpertExecutionRef. Unknown versions are not assumed applicable."},
+    "status": {"enum": ["DRAFT", "VALIDATING", "REVIEW", "APPROVED", "PUBLISHED", "REVOKED", "REJECTED"], "description": "Asset lifecycle. Production publication defaults to human review; continuous learning never auto-modifies production versions or model weights."}
+  },
+  "required": ["schema_version", "contract_id", "scope", "skill_id", "skill_version", "skill_digest", "artifact_ref", "inputs_ref", "outputs_ref", "method_ref", "applicability", "stop_conditions", "tool_dependencies", "connection_dependencies", "skill_dependencies", "acceptance_ref", "owner", "sharing_scope", "provenance", "compatibility", "status"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"provenance": {"properties": {"source": {"const": "generated"}}, "required": ["source"]}}, "required": ["provenance"]},
+      "then": {"properties": {"provenance": {"properties": {"human_diff_ref": {"type": "null"}}}}}
+    },
+    {
+      "if": {"properties": {"provenance": {"properties": {"source": {"const": "manual_curated"}}, "required": ["source"]}}, "required": ["provenance"]},
+      "then": {"properties": {"provenance": {"properties": {"human_diff_ref": {"type": "string", "minLength": 1}}}}}
+    }
+  ]
+}

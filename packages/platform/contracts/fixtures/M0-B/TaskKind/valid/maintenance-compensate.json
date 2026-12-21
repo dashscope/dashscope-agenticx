@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskKind",
+  "kind": "maintenance",
+  "origin": "task://admission/maint-0002",
+  "intent_kind": "compensate",
+  "set_by": "svc://maintenance-controller-0001"
+}

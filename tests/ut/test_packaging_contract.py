@@ -64,7 +64,7 @@ def test_security_job_installs_built_runtime_before_auditing():
     )
     assert installation < audit
     assert "audit-env/bin/python" in commands[installation]
-    assert 'install --upgrade "pip>=26.2"' in commands[installation]
+    assert 'install --upgrade "pip>=26.2.2"' in commands[installation]
     assert "pip-audit" not in commands[installation]
     assert 'pip-audit --path "$packages"' in commands[audit]
 
@@ -101,7 +101,7 @@ def test_canonical_namespace_exposes_stable_sdk_contract():
     import dashscope_agenticx
     from dashscope_agenticx import sdk
 
-    assert dashscope_agenticx.__version__ == "1.0.2"
+    assert dashscope_agenticx.__version__ == "1.1.0"
     assert sdk.RuntimeBuilder is not None
     assert sdk.AgentEventEnvelope is not None
 
@@ -141,4 +141,4 @@ def test_offline_release_check_passes():
         text=True,
         check=True,
     )
-    assert "release contract ok: 1.0.2" in completed.stdout
+    assert "release contract ok: 1.1.0" in completed.stdout

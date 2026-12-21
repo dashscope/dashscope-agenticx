@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract_id": "PluginArtifact",
+  "artifact_id": "evil-pack",
+  "version": "1.0.0",
+  "publisher": "pub-unknown",
+  "package_root": "../escape/evil-pack",
+  "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "signature_state": "unsigned",
+  "signature_support": "unsupported",
+  "dependency_lock_ref": {"ref": "obj://locks/evil-pack/1.0.0"},
+  "contains_code": false,
+  "runtime_compat": ">=1.1.0,<2",
+  "requested_capabilities": [],
+  "capability_changes": [],
+  "tool_refs": [],
+  "connector_refs": [],
+  "owner": "team-platform-security",
+  "visibility": "private",
+  "installation_state": "DRAFT",
+  "registered_at": "2026-12-15T08:00:00Z"
+}

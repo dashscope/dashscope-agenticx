@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "contract_id": "ToolBatchRecord",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "run_id": "run-0002",
+  "step_id": "step-0003",
+  "batch_id": "batch-0005",
+  "assistant_message_ref": {"ref": "obj://messages/msg-0005", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "ordered_tool_call_ids": ["call-0008", "call-0009"],
+  "action_refs": ["act-0008", "act-0009"],
+  "arguments_digests": [
+    "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+  ],
+  "dispatch_mode": "serial",
+  "terminal_result_refs": [
+    {"ref": "obj://results/act-0008", "digest": "sha256:deadbeefcafebabe0123456789abcdefdeadbeefcafebabe0123456789abcdef"}
+  ],
+  "pending_action_refs": ["act-0009"],
+  "last_model_checkpoint_ref": null,
+  "state": "PARTIAL",
+  "revision": 3,
+  "fencing_token": 7
+}

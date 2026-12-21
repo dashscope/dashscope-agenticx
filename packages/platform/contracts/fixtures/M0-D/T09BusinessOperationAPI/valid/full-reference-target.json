@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "contract_id": "T09BusinessOperationAPI",
+  "api_id": "t09-ref-crm-assign",
+  "business_system": "crm",
+  "idempotency_domain": "crm:t-1",
+  "payload_digest_algorithm": "sha256",
+  "operation_ledger_ddl_ref": {"ref": "obj://ddl/t09/operation_ledger.sql", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "business_tx_order": [
+    "platform_tx: authorization/approval -> PREPARED intent + Audit + Reservation + Outbox (no send right)",
+    "sender_tx: re-verify authorization freshness/epoch/fencing/generation/approval -> unique DispatchClaim/DISPATCHED -> send after commit",
+    "business_tx: idempotency check + business validation + state change + OperationLedger -> commit (same supported business tx)",
+    "receipt_tx: trusted receipt + acceptance/state + Outbox -> commit (separate platform domain, never atomic with remote business DB)"
+  ],
+  "error_model": {"code": "backend_failed", "http_status": 500, "message": "non-sensitive unified error; no body content or cross-tenant details", "retryable": false, "correlation_id": "corr-t09-root", "details_ref": "obj://errors/t09-root"},
+  "operations": [
+    {
+      "kind": "preview",
+      "method": "GET",
+      "path": "/v1/tickets/assign/preview",
+      "request_schema_ref": "urn:agenticx:schema:t09:preview-request:1",
+      "response_schema_ref": "urn:agenticx:schema:t09:preview-response:1",
+      "canonicalization": "RFC8785 JCS; sort target_ids; pin expected_versions; exclude volatile fields",
+      "normalized_payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "identity": {"subject_type": "delegated_user", "resource": "ticket/project", "action": "preview", "purpose": "business", "requires_approval": false, "separate_capability": null},
+      "params": [{"name": "project_id", "type": "str"}, {"name": "target_ids", "type": "list[str]"}, {"name": "expected_versions", "type": "dict"}],
+      "operation_id": {"generator": "caller", "domain": "crm:t-1", "unique_constraint": "uq_operation(domain, operation_id)"},
+      "idempotency": {"key": "op-crm-assign-0001", "domain": "crm:t-1", "payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+      "error_model": {"code": "preview_validation_failed", "http_status": 422, "message": "business invariant failed; no write executed", "retryable": false, "correlation_id": "corr-t09-preview"},
+      "errors": [
+        {"code": "invalid_args", "http_status": 400, "retryable": false, "retry_condition": "fix args before send; never calls business body"},
+        {"code": "version_conflict", "http_status": 409, "retryable": false, "retry_condition": "re-preview after target version change"}
+      ],
+      "tx_ownership": "read_snapshot",
+      "reversibility": "none",
+      "description": "Read-only validation producing object list + versions + reversible scope; no write."
+    },
+    {
+      "kind": "apply",
+      "method": "POST",
+      "path": "/v1/tickets/assign",
+      "request_schema_ref": "urn:agenticx:schema:t09:apply-request:1",
+      "response_schema_ref": "urn:agenticx:schema:t09:apply-response:1",
+      "canonicalization": "RFC8785 JCS; sort target_ids; pin expected_versions; exclude volatile fields",
+      "normalized_payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "identity": {"subject_type": "delegated_user", "resource": "ticket/project", "action": "apply", "purpose": "business", "requires_approval": true, "separate_capability": null},
+      "params": [{"name": "operation_id", "type": "str"}, {"name": "project_id", "type": "str"}, {"name": "target_ids", "type": "list[str]"}, {"name": "target_team", "type": "str"}, {"name": "expected_versions", "type": "dict"}, {"name": "normalized_payload_digest", "type": "str"}],
+      "operation_id": {"generator": "caller", "domain": "crm:t-1", "unique_constraint": "uq_operation(domain, operation_id); business lock + Ledger in same tx"},
+      "idempotency": {"key": "op-crm-assign-0001", "domain": "crm:t-1", "payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+      "error_model": {"code": "operation_unknown", "http_status": 503, "message": "post-send uncertainty; reconcile by operation_id, never auto-replay", "retryable": false, "correlation_id": "corr-t09-apply", "retry_after_seconds": null},
+      "errors": [
+        {"code": "idempotency_conflict", "http_status": 409, "retryable": false, "retry_condition": "same operation_id different normalized payload/targets/versions; never reuse old receipt"},
+        {"code": "operation_unknown", "http_status": 503, "retryable": false, "retry_condition": "response lost after send; reconcile via receipt_query, never auto-replay write"},
+        {"code": "version_conflict", "http_status": 409, "retryable": false, "retry_condition": "expected_versions changed after approval; re-approve, never auto-apply"},
+        {"code": "backend_failed", "http_status": 500, "retryable": false, "retry_condition": "definite pre-send failure only; safe retry under same key when no send occurred"}
+      ],
+      "tx_ownership": "business_tx",
+      "reversibility": "conditional_compensation",
+      "description": "Business command: short tx validates, changes state and writes OperationLedger atomically; trusted receipt required for acceptance."
+    },
+    {
+      "kind": "receipt_query",
+      "method": "GET",
+      "path": "/v1/operations/{operation_id}/receipt",
+      "request_schema_ref": "urn:agenticx:schema:t09:receipt-query-request:1",
+      "response_schema_ref": "urn:agenticx:schema:t09:receipt-query-response:1",
+      "canonicalization": "read-only; identity + object ACL checked before returning minimal status/digest/version",
+      "normalized_payload_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      "identity": {"subject_type": "service_identity", "resource": "operation/receipt", "action": "receipt_query", "purpose": "business", "requires_approval": false, "separate_capability": "cap://reconciliation/minimal-status"},
+      "params": [{"name": "operation_id", "type": "str"}],
+      "operation_id": {"generator": "business_service", "domain": "crm:t-1", "unique_constraint": "uq_operation(domain, operation_id); query checks identity + object ACL"},
+      "idempotency": {"key": "op-crm-assign-0001", "domain": "crm:t-1", "payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+      "error_model": {"code": "blocked_by_auth", "http_status": 403, "message": "minimal reconciliation identity unavailable; BLOCKED_BY_AUTH exits to responsible human", "retryable": false, "correlation_id": "corr-t09-receipt"},
+      "errors": [
+        {"code": "blocked_by_auth", "http_status": 403, "retryable": false, "retry_condition": "minimal identity unavailable; human exit, never widen body visibility"},
+        {"code": "not_found", "http_status": 404, "retryable": false, "retry_condition": "unknown operation; reconcile, never mint a new key to erase UNKNOWN"},
+        {"code": "receipt_window_expired", "http_status": 410, "retryable": false, "retry_condition": "window expired; reconcile/human, never silent success"}
+      ],
+      "tx_ownership": "read_snapshot",
+      "reversibility": "none",
+      "description": "Separate minimal-authorization receipt query for UNKNOWN reconciliation and recovery inventory; never guessable cross-tenant reads."
+    },
+    {
+      "kind": "compensate",
+      "method": "POST",
+      "path": "/v1/tickets/assign/compensate",
+      "request_schema_ref": "urn:agenticx:schema:t09:compensate-request:1",
+      "response_schema_ref": "urn:agenticx:schema:t09:compensate-response:1",
+      "canonicalization": "RFC8785 JCS; new operation_id linked to original_operation_id; pin expected_current_revision",
+      "normalized_payload_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      "identity": {"subject_type": "delegated_user", "resource": "ticket/project", "action": "compensate", "purpose": "business", "requires_approval": true, "separate_capability": "cap://business/compensate"},
+      "params": [{"name": "operation_id", "type": "str"}, {"name": "original_operation_id", "type": "str"}, {"name": "expected_current_revision", "type": "str"}, {"name": "before_reference", "type": "str"}],
+      "operation_id": {"generator": "caller", "domain": "crm:t-1", "unique_constraint": "uq_operation(domain, operation_id); NEW id linked to original, original record/audit preserved"},
+      "idempotency": {"key": "op-crm-compensate-0001", "domain": "crm:t-1", "payload_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
+      "error_model": {"code": "compensation_conflict", "http_status": 409, "message": "later legal change exists; never unconditionally overwrite", "retryable": false, "correlation_id": "corr-t09-compensate"},
+      "errors": [
+        {"code": "compensation_conflict", "http_status": 409, "retryable": false, "retry_condition": "current revision != after_versions; human or re-plan, never relax conditions"},
+        {"code": "irreversible_side_effect", "http_status": 422, "retryable": false, "retry_condition": "downstream irreversible effect (e.g. sent notification); out of recovery scope"},
+        {"code": "not_authorized", "http_status": 403, "retryable": false, "retry_condition": "original approval does not approve compensation; re-authorize current subject"}
+      ],
+      "tx_ownership": "business_tx",
+      "reversibility": "conditional_compensation",
+      "description": "New authorized compensation operation; verifies original success, reversible scope/validity and current version; never deletes original record or audit."
+    }
+  ]
+}

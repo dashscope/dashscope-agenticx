@@ -1,12 +1,46 @@
 ---
-description: "DashScope AgenticX 1.0.2、1.0.1 与 1.0.0 发行说明。"
+description: "DashScope AgenticX 1.1.0、1.0.2、1.0.1 与 1.0.0 发行说明。"
 ---
 # 发行说明
 
 AgenticX 遵循[语义化版本](https://semver.org/spec/v2.0.0.html)。
 完整历史记录见仓库中的
 [`CHANGELOG.md`](https://github.com/dashscope/dashscope-agenticx/blob/main/CHANGELOG.md)；
-本页汇总稳定的 1.0 系列发布。
+本页汇总稳定发布。
+
+## 1.1.0 — 2026-12-18
+
+### 新增
+
+- 新增 `dashscope-agenticx-platform` 发行包（Python 3.11+）：企业治理平台——
+  契约 Schema 与权威状态机、身份/IdP 集成、计量与对账策略、执行编排、
+  部署/恢复与可观测策略、契约驱动的 Web/BFF 层，以及发布就绪门禁。它依赖
+  `dashscope-agenticx>=1.1,<2`，且不重复实现 Agent Loop。
+- 可选的执行路径记录（`AGENTICX_RECORD_PATHS`）：把可观测的执行路径记录为
+  有界候选轨迹；配套的宿主侧路径库只把经独立验证的轨迹提升为内容寻址的
+  不可变卡片。记录是纯观测行为，不保留提示词、推理过程、命令参数、文件
+  路径或工具输出。
+- 基于 1.0 核心的隔离运行上下文内核：`WorkspacePaths` 注入、skill-manager /
+  audit / secret 全局量的 `ContextVar` 接缝，以及 `RuntimeBuilder` /
+  `RuntimeContext` 接线。未绑定的旧行为与公开 SDK 保持不变。
+- 本地多租户 Web 预览（含企业引导试用）、Admin API 的本地 SQLite 身份适配器，
+  以及把冻结契约与迁移作为 wheel 资源打包的生产入口。
+
+### 变更
+
+- 项目许可证改为 Apache-2.0（原为 MIT）。`LICENSE` 与 `NOTICE` 随两个发行包的
+  sdist 与 wheel 一同分发。
+
+### 修复
+
+- Eval 兼容、按 Run 绑定 `tool_root`、受控签出态、模型准入 scope 与出口 ACL、
+  发送方授权上下文与重试 lineage、验收证据、Go/No-Go 证据解析。完整清单见
+  [`CHANGELOG.md`](https://github.com/dashscope/dashscope-agenticx/blob/main/CHANGELOG.md)。
+
+### 说明
+
+- 平台契约仍为 DRAFT。真实基础设施验收（PostgreSQL、IdP、容器）、供应链审计
+  与契约签出不属于本次发布范围。
 
 ## 1.0.2 — 2026-11-19
 
@@ -93,4 +127,4 @@ DashScope AgenticX Runtime 的首个稳定版本。
 
 ## 升级
 
-旧版命名、单向目录迁移与凭据处理参见[迁移到 1.0](migration.md)。
+旧版命名、单向目录迁移与凭据处理参见[迁移到 1.1](migration.md)。

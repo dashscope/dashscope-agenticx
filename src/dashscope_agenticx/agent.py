@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import time
 import uuid
@@ -46,6 +47,7 @@ from dashscope_agenticx.memory.reflection import (
     time_budget_hint,
 )
 from dashscope_agenticx.platforms.base import MemoryProvider
+from dashscope_agenticx.procedural_paths import PathRecorder
 from dashscope_agenticx.prompt_pipeline import PromptContext, default_pipeline
 from dashscope_agenticx.providers.base import (
     LLMProvider,
@@ -256,6 +258,9 @@ class Agent:
         self._event_sink: Callable[[AgentEvent], None] | None = None
         self._event_context: dict[str, str] = {}
         self._event_sequence = 0
+        self._path_recorder: PathRecorder | None = None
+        self._path_series_id: str | None = None
+        self._path_turn_index = 0
         self._closed = False
         self.executor.set_permission_observer(self._on_permission_event)
         self.model_invoker = ModelInvoker()
@@ -927,7 +932,13 @@ class Agent:
             sequence=self._event_sequence,
             parent_event_id=parent_event_id,
         )
+        if self._path_recorder is not None:
+            self._path_recorder.observe(event.type, event.payload)
         self._event_sink(event)
+
+    def _note_path_refusal(self, call: ToolCall, reason: str) -> None:
+        if self._path_recorder is not None:
+            self._path_recorder.refusal(call.name, call.arguments, reason)
 
     def _on_permission_event(self, event: str, payload: dict) -> None:
         event_type = (
@@ -1024,6 +1035,15 @@ class Agent:
         }
         self._event_sequence = 0
         self._event_sink = pending.append
+        self._path_recorder = PathRecorder.from_env(
+            run_id,
+            self._path_series_id,
+            self._path_turn_index + 1,
+        )
+        if self._path_recorder is not None:
+            self._path_series_id = self._path_recorder.series_id
+            self._path_turn_index = self._path_recorder.turn_index
+        turn_state = "interrupted"
 
         try:
             self._emit_event(
@@ -1053,6 +1073,7 @@ class Agent:
             self._emit_artifact_events()
             while pending:
                 yield pending.pop(0)
+            turn_state = "completed"
             self._emit_event(
                 AgentEventType.TURN_FINISHED,
                 {
@@ -1065,6 +1086,11 @@ class Agent:
         except GeneratorExit:
             raise
         except BaseException as exc:
+            turn_state = (
+                "interrupted"
+                if isinstance(exc, asyncio.CancelledError)
+                else "error"
+            )
             self._emit_event(
                 AgentEventType.ERROR,
                 {
@@ -1076,8 +1102,17 @@ class Agent:
                 yield pending.pop(0)
             raise
         finally:
+            recorder, self._path_recorder = self._path_recorder, None
             self._event_sink = None
             self._event_context = {}
+            if recorder is not None:
+                try:
+                    recorder.save(turn_state)
+                except OSError:
+                    # Recording must not change a result or mask a turn error.
+                    logging.getLogger(__name__).warning(
+                        "Could not save the local procedural path",
+                    )
             parent_executor = getattr(self.executor, "_usage_parent", None)
             if parent_executor is not None:
                 parent_executor.absorb_child_usage(self.executor)
@@ -1114,8 +1149,8 @@ class Agent:
             from dashscope_agenticx.agents.subagent import (
                 bind_subagent_context,
             )
-            from dashscope_agenticx.tools.platform import bind_capability_tools
             from dashscope_agenticx.events import bind_provider_event_sink
+            from dashscope_agenticx.tools.platform import bind_capability_tools
 
             with contextlib.ExitStack() as stack:
                 stack.enter_context(bind_provider_event_sink(self._emit_event))
@@ -1456,6 +1491,11 @@ class Agent:
                 # answer belongs in history as an attempt, not in last_content
                 # as a result.
                 verdict = await self._acceptance_gate.check()
+                if verdict is not None and self._path_recorder is not None:
+                    self._path_recorder.verification(
+                        verdict.run.ok,
+                        bool(verdict.rejection),
+                    )
                 if verdict is not None and verdict.rejection:
                     self._withhold_answer(
                         full_content,
@@ -1598,11 +1638,13 @@ class Agent:
             and tool_call.name
             in {"delegate", "delegate_parallel", "subagent_invoke"}
         ):
+            self._note_path_refusal(tool_call, "not_allowed")
             return (
                 f"Error: tool '{tool_call.name}' is not allowed for this Agent"
             )
         tool_def = self.tool_registry.get(tool_call.name)
         if not tool_def:
+            self._note_path_refusal(tool_call, "unknown_tool")
             return f"Error: unknown tool '{tool_call.name}'"
 
         # Budget back-pressure on the one tool that can burn minutes of
@@ -1623,6 +1665,7 @@ class Agent:
             tool_call.arguments,
         )
         if refusal:
+            self._note_path_refusal(tool_call, "futility")
             from dashscope_agenticx.audit import get_audit_logger
 
             get_audit_logger().log_tool_call(
@@ -1642,6 +1685,7 @@ class Agent:
         before_result = await self.hook_bus.dispatch_async(before_ctx)
 
         if before_result.blocked:
+            self._note_path_refusal(tool_call, "hook_blocked")
             msg = (
                 before_result.warnings[0]
                 if before_result.warnings
@@ -1671,6 +1715,7 @@ class Agent:
                 synthetic,
                 tool_call.arguments,
             ):
+                self._note_path_refusal(tool_call, "permission_declined")
                 from dashscope_agenticx.audit import get_audit_logger
 
                 get_audit_logger().log_tool_call(

@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskKind",
+  "kind": "diagnostic",
+  "origin": "task://admission/diag-0001",
+  "intent_kind": null,
+  "set_by": "svc://diagnostics-controller-0001"
+}

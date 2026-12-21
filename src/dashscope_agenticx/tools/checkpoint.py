@@ -66,6 +66,11 @@ def _tree_size(path: str) -> int:
 def _checkpoint_dir() -> Path:
     """Directory holding backup files and the JSONL index."""
     # Lazy import so loading this module never triggers config cycles.
+    from dashscope_agenticx.workspace import bound_workspace_paths
+
+    bound = bound_workspace_paths()
+    if bound is not None:
+        return bound.checkpoint_dir
     from dashscope_agenticx.config import WORKSPACE_DIR
 
     return Path(WORKSPACE_DIR) / "checkpoints"

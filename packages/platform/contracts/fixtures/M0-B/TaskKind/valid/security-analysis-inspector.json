@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskKind",
+  "kind": "security_analysis",
+  "origin": "task://admission/inspect-0001",
+  "intent_kind": null,
+  "set_by": "svc://inspector-0001"
+}

@@ -7,7 +7,7 @@
 **面向企业的大模型专家与工具运行平台。**
 *Enterprise AI experts, built to act.*
 
-AgenticX 1.0 是用于构建和运行领域专家的 Python Agent Runtime。它通过统一运行时
+AgenticX 1.1 是用于构建和运行领域专家的 Python Agent Runtime。它通过统一运行时
 连接模型、工具、Skill、权限和持久化会话，并提供终端界面与嵌入式 API。
 
 你可以直接把它作为本地助手使用，也可以嵌入 Python 应用，或将领域专家打包为
@@ -225,7 +225,7 @@ Expert 下载不会登记为 App，不能用 `app list` 或 `app update` 管理�
 - 旧目录迁移是单向的，不合并或覆盖已有目标目录；Python 导入和环境变量需显式更新。
 
 升级及安装第三方应用前，请阅读[安全策略](SECURITY.md)和
-[1.0 迁移指南](migration-to-1.0.md)。
+[迁移指南](migration-to-1.0.md)。
 
 ## 开发
 
@@ -238,7 +238,7 @@ pre-commit run --all-files
 ```
 
 Release contract 检查包身份、版本、导入、CLI 和内置 App。覆盖率门禁、跨平台 CI、
-App 校验和供应链检查是独立发布要求；本地单测通过不等于已经发布或认证最终 1.0。
+App 校验和供应链检查是独立发布要求；本地单测通过不等于已经发布或认证最终 1.1。
 
 ## 文档
 
@@ -251,11 +251,12 @@ App 校验和供应链检查是独立发布要求；本地单测通过不等于�
 | [文档站](https://dashscope.github.io/dashscope-agenticx/) / [English docs](https://dashscope.github.io/dashscope-agenticx/) | 双语指南、配置、命令行与 API 参考 |
 | [中文使用手册](user-guide_zh.md) / [English guide](user-guide.md) | 完整命令、配置、工具、模块和开发参考 |
 | [迁移指南](migration-to-1.0.md) | 旧命名、目录、凭据和兼容处理 |
-| [Changelog](CHANGELOG.md) | 1.0 发布说明、后续改动和归档的历史版本 |
+| [Changelog](CHANGELOG.md) | 1.1 与 1.0 发布说明、后续改动和归档的历史版本 |
 | [贡献指南](CONTRIBUTING.md) | 开发约定与贡献要求 |
 | [安全策略](SECURITY.md) | 安全边界与私密漏洞报告 |
 | [发布流程](RELEASE.md) | 打包、checksum、SBOM 和发布门禁 |
 
 ## 许可证
 
-MIT，以 [pyproject.toml](pyproject.toml) 的声明为准。
+Apache-2.0，以 [pyproject.toml](pyproject.toml) 的声明为准，详见
+[LICENSE](LICENSE) 与 [NOTICE](NOTICE)。

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:ToolDefinition:1",
+  "title": "ToolDefinition",
+  "description": "Versioned model-requestable tool operation (business plugin spec §5.2). Catalog asset pinned by artifact digest; tenant isolation happens at ConnectionBinding, never by sharing a definition. effect=unknown is NEVER treated as read and defaults to non-execution until reviewed; OpenAPI readOnly/GET and MCP readOnlyHint are hints, not authorization. Schema validation never replaces resource authorization. concurrency_safe defaults to exclusive: true requires recorded review/test evidence, never an arbitrary truthy claim. In-flight Runs pin tool digest and binding revision regardless of version_policy; compatible_range only affects new-run admission, and security revocation must explicitly stop old versions (interface semantics, not expressible here). DomainOperationPort-backed tools bind a whitelisted port and pass the same ToolGateway Guard/DispatchClaim as HTTP tools; in-process calls are not exempt from audit/approval. Idempotency and reversibility are distinct capabilities: post-commit recovery uses a NEW compensation operation with preconditions, never a rollback of committed business state.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ToolDefinition"},
+    "tool_id": {"type": "string", "minLength": 1},
+    "tool_ref": {"type": "string", "minLength": 1, "description": "Stable tool reference, e.g. tool://crm/query_customer."},
+    "version": {"type": "string", "minLength": 1},
+    "artifact_ref": {"type": "string", "minLength": 1, "description": "Owning PluginArtifact id."},
+    "artifact_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"},
+    "description": {"type": "string", "minLength": 1, "description": "Controlled model-visible description; no credentials, internal policy logic or scheduling state."},
+    "effect": {"enum": ["read", "write", "unknown"], "description": "unknown is never treated as read; unreviewed unknown-effect tools default to non-execution."},
+    "backend_type": {"enum": ["http_openapi", "mcp", "controlled_code", "domain_operation_port"]},
+    "connector_ref": {"type": ["string", "null"], "description": "Connector/backend implementation reference; required for non-port backends."},
+    "domain_operation_port_ref": {"type": ["string", "null"], "description": "DomainOperationPort whitelist binding; required when backend_type is domain_operation_port."},
+    "operation_ref": {"type": "string", "minLength": 1, "description": "Fixed whitelisted operation on the connector/port; arbitrary SQL/URL is never open."},
+    "parameter_schema_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Input JSON Schema stored as content; restricts fields/types/sizes/enums/object refs. Never inlines credentials."},
+    "output_schema_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Canonical business result schema; model view/presentation/evidence are separate authorized layers."},
+    "requested_capabilities": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "Requested capability refs; merged for precheck/diff only — never merges author privileges or grants anything by itself."},
+    "resource_selector": {"type": ["string", "null"], "description": "Fixed resource selector reference; row/column/object ACL is enforced by connector/source system before data reaches the model."},
+    "concurrency_safe": {"type": "boolean", "description": "Default false (exclusive). Two reads may still contend on a stateful connection or return different snapshots."},
+    "concurrency_validation_ref": {"type": ["string", "null"], "description": "Review/test evidence required when concurrency_safe is true."},
+    "approval_requirement": {"enum": ["policy", "always"], "description": "policy means approval computed from the pinned PolicyBundle (AUTO/pre-approval only skips extra confirmation, never the execution-time check); there is deliberately no 'none'."},
+    "idempotency_mode": {"enum": ["upstream_key", "platform_key", "none"], "description": "write/unknown require a real key; retries reuse the original key, compensation uses a new key linked to the original operation."},
+    "idempotency_domain": {"type": ["string", "null"], "description": "Business idempotency domain; required for write/unknown."},
+    "reconciliation_mode": {"enum": ["receipt_query", "lookup_by_idempotency_key", "none"], "description": "Lost-response reconciliation via trusted receipt; write/unknown must declare one."},
+    "receipt_query_ref": {"type": ["string", "null"], "description": "Trusted receipt-query procedure ref; required when reconciliation_mode is receipt_query."},
+    "business_operation_ref": {"type": ["string", "null"], "description": "Business operation identity definition verified by the business owner, not trusted from plugin declaration alone."},
+    "reversibility": {"enum": ["conditional_compensation", "irreversible", "unknown"], "description": "Strict-reversibility scenarios reject none/unknown/pre-commit-rollback-only automatic writes. Compensation checks after_versions/current state and never overwrites later legitimate changes."},
+    "compensation_ref": {"type": ["string", "null"], "description": "Conditional compensation procedure ref; required when reversibility is conditional_compensation."},
+    "version_policy": {"enum": ["pinned_digest", "compatible_range"], "description": "Hot upgrade affects new Runs only; in-flight Runs always keep digest/binding revision. Revoked-for-security versions must be explicitly stopped, never silently swapped."},
+    "runtime_compat": {"type": "string", "minLength": 1, "description": "Compatible runtime version range, e.g. >=1.1.0,<2."},
+    "execution_profile_ref": {"type": ["string", "null"], "description": "BackendExecutionProfile ref; required when a step_manifest_ref is declared."},
+    "step_manifest_ref": {"type": ["string", "null"], "description": "Reviewed bounded pre-authorized StepManifest for fixed-step programs; inner calls bind parent_action_id/stable step_key/invocation_id."},
+    "timeout_seconds": {"type": "integer", "minimum": 1},
+    "registered_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "tool_id", "tool_ref", "version", "artifact_ref", "artifact_digest", "description", "effect", "backend_type", "operation_ref", "parameter_schema_ref", "output_schema_ref", "requested_capabilities", "concurrency_safe", "approval_requirement", "idempotency_mode", "reconciliation_mode", "reversibility", "version_policy", "runtime_compat", "timeout_seconds", "registered_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"effect": {"enum": ["write", "unknown"]}}, "required": ["effect"]},
+      "then": {
+        "properties": {
+          "idempotency_mode": {"enum": ["upstream_key", "platform_key"]},
+          "idempotency_domain": {"type": "string", "minLength": 1},
+          "reconciliation_mode": {"enum": ["receipt_query", "lookup_by_idempotency_key"]}
+        },
+        "required": ["idempotency_mode", "idempotency_domain", "reconciliation_mode"]
+      }
+    },
+    {
+      "if": {"properties": {"backend_type": {"const": "domain_operation_port"}}, "required": ["backend_type"]},
+      "then": {"required": ["domain_operation_port_ref"], "properties": {"domain_operation_port_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"backend_type": {"enum": ["http_openapi", "mcp", "controlled_code"]}}, "required": ["backend_type"]},
+      "then": {"required": ["connector_ref"], "properties": {"connector_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"concurrency_safe": {"const": true}}, "required": ["concurrency_safe"]},
+      "then": {"required": ["concurrency_validation_ref"], "properties": {"concurrency_validation_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"reconciliation_mode": {"const": "receipt_query"}}, "required": ["reconciliation_mode"]},
+      "then": {"required": ["receipt_query_ref"], "properties": {"receipt_query_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"reversibility": {"const": "conditional_compensation"}}, "required": ["reversibility"]},
+      "then": {"required": ["compensation_ref"], "properties": {"compensation_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"step_manifest_ref": {"type": "string"}}, "required": ["step_manifest_ref"]},
+      "then": {"required": ["execution_profile_ref"], "properties": {"execution_profile_ref": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

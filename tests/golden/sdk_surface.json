@@ -1,0 +1,118 @@
+{
+ "sdk_all": [
+  "Agent",
+  "AgentEvent",
+  "AgentEventEnvelope",
+  "AgentEventType",
+  "Config",
+  "Runtime",
+  "RuntimeBuilder",
+  "RuntimeContext",
+  "load_config",
+  "create_agent",
+  "run_events",
+  "run_stream",
+  "run_once",
+  "run_once_sync",
+  "run_interactive"
+ ],
+ "sdk_signatures": {
+  "load_config": [
+   {"name": "provider", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "model", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "api_key", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "base_url", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"}
+  ],
+  "create_agent": [
+   {"name": "config", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[Config]"},
+   {"name": "system_prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "session_id", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "oneshot", "kind": "KEYWORD_ONLY", "default": "False", "annotation": "bool"}
+  ],
+  "run_events": [
+   {"name": "prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": null, "annotation": "str"},
+   {"name": "config", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[Config]"},
+   {"name": "system_prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "session_id", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"}
+  ],
+  "run_stream": [
+   {"name": "prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": null, "annotation": "str"},
+   {"name": "config", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[Config]"},
+   {"name": "system_prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "session_id", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"}
+  ],
+  "run_once": [
+   {"name": "prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": null, "annotation": "str"},
+   {"name": "config", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[Config]"},
+   {"name": "system_prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "session_id", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"}
+  ],
+  "run_once_sync": [
+   {"name": "prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": null, "annotation": "str"},
+   {"name": "config", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[Config]"},
+   {"name": "system_prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "session_id", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"}
+  ],
+  "run_interactive": [
+   {"name": "system_prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "app_name", "kind": "POSITIONAL_OR_KEYWORD", "default": "'Agent'", "annotation": "str"},
+   {"name": "default_model", "kind": "POSITIONAL_OR_KEYWORD", "default": "'qwen3.8-flash'", "annotation": "str"},
+   {"name": "default_provider", "kind": "POSITIONAL_OR_KEYWORD", "default": "'tongyi'", "annotation": "str"},
+   {"name": "api_key", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "base_url", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "command", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+   {"name": "prompt_symbol", "kind": "POSITIONAL_OR_KEYWORD", "default": "'You> '", "annotation": "str"},
+   {"name": "sdk_index", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[list[str]]"},
+   {"name": "tui", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[bool]"},
+   {"name": "module", "kind": "POSITIONAL_OR_KEYWORD", "default": "''", "annotation": "str"},
+   {"name": "guide_url", "kind": "POSITIONAL_OR_KEYWORD", "default": "''", "annotation": "str"}
+  ]
+ },
+ "embedded_run_signature": [
+  {"name": "system_prompt", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+  {"name": "app_name", "kind": "POSITIONAL_OR_KEYWORD", "default": "'Agent'", "annotation": "str"},
+  {"name": "default_model", "kind": "POSITIONAL_OR_KEYWORD", "default": "'qwen3.8-flash'", "annotation": "str"},
+  {"name": "default_provider", "kind": "POSITIONAL_OR_KEYWORD", "default": "'tongyi'", "annotation": "str"},
+  {"name": "api_key", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+  {"name": "base_url", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+  {"name": "command", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[str]"},
+  {"name": "prompt_symbol", "kind": "POSITIONAL_OR_KEYWORD", "default": "'You> '", "annotation": "str"},
+  {"name": "sdk_index", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[list[str]]"},
+  {"name": "tui", "kind": "POSITIONAL_OR_KEYWORD", "default": "None", "annotation": "Optional[bool]"},
+  {"name": "module", "kind": "POSITIONAL_OR_KEYWORD", "default": "''", "annotation": "str"},
+  {"name": "guide_url", "kind": "POSITIONAL_OR_KEYWORD", "default": "''", "annotation": "str"}
+ ],
+ "event_types": {
+  "RUN_STARTED": "run.started",
+  "MESSAGE_DELTA": "message.delta",
+  "REASONING_DELTA": "reasoning.delta",
+  "PLAN_UPDATED": "plan.updated",
+  "COMPRESSION_COMPLETED": "compression.completed",
+  "PROVIDER_SWITCHED": "provider.switched",
+  "PERMISSION_REQUESTED": "permission.requested",
+  "PERMISSION_RESOLVED": "permission.resolved",
+  "TOOL_STARTED": "tool.started",
+  "TOOL_FINISHED": "tool.finished",
+  "USAGE_UPDATED": "usage.updated",
+  "ARTIFACT_CREATED": "artifact.created",
+  "SANDBOX_STATUS": "sandbox.status",
+  "TURN_FINISHED": "turn.finished",
+  "ERROR": "error"
+ },
+ "envelope_fields": [
+  "type",
+  "payload",
+  "schema_version",
+  "runtime_id",
+  "agent_id",
+  "session_id",
+  "run_id",
+  "turn_id",
+  "sequence",
+  "event_id",
+  "parent_event_id",
+  "timestamp"
+ ],
+ "envelope_schema_version": "1.0",
+ "default_model": "qwen3.8-flash"
+}

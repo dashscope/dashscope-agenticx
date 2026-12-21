@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 import sys
 import uuid
-from typing import Protocol
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Iterator, Protocol
 
 _SERVICE = "dashscope-agenticx"
 _LEGACY_SERVICE = "agenticcli"
@@ -30,6 +32,10 @@ class SecretBackend(Protocol):
 
 
 _backend_override: SecretBackend | None = None
+_backend_context: ContextVar[SecretBackend | None] = ContextVar(
+    "agenticx_secret_backend",
+    default=None,
+)
 
 
 def set_secret_backend(backend: SecretBackend | None) -> None:
@@ -38,7 +44,22 @@ def set_secret_backend(backend: SecretBackend | None) -> None:
     _backend_override = backend
 
 
+@contextmanager
+def bind_secret_backend(
+    backend: SecretBackend | None,
+) -> Iterator[SecretBackend | None]:
+    """Scope an isolated credential backend to the current context (M1)."""
+    token = _backend_context.set(backend)
+    try:
+        yield backend
+    finally:
+        _backend_context.reset(token)
+
+
 def _backend() -> SecretBackend:
+    bound = _backend_context.get()
+    if bound is not None:
+        return bound
     if _backend_override is not None:
         return _backend_override
     try:

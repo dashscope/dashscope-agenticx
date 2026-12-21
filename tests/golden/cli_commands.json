@@ -1,0 +1,39 @@
+{
+ "top_level_commands": [
+  "/help", "/clear", "/info", "/copy", "/compress", "/summarize", "/stats",
+  "/report", "/feedback", "/history", "/undo", "/json", "/save", "/privacy",
+  "/audit", "/directives", "/exit", "/voice", "/tts", "/camera", "/provider",
+  "/model", "/setup", "/capability", "/subagents", "/trust", "/rule", "/skill",
+  "/app", "/profile", "/memory", "/session", "/mcp", "/cron", "/dev", "/debug",
+  "/log", "/trace", "/theme", "/expert"
+ ],
+ "expert_commands": ["/expert"],
+ "subcommands": {
+  "/expert": ["list", "download", "restore"],
+  "/capability": ["list", "enable", "disable", "reload", "config"],
+  "/subagents": ["list", "reload", "enable", "disable", "config"],
+  "/trust": ["list", "clear", "allow", "deny"],
+  "/rule": ["list", "add", "remove", "edit", "clear"],
+  "/profile": ["list", "search", "add", "remove", "clear"],
+  "/memory": ["list", "search", "remove", "clear"],
+  "/session": ["new", "list", "switch", "rename", "fork", "remove"],
+  "/mcp": ["list", "add", "remove"],
+  "/cron": ["add", "list", "remove", "pause", "resume"],
+  "/feedback": ["good", "bad"],
+  "/history": ["stats", "list", "search", "export", "clear"],
+  "/json": ["on", "off"],
+  "/privacy": ["on", "off", "status"],
+  "/audit": ["recent", "query", "clear"],
+  "/directives": ["add", "rm", "clear", "proposals", "accept", "reject"],
+  "/skill": ["list", "add", "remove", "install", "uninstall", "enable", "disable", "update", "search", "publish", "link"],
+  "/app": ["list", "info", "install", "update", "verify"],
+  "/dev": ["model", "provider", "capability", "platform", "tool", "skill", "debug", "test", "reload", "log"],
+  "/camera": ["capture", "record"],
+  "/debug": ["on", "off", "status"],
+  "/log": ["tail", "search", "clear"],
+  "/trace": ["tail", "search", "clear"],
+  "/voice": ["on", "off", "status", "model", "silence", "max", "threshold"],
+  "/tts": ["on", "off", "status", "model", "voice", "speed", "say", "last"],
+  "/theme": ["list", "set", "background", "text", "border", "accent", "muted", "border_style"]
+ }
+}

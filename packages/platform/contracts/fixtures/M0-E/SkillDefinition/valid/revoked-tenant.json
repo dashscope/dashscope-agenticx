@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "SkillDefinition",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "skill_id": "skill-0003",
+  "skill_version": "1.2.0",
+  "skill_digest": "sha256:11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff",
+  "artifact_ref": {"ref": "obj://artifacts/skill-0003-1.2.0", "digest": "sha256:11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff"},
+  "inputs_ref": {"ref": "obj://schemas/skill-0003-inputs"},
+  "outputs_ref": {"ref": "obj://schemas/skill-0003-outputs"},
+  "method_ref": {"ref": "obj://methods/skill-0003"},
+  "applicability": "Revoked for security; stop affected new actions, never silently swap method.",
+  "stop_conditions": ["Stop immediately on revocation epoch bump."],
+  "tool_dependencies": ["tool://service-desk/ticket_create"],
+  "connection_dependencies": ["conn://service-desk/scoped"],
+  "skill_dependencies": [],
+  "acceptance_ref": {"ref": "obj://acceptance/skill-0003"},
+  "owner": {"actor_id": "user-5", "actor_type": "human", "execution_identity": null},
+  "sharing_scope": "TENANT",
+  "provenance": {"source": "generated", "source_ref": "learning://jobs/lj-0003", "human_diff_ref": null},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "status": "REVOKED"
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "contract_id": "DeliveryManifest",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "delivery_id": "dlv-bad-04",
+  "profile": "customer_sidecar",
+  "required_components": [
+    {"component_ref": "comp://platform-api", "version_range": ">=1.1.0 <2.0.0"}
+  ],
+  "required_services": ["svc://task", "svc://auth", "svc://audit", "svc://recovery"],
+  "required_stores": ["store://postgres/metadata"],
+  "host_replaceable_ports": ["port://sso"],
+  "optional_management_web": false,
+  "optional_vendor_dependencies": [],
+  "capability_denials": [],
+  "artifact_digests": {
+    "comp://platform-api": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  "version_marker": "1.1.0",
+  "api_key": "sk-live-plaintext-never-allowed"
+}

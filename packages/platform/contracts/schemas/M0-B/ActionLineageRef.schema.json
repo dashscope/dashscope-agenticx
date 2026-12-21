@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:ActionLineageRef:1",
+  "title": "ActionLineageRef",
+  "description": "Cross-run retry lineage for a logical action (plan §4.3.7). The Task retry API only accepts RESUME_CONFIRMED or READ_ONLY_REPLAN. RESUME_CONFIRMED continues from persistent Batch/StepManifest: it keeps the logical action, operation_id and original audit facts (origin run/attempt/result/receipt are never rewritten), while the new execution attempt is separately attributed and metered. READ_ONLY_REPLAN replans only when it is provable that no known or unknown business writes occurred and policy allows it; a non-null operation_id therefore rejects READ_ONLY_REPLAN at schema level. Partial writes without the original batch/stable step mapping reject automatic cross-run write replan and go to reconciliation/manual handling (cross-field invariant enforced at admission, not expressible here). A new business intent is an explicitly confirmed new Task with a new operation, never an unconditional retry of the old Task; action identity is never decided by new run, tool_call ID or payload similarity alone.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ActionLineageRef"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "lineage_id": {"type": "string", "minLength": 1},
+    "logical_action_id": {"type": "string", "minLength": 1, "description": "Stable logical ToolAction identity across runs/attempts."},
+    "operation_id": {"type": ["string", "null"], "description": "Business operation identity kept by RESUME_CONFIRMED; must be null for READ_ONLY_REPLAN (no known business writes)."},
+    "origin_run_id": {"type": "string", "minLength": 1},
+    "origin_attempt_id": {"type": "string", "minLength": 1},
+    "origin_result_ref": {
+      "oneOf": [
+        {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"},
+        {"type": "null"}
+      ],
+      "description": "Original confirmed result; preserved as an audit fact, never rewritten by the new attempt."
+    },
+    "origin_receipt_ref": {"type": ["string", "null"], "description": "Original trusted remote receipt reference; preserved even when output was blocked."},
+    "retry_mode": {"enum": ["RESUME_CONFIRMED", "READ_ONLY_REPLAN"]},
+    "new_run_id": {"type": ["string", "null"], "description": "Run carrying the new attempt; null when a READ_ONLY_REPLAN has not yet been scheduled."},
+    "new_attempt_id": {"type": ["string", "null"], "description": "New execution attempt, separately attributed/metered while linked to the original logical execution."},
+    "policy_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/PolicyRef", "description": "Policy bundle/revision/revocation epoch authorizing this retry mode."}
+  },
+  "required": ["schema_version", "contract_id", "scope", "lineage_id", "logical_action_id", "operation_id", "origin_run_id", "origin_attempt_id", "origin_result_ref", "origin_receipt_ref", "retry_mode", "new_run_id", "new_attempt_id", "policy_ref"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"retry_mode": {"const": "READ_ONLY_REPLAN"}}, "required": ["retry_mode"]},
+      "then": {"properties": {"operation_id": {"type": "null"}}}
+    }
+  ]
+}

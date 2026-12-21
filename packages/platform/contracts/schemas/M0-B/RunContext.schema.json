@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:RunContext:1",
+  "title": "RunContext",
+  "description": "Immutable per-run admission context (plan §4.1), frozen at admission. Mutable registries/resources live in RuntimeContext and are never merged into this object. No token/secret/credential material is stored: credential_refs are references only, and identity headers/tokens are never written to logs. customer_* delivery modes keep verified host/delivery refs for attribution and recovery, never raw identity tokens; recovery re-validates current host authorization and evidence freshness, an old host_context_ref is not a permanent allow. Local compat mode may leave host/delivery refs null but grants no enterprise permissions. Worker execution_identity is recorded separately and never steals initiator attribution. The default tenant is only valid inside the current deployment; remote requests cannot enter it by submitting a default string.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "RunContext"},
+    "deployment_id": {"type": "string", "minLength": 1},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration"},
+    "tenant_id": {"type": "string", "minLength": 1},
+    "workspace_id": {"type": "string", "minLength": 1},
+    "actor_id": {"type": "string", "minLength": 1, "description": "Authenticated initiator; human platform users are bound by authentication."},
+    "actor_type": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef/properties/actor_type"},
+    "source_client": {
+      "enum": ["dashscope-sdk-expert", "python-sdk", "cli", "web", "service"],
+      "description": "Explicit client provenance. Standalone CLI/other SDKs never masquerade as python-sdk; legacy-entry recognition is for unauthenticated local attribution only and never grants enterprise permissions."
+    },
+    "execution_identity": {"type": ["string", "null"], "description": "Worker execution identity, recorded separately from the initiator; never steals initiator attribution."},
+    "delivery_profile_ref": {"type": ["string", "null"], "description": "Verified delivery profile reference; required for customer_* modes, nullable in local compat mode."},
+    "host_context_ref": {"type": ["string", "null"], "description": "Verified host context reference for attribution/recovery; never a raw identity token. Re-validated on recovery."},
+    "host_adapter_revision": {"type": ["string", "null"], "description": "Host adapter revision; nullable in local compat mode."},
+    "task_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "parent_run_id": {"type": ["string", "null"], "description": "Null for root runs; child runs reference the delegating parent run."},
+    "session_id": {"type": "string", "minLength": 1},
+    "expert_id": {"type": "string", "minLength": 1},
+    "expert_version": {"type": "string", "minLength": 1, "description": "Stable expert/config version pinned for the whole task; action execution still checks revocation and current permissions."},
+    "expert_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"},
+    "policy_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/PolicyRef/properties/policy_ref"},
+    "policy_revision": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/PolicyRef/properties/policy_revision"},
+    "quota_ref": {"type": "string", "minLength": 1, "description": "Reference to the quota/budget authority; reservation is admission control, not a vendor billing cap."},
+    "environment_ref": {"type": "string", "minLength": 1},
+    "credential_refs": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "Credential references only, NEVER secrets, tokens or key material."
+    },
+    "deadline": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "deployment_id", "deployment_recovery_generation", "tenant_id", "workspace_id", "actor_id", "actor_type", "source_client", "execution_identity", "delivery_profile_ref", "host_context_ref", "host_adapter_revision", "task_id", "run_id", "parent_run_id", "session_id", "expert_id", "expert_version", "expert_digest", "policy_ref", "policy_revision", "quota_ref", "environment_ref", "credential_refs", "deadline"],
+  "additionalProperties": false
+}

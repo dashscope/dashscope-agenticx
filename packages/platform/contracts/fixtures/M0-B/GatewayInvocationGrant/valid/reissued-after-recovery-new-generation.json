@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "GatewayInvocationGrant",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "jti": "grant-0004",
+  "issuer": "svc://gateway-auth",
+  "audience": "tool-gateway",
+  "expires_at": "2026-12-15T09:15:00Z",
+  "deployment_recovery_generation": 1,
+  "actor": {"actor_id": "user-0001", "actor_type": "human", "execution_identity": "worker-0002"},
+  "root_task_id": "task-0001",
+  "run_id": "run-0002",
+  "sandbox_id": "sbx-0002",
+  "environment_generation": 2,
+  "sender_binding": "mtls://workload/sbx-0002",
+  "allowed_tool_refs": ["tool://crm/query_customer"],
+  "allowed_binding_refs": ["bind-0003"],
+  "backend_execution_profile_ref": "bep-0001",
+  "budget": {"quota_ref": "quota-0002", "reservation_ref": null},
+  "fencing_token": 4,
+  "revocation_epoch": 3,
+  "issued_at": "2026-12-15T09:00:00Z"
+}

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:NoSendProof:1",
+  "title": "NoSendProof",
+  "description": "Per-attempt proof signed out by the TrustedSender that THIS attempt did not send/call (plan §4.3.1, security spec §6, failure-window matrix 'Claim before/after, pause/revocation/takeover before actual send'). It is bound to one attempt_id + action_id + claim_ref and lets DispatchClaim move to NO_SEND_PROVEN for that attempt only. scope_of_proof is fixed to this_attempt_only and negates_other_claims is fixed false: it NEVER negates other already-claimed requests, which remain potentially in-flight and enter UNKNOWN/reconciliation. proves_internal_business_absent is fixed false: absence of an HTTP record does NOT prove an internal DomainOperationPort business call did not happen — internal calls share the same Guard/DispatchClaim path and a missing HTTP log is not evidence of no-send. proof_basis must be POSITIVE trusted-sender evidence (pre-send CAS rejection, sender never attempted send, connection never established, or a signed sender attestation); missing logs, an expired lease or 'no HTTP record' are explicitly NOT a valid basis. observed_at <= issued_at and the attestation freshness window are enforced by the TrustedSender, not expressible in JSON Schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "NoSendProof"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "proof_id": {"type": "string", "minLength": 1, "description": "Unique proof identity; referenced by DispatchClaim.proof_ref for this attempt."},
+    "attempt_id": {"type": "string", "minLength": 1, "description": "Execution attempt this proof covers; metering and proof attach per attempt, never per logical action."},
+    "action_id": {"type": "string", "minLength": 1, "description": "Logical ToolAction id; the proof never rewrites the logical action or other attempts."},
+    "claim_ref": {"type": "string", "minLength": 1, "description": "DispatchClaim claim_id for THIS attempt; the proof only clears this claim, not other claimed requests."},
+    "run_id": {"type": "string", "minLength": 1},
+    "proof_basis": {"enum": ["pre_send_cas_rejected", "sender_never_attempted_send", "connection_never_established", "trusted_sender_signed_attestation"], "description": "Positive trusted-sender evidence. Missing logs / expired lease / no HTTP record are NOT valid bases and are rejected by this enum."},
+    "scope_of_proof": {"const": "this_attempt_only", "description": "Fixed: the proof covers only this attempt."},
+    "negates_other_claims": {"const": false, "description": "Fixed false: never negates other already-claimed (potentially in-flight) requests."},
+    "proves_internal_business_absent": {"const": false, "description": "Fixed false: no HTTP record does NOT prove an internal business call did not happen."},
+    "issued_by": {"type": "string", "minLength": 1, "description": "TrustedSender service identity that persistently signed out this proof; untrusted code cannot issue it."},
+    "sender_binding": {"type": "string", "minLength": 1, "description": "Verified sender workload/mTLS identity binding matched at claim; never a copyable bearer string."},
+    "fencing_token": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/FencingToken"},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration"},
+    "observed_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp", "description": "When the no-send fact was observed; must be <= issued_at (enforced by sender)."},
+    "evidence_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Content reference to the signed attestation / CAS-rejection evidence; never inline bodies or secrets."},
+    "evidence_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"},
+    "issued_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "proof_id", "attempt_id", "action_id", "claim_ref", "run_id", "proof_basis", "scope_of_proof", "negates_other_claims", "proves_internal_business_absent", "issued_by", "sender_binding", "fencing_token", "deployment_recovery_generation", "observed_at", "evidence_ref", "evidence_digest", "issued_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"proof_basis": {"const": "trusted_sender_signed_attestation"}}, "required": ["proof_basis"]},
+      "then": {"properties": {"evidence_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "required": ["ref", "digest"]}}}
+    }
+  ]
+}

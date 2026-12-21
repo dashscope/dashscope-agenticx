@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract_id": "SuspensionRecord",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "run_id": "run-0001",
+  "suspension_id": "susp-0001",
+  "reason": "WAIT_APPROVAL",
+  "last_model_checkpoint_ref": {"ref": "obj://checkpoints/run-0001/rev-2", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "schema_version": 1},
+  "batch_ref": "batch-0001",
+  "child_refs": [],
+  "pending_actions": ["act-0001"],
+  "approval_refs": ["appr-0001"],
+  "environment_ref": "env-0001",
+  "resume_mode": "RESUME_BATCH",
+  "resume_cursor_ref": null,
+  "revision": 1,
+  "fencing_token": 3,
+  "state": "REGISTERING",
+  "token": "sk-live-plaintext-never-allowed",
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-15T08:00:00Z"
+}

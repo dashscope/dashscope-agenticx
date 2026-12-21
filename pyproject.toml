@@ -8,12 +8,12 @@ dynamic = ["version"]
 description = "DashScope AgenticX - a secure, embeddable runtime for agentic apps"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+license = "Apache-2.0"
 dependencies = [
     "prompt-toolkit>=3.0",
     "rich>=13.0",
     "httpx>=0.27",
-    "certifi>=2026.10.18",
+    "certifi>=2026.10.19",
     "PyYAML>=6.0",
     "keyring>=25.0",
     "packaging>=23.0",

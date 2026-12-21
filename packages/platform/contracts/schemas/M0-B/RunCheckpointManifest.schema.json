@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:RunCheckpointManifest:1",
+  "title": "RunCheckpointManifest",
+  "description": "Recovery-boundary content manifest (plan §4.3.2/§4.3.3). Only COMMITTED is restorable; STAGING/READY objects are not checkpoints. Never serializes provider clients, closures, coroutines, local variables, program counters or inner call identities — only required file changes, verified tool results and run state. File snapshots restore committed file state only; running-process loss resumes only under a verified re-entrant step protocol, otherwise explicit failure or NEEDS_RECONCILIATION. Missing/tampered content (digest mismatch) rejects restore and alerts; history is never rebuilt by re-running external writes. Checkpoint ref and Outbox row commit in the same DB transaction.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "RunCheckpointManifest"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "task_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration"},
+    "revision": {"type": "integer", "minimum": 0, "description": "Monotonic checkpoint revision within the run."},
+    "previous_revision": {"type": ["integer", "null"], "minimum": 0, "description": "Previous committed revision; null for the first checkpoint. The publish transaction CAS-verifies it."},
+    "fencing_token": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/FencingToken"},
+    "expert_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest", "description": "Digest of the expert/agent configuration content pinned by this checkpoint."},
+    "tool_binding_revisions": {"type": "object", "additionalProperties": {"type": "string"}, "description": "tool_ref → ConnectionBinding/tool version in force at checkpoint time."},
+    "policy_revision": {"type": "integer", "minimum": 0},
+    "execution_environment_ref": {"type": "string", "minLength": 1, "description": "EnvironmentLease id the checkpoint was taken under."},
+    "environment_generation": {"type": "integer", "minimum": 0, "description": "Environment lease generation; restore re-verifies it."},
+    "workspace_revision": {"type": "integer", "minimum": 0, "description": "Committed workspace file revision captured by the snapshot."},
+    "model_history_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Model conversation history content ref; fully paired tool batches only, never half-batch history."},
+    "pending_action_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Actions still pending at this recovery boundary."},
+    "completed_result_refs": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Verified tool result refs reusable on restore without re-execution."},
+    "artifact_manifest_ref": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "null"}], "description": "Optional artifact manifest content ref; null when no artifacts are pinned."},
+    "content_digests": {"type": "array", "items": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}, "description": "Digests of all content required to restore this boundary; mismatch rejects restore."},
+    "state": {"enum": ["STAGING", "COMMITTED", "SUPERSEDED", "INVALID"], "description": "Only COMMITTED is restorable. SUPERSEDED is retained for GC/retention decisions; INVALID content must never be restored."}
+  },
+  "required": ["schema_version", "contract_id", "scope", "task_id", "run_id", "deployment_recovery_generation", "revision", "previous_revision", "fencing_token", "expert_digest", "tool_binding_revisions", "policy_revision", "execution_environment_ref", "environment_generation", "workspace_revision", "model_history_ref", "pending_action_refs", "completed_result_refs", "artifact_manifest_ref", "content_digests", "state"],
+  "additionalProperties": false
+}

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>AgenticX · 企业工作台</title>
+    <link rel="stylesheet" href="/assets/preview.css">
+    <script defer src="/assets/preview.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="frame bar-content">
+        <div class="brand"><img class="brand-logo" src="/assets/logo.svg" alt="DashScope AgenticX" width="160" height="40"><span class="brand-sub">企业工作台</span></div>
+        <div class="bar-links"><a href="/guided">企业引导试用 →</a><span class="badge">本地开发预览</span></div>
+      </div>
+    </header>
+    <main class="frame">
+      <section id="login" class="signin" aria-labelledby="login-title" hidden>
+        <div class="intro">
+          <p class="eyebrow">ENTERPRISE WORKSPACE</p>
+          <h1 id="login-title">在各自的租户里<br>跑一次 Agent。</h1>
+          <p>提交同一项订单对账任务，对比两个租户的证据、执行过程和验收结果。</p>
+          <div class="steps"><span>租户登录</span><span>Agent 执行</span><span>结果验收</span></div>
+        </div>
+        <div class="card login-card">
+          <h2>登录演示租户</h2>
+          <p class="muted">选择一个账号填入表单，再点击登录。</p>
+          <div class="accounts">
+            <button type="button" data-account="north-demo"><b>北区租户</b><span>north-demo</span></button>
+            <button type="button" data-account="south-demo"><b>南区租户</b><span>south-demo</span></button>
+          </div>
+          <form id="login-form" method="post" action="/api/login">
+            <label for="username">用户名</label>
+            <input id="username" name="username" autocomplete="username" maxlength="64" required>
+            <label for="password">演示密码</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+            <button class="primary" type="submit">登录工作台</button>
+            <p class="error" id="login-error" role="alert" hidden></p>
+          </form>
+          <p class="fine">两个账号的演示密码均为 <code>demo-only</code>。请勿输入真实凭据。</p>
+        </div>
+      </section>
+
+      <section id="workspace" aria-labelledby="workspace-title" hidden>
+        <div class="workspace-heading">
+          <div><p class="eyebrow">WORKSPACE / 本地预览</p><h1 id="workspace-title">任务工作台</h1></div>
+          <div class="identity"><b id="tenant"></b><code id="actor"></code><button id="logout" type="button">退出登录</button></div>
+        </div>
+        <div class="scenario card">
+          <div><p class="eyebrow">只读样板 · 01</p><h2>订单与收款对账</h2><p id="scenario-text" class="muted"></p></div>
+          <button class="primary" type="button" id="submit-run">执行 Agent</button>
+        </div>
+        <p class="error" id="workspace-error" role="alert" hidden></p>
+        <div class="run-grid">
+          <aside class="card history" aria-labelledby="history-title">
+            <h2 id="history-title">我的任务</h2>
+            <p class="muted" id="history-empty">还没有任务。</p>
+            <ul id="run-list"></ul>
+          </aside>
+          <section class="card result" aria-labelledby="result-title">
+            <div class="result-heading"><h2 id="result-title">运行详情</h2><span id="run-status" class="badge" hidden></span></div>
+            <p class="muted" id="detail-empty">执行 Agent 后，结果会出现在这里。</p>
+            <div id="detail" hidden>
+              <p class="fine" id="run-id"></p>
+              <div class="metrics" id="metrics" hidden>
+                <div><span>订单合计</span><strong id="ordered"></strong></div>
+                <div><span>收款合计</span><strong id="paid"></strong></div>
+                <div class="variance"><span>未对平金额</span><strong id="variance"></strong></div>
+              </div>
+              <p id="exceptions" class="muted" hidden></p>
+              <p id="acceptance" class="acceptance" hidden></p>
+              <h3>执行证据</h3>
+              <ol id="events" aria-label="工具调用记录"></ol>
+              <p class="fine" id="usage" hidden></p>
+            </div>
+          </section>
+        </div>
+      </section>
+      <footer>仅使用合成数据 · 离线确定性 Provider · 不调用外部模型、不写业务系统 · 重启清空任务</footer>
+    </main>
+  </body>
+</html>

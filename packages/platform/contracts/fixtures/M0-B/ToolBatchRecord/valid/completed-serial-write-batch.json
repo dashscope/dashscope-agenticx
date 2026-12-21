@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "contract_id": "ToolBatchRecord",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "run_id": "run-0002",
+  "step_id": "step-0002",
+  "batch_id": "batch-0004",
+  "assistant_message_ref": {"ref": "obj://messages/msg-0004", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "ordered_tool_call_ids": ["call-0006", "call-0007"],
+  "action_refs": ["act-0006", "act-0007"],
+  "arguments_digests": [
+    "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+    "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+  ],
+  "dispatch_mode": "serial",
+  "terminal_result_refs": [
+    {"ref": "obj://results/act-0006", "digest": "sha256:deadbeefcafebabe0123456789abcdefdeadbeefcafebabe0123456789abcdef"},
+    {"ref": "obj://results/act-0007", "digest": "sha256:11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff"}
+  ],
+  "pending_action_refs": [],
+  "last_model_checkpoint_ref": {"ref": "obj://checkpoints/run-0002-cp-0002", "digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"},
+  "state": "COMPLETED",
+  "revision": 5,
+  "fencing_token": 7
+}

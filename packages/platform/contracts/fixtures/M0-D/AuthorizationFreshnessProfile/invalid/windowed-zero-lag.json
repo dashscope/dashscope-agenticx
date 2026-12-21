@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "AuthorizationFreshnessProfile",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "freshness_profile_id": "freshprof-bad-02",
+  "revision": 1,
+  "authority_type": "source_acl",
+  "authority_ref": "acl://service-desk/ticket-acl",
+  "evidence_ref": "obj://auth-evidence/freshprof-bad-02/rev1",
+  "evidence_revision": 1,
+  "evidence_observed_at": "2026-12-15T08:00:00Z",
+  "evidence_valid_until": "2026-12-15T09:00:00Z",
+  "approval_stale_window_seconds": 1800,
+  "max_sync_lag_seconds": 0,
+  "instant_revocation": "windowed",
+  "source_enforcement_ref": null,
+  "on_authority_unreachable": "deny_new_actions",
+  "blocked_exit_code": "BLOCKED_BY_AUTH",
+  "reconciliation_identity_ref": "recon-id://t-1/minimal-state",
+  "reconciliation_minimal_only": true,
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-15T08:00:00Z"
+}

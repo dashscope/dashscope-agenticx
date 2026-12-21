@@ -119,6 +119,41 @@ auth          = false                # local, no key needed
 `config.toml` 中的 `base_url` > 匹配的 `[[providers]]` 条目 > 内置
 默认值。Fallback Provider 始终使用其自身声明的端点。
 
+## 过程路径记录（可选）
+
+在当前工作区用 `AGENTICX_RECORD_PATHS=1 agenticx` 启动，开启本地路径记录。
+默认关闭，也可在不启用事实记忆时独立使用。每个有路径事件的对话轮次结束
+后写一份 `.agenticx/procedural-paths/<run_id>.json`。记录按序保存动作类别、
+成功或失败、退出码、拦截、计划进度和已有验收检查信号，最多保留 256 个事件。
+用匿名 `series_id` 和 `turn_index` 可串起同一个 Agent 实例内的多个轮次。
+
+这是可供审核和提炼路径卡的候选记录，不是对话日志。它不保存提示词、模型
+内部推理、命令参数、文件路径、工具输出或旧授权。轮次结束不等于任务通过，
+记录不会自动转成已验证路径，不会注入模型或执行任何动作。
+
+### 验收后晋升与冻结版本
+
+由人工或独立验收器核对，在宿主准备工作区内的验收收据。不要让参测 Agent
+生成或管理收据。用当前版本的 Python 模块操作：
+
+```bash
+python -m dashscope_agenticx.path_library trace-digest <run_id>
+python -m dashscope_agenticx.path_library promote receipt.json
+python -m dashscope_agenticx.path_library freeze <card_revision_sha256>
+python -m dashscope_agenticx.path_library show <snapshot_sha256>
+```
+
+`trace-digest` 提供要验收的轨迹哈希，不是验收结果。收据包含版本 `schema_version: 1`、
+`verdict: "passed"`、`run_id`、`trace_sha256`、`verifier`、`evidence_id`、
+`card_id`、`scope`、`branch`，以及标签数组 `trigger`、`stop_if`、`verify` 和按序的
+动作起始事件编号 `step_starts`。例如 `trigger: ["deploy.not-found"]`；标签必须是
+小写 ASCII 标识，不写命令、真实 URL 或凭据。晋升只保留收据指明且实际成功的动作。
+
+`promote` 返回卡片修订哈希；`freeze` 显式固定各卡片分支的修订并返回快照哈希。
+不给 `freeze` 参数可建空快照。作品保存在当前工作区 `.agenticx/path-library/`，
+不会覆盖旧快照。哈希校验内容，不签名或鉴定验收者身份；隔离实验应由参测 Agent
+无权写入的宿主保管收据和路径库。目前没有自动检索或重放。
+
 ## 工作区文件一览
 
 | 文件 | 用途 |

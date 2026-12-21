@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:AuthorizationFreshnessProfile:1",
+  "title": "AuthorizationFreshnessProfile",
+  "description": "Per-IdP/source-ACL authorization freshness contract (readiness spec §8, business plugin spec §5.3.1). Declares the authority, the evidence window (revision/observed_at/valid_until), the approval staleness window and the declared sync lag. Instant revocation at the source commit point requires SOURCE-side enforcement (source_enforcement_ref proof); without that capability the profile must report a real window (max_sync_lag_seconds >= 1) and never claims zero delay. instant_revocation=unsupported means sensitive reads/retrieval/model-input are rejected, not downgraded. Evidence validity and staleness are re-checked at every dispatch, retrieval, old-history-into-model and recovery (T08/I09); a pinned platform epoch alone never proves current authorization. When the authority is unreachable: deny new actions, optionally manual review. Reconciliation uses a separately authorized MINIMAL ReconciliationService identity (state/receipt lookup by execution_ref only — never full bodies, never the original employee's full access, never admin); when that identity itself loses authorization the flow exits BLOCKED_BY_AUTH and goes manual. BLOCKED_BY_AUTH blocks the reconciliation flow only; it never erases the original Action.UNKNOWN. observed_at <= valid_until ordering is enforced by the issuing service (not expressible here).",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "AuthorizationFreshnessProfile"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "freshness_profile_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "authority_type": {"enum": ["idp", "source_acl"], "description": "One profile per authority; IdP and source-ACL authorities are governed separately."},
+    "authority_ref": {"type": "string", "minLength": 1, "description": "Reference to the IdP or source-ACL authority record."},
+    "evidence_ref": {"type": "string", "minLength": 1, "description": "Reference to the current authorization evidence record; never inline bodies or secrets."},
+    "evidence_revision": {"type": "integer", "minimum": 0},
+    "evidence_observed_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "evidence_valid_until": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp", "description": "Hard reuse bound; expiry forces re-verification and stale-window denial, never silent extension."},
+    "approval_stale_window_seconds": {"type": "integer", "minimum": 0, "description": "Approvals older than this window require re-verification of current approver authority before execution continues."},
+    "max_sync_lag_seconds": {"type": "integer", "minimum": 0, "description": "Declared worst-case staleness window for event/poll sync; must be >= 1 when instant_revocation is windowed (zero-delay claims require source enforcement)."},
+    "instant_revocation": {"enum": ["source_enforced", "windowed", "unsupported"], "description": "source_enforced: revocation effective at source commit point, proven by source_enforcement_ref. windowed: revocation visible only within max_sync_lag_seconds. unsupported: sensitive read/retrieval/model-input rejected with GapReport, never downgraded to 'read-only'."},
+    "source_enforcement_ref": {"type": ["string", "null"], "description": "Proof of source-side instant-revocation enforcement; required when instant_revocation is source_enforced."},
+    "on_authority_unreachable": {"enum": ["deny_new_actions", "deny_and_manual_review"], "description": "Fail closed on sync interruption/disconnect; manual review uses the minimal reconciliation identity."},
+    "blocked_exit_code": {"const": "BLOCKED_BY_AUTH", "description": "Structured blocking reason for the reconciliation flow when authorization (including the reconciliation identity's) is lost; never erases original Action.UNKNOWN and is not a waiting_approval state."},
+    "reconciliation_identity_ref": {"type": "string", "minLength": 1, "description": "Minimal ReconciliationService identity reference; separately authorized, state/receipt-only."},
+    "reconciliation_minimal_only": {"const": true, "description": "Structurally minimal: no full body access, no inheritance of the original employee's authorization, no admin account."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "freshness_profile_id", "revision", "authority_type", "authority_ref", "evidence_ref", "evidence_revision", "evidence_observed_at", "evidence_valid_until", "approval_stale_window_seconds", "max_sync_lag_seconds", "instant_revocation", "on_authority_unreachable", "blocked_exit_code", "reconciliation_identity_ref", "reconciliation_minimal_only", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"instant_revocation": {"const": "source_enforced"}}, "required": ["instant_revocation"]},
+      "then": {"required": ["source_enforcement_ref"], "properties": {"source_enforcement_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"instant_revocation": {"const": "windowed"}}, "required": ["instant_revocation"]},
+      "then": {"properties": {"max_sync_lag_seconds": {"type": "integer", "minimum": 1}}}
+    }
+  ]
+}

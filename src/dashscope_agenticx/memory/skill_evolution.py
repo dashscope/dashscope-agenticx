@@ -22,6 +22,11 @@ from dashscope_agenticx.config import WORKSPACE_DIR
 
 
 def _skills_dir() -> Path:
+    from dashscope_agenticx.workspace import bound_workspace_paths
+
+    bound = bound_workspace_paths()
+    if bound is not None:
+        return bound.skills_dir
     return WORKSPACE_DIR / "skills"
 
 

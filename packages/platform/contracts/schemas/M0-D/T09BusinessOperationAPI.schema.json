@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:T09BusinessOperationAPI:1",
+  "title": "T09BusinessOperationAPI",
+  "description": "CATALOG-style contract for the T09 reference business target (T09 scenario §5/§6/§7, M0 spec §8). Describes preview/apply/receipt_query/compensate operations: each declares method/path, request/response schema refs, identity/params, standardized payload canonicalization + sha256 digest, operation_id generator/domain/unique constraint, the OperationLedger reference DDL pointer and the business-tx ordering. This is NOT a target that only returns 200: every operation declares a non-empty errors list (http_status 400-599) using the common ErrorModel; apply MUST declare idempotency_conflict (same key different payload), operation_unknown (response lost -> UNKNOWN reconcile, never auto-replay) and version_conflict; compensate MUST declare compensation_conflict and is a NEW operation_id linked to original_operation_id (never deletes the original record/audit). Business OperationLedger and the business state change commit in the SAME supported business tx; the platform tx and the remote business DB are separate transaction domains and never claimed atomic across. receipt_query uses a separate minimal-authorization identity (BLOCKED_BY_AUTH exit), never guessable operation_id reads of others' results. reversibility=transaction_only means pre-commit rollback only, never post-commit undo; none/unknown never enters the reversible auto-write whitelist. Cross-field 'idempotency.domain == top-level idempotency_domain' and lock ordering are enforced by the reference adapter SQL, not expressible in JSON Schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "T09BusinessOperationAPI"},
+    "api_id": {"type": "string", "minLength": 1, "description": "Reference target API identity."},
+    "business_system": {"type": "string", "minLength": 1},
+    "idempotency_domain": {"type": "string", "minLength": 1, "description": "At least business system + tenant; recovery_generation is never folded in to make an original action a new operation."},
+    "payload_digest_algorithm": {"const": "sha256", "description": "Standardized payload digest algorithm; matches common ContentDigest (^sha256:[0-9a-f]{64}$)."},
+    "operation_ledger_ddl_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Pointer to the OperationLedger reference DDL (content ref + digest); Ledger commits in the same business tx as the state change."},
+    "business_tx_order": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "Ordered transaction domains: platform admission tx -> sender claim tx -> business tx (idempotency check + validation + state change + OperationLedger) -> platform receipt tx. Never one atomic tx across platform and remote business DB."},
+    "error_model": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel", "description": "Unified error envelope (common ErrorModel); retryable is never blanket-true for 5xx, safe retry conditions stated per error."},
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {"enum": ["preview", "apply", "receipt_query", "compensate"]},
+          "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
+          "path": {"type": "string", "pattern": "^/"},
+          "request_schema_ref": {"type": "string", "minLength": 1},
+          "response_schema_ref": {"type": "string", "minLength": 1},
+          "canonicalization": {"type": "string", "minLength": 1, "description": "Deterministic payload normalization rules before sha256 digest; same key different normalized payload conflicts."},
+          "normalized_payload_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"},
+          "identity": {
+            "type": "object",
+            "description": "Per-operation subject/service identity, resource/action, purpose, approval and separate capability (M0 spec §6).",
+            "properties": {
+              "subject_type": {"enum": ["delegated_user", "service_identity"]},
+              "resource": {"type": "string", "minLength": 1},
+              "action": {"type": "string", "minLength": 1},
+              "purpose": {"type": "string", "minLength": 1},
+              "requires_approval": {"type": "boolean"},
+              "separate_capability": {"type": ["string", "null"], "description": "Independent export/investigation/disposition capability when applicable; admin does not default to all."}
+            },
+            "required": ["subject_type", "resource", "action", "purpose", "requires_approval", "separate_capability"],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "type": {"type": "string", "minLength": 1},
+                "nullable": {"type": "boolean"}
+              },
+              "required": ["name", "type"],
+              "additionalProperties": false
+            }
+          },
+          "operation_id": {
+            "type": "object",
+            "description": "operation_id generator/domain/unique constraint. Stable across attempts of the same logical action; a deliberate new intent uses a new id.",
+            "properties": {
+              "generator": {"enum": ["caller", "business_service", "platform"]},
+              "domain": {"type": "string", "minLength": 1},
+              "unique_constraint": {"type": "string", "minLength": 1, "description": "Business unique key/lock enforcing one effect per operation_id within the domain."}
+            },
+            "required": ["generator", "domain", "unique_constraint"],
+            "additionalProperties": false
+          },
+          "idempotency": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/IdempotencyKey", "description": "Common IdempotencyKey contract: caller-generated key scoped to domain; same key different payload_digest conflicts, never silently dedups."},
+          "error_model": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ErrorModel", "description": "Standardized error envelope returned by this operation (common ErrorModel)."},
+          "errors": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Declared non-2xx errors; a target that only returns 200 is rejected. retry_condition states safe retry, never blanket retryable.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {"type": "string", "minLength": 1},
+                "http_status": {"type": "integer", "minimum": 400, "maximum": 599},
+                "retryable": {"type": "boolean"},
+                "retry_condition": {"type": "string", "minLength": 1}
+              },
+              "required": ["code", "http_status", "retryable", "retry_condition"],
+              "additionalProperties": false
+            }
+          },
+          "tx_ownership": {"enum": ["platform_tx", "sender_tx", "business_tx", "receipt_tx", "read_snapshot"], "description": "Which transaction domain this operation runs in; remote business DB is an independent domain."},
+          "reversibility": {"enum": ["conditional_compensation", "transaction_only", "none"], "description": "transaction_only = pre-commit rollback only; none/unknown never enters the reversible auto-write whitelist."},
+          "description": {"type": "string", "minLength": 1}
+        },
+        "required": ["kind", "method", "path", "request_schema_ref", "response_schema_ref", "canonicalization", "normalized_payload_digest", "identity", "params", "operation_id", "idempotency", "error_model", "errors", "tx_ownership", "reversibility", "description"],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {"properties": {"kind": {"const": "preview"}}, "required": ["kind"]},
+            "then": {"properties": {"method": {"const": "GET"}, "tx_ownership": {"const": "read_snapshot"}}}
+          },
+          {
+            "if": {"properties": {"kind": {"const": "receipt_query"}}, "required": ["kind"]},
+            "then": {"properties": {"method": {"const": "GET"}, "tx_ownership": {"const": "read_snapshot"}}}
+          },
+          {
+            "if": {"properties": {"kind": {"const": "apply"}}, "required": ["kind"]},
+            "then": {
+              "properties": {
+                "tx_ownership": {"const": "business_tx"},
+                "reversibility": {"enum": ["conditional_compensation", "transaction_only"]},
+                "errors": {
+                  "allOf": [
+                    {"contains": {"properties": {"code": {"const": "idempotency_conflict"}}, "required": ["code"]}},
+                    {"contains": {"properties": {"code": {"const": "operation_unknown"}}, "required": ["code"]}},
+                    {"contains": {"properties": {"code": {"const": "version_conflict"}}, "required": ["code"]}}
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {"properties": {"kind": {"const": "compensate"}}, "required": ["kind"]},
+            "then": {
+              "properties": {
+                "tx_ownership": {"const": "business_tx"},
+                "reversibility": {"const": "conditional_compensation"},
+                "params": {"contains": {"properties": {"name": {"const": "original_operation_id"}}, "required": ["name"]}},
+                "errors": {"allOf": [{"contains": {"properties": {"code": {"const": "compensation_conflict"}}, "required": ["code"]}}, {"contains": {"properties": {"code": {"const": "irreversible_side_effect"}}, "required": ["code"]}}]}
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "required": ["schema_version", "contract_id", "api_id", "business_system", "idempotency_domain", "payload_digest_algorithm", "operation_ledger_ddl_ref", "business_tx_order", "error_model", "operations"],
+  "additionalProperties": false
+}

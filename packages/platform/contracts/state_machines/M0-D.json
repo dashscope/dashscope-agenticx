@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskRunStateMachine",
+  "batch": "M0-D",
+  "plan_ref": "md/agenticx-1.1.0-m0-contract-delivery-and-coding-readiness-spec.md#3",
+  "entities": {
+    "Approval": {
+      "states": {
+        "REQUESTED": {"terminal": false, "description": "Approval requested; no send right."},
+        "APPROVED": {"terminal": false, "description": "Authoritative approval fact; may still be revoked before send."},
+        "DENIED": {"terminal": true, "description": "Denied; action never dispatches."},
+        "REVOKED": {"terminal": true, "description": "Revoked after approval; no new claims; already-claimed unsent enters reconciliation."},
+        "EXPIRED": {"terminal": true, "description": "Stale window elapsed; re-approval required."}
+      },
+      "transitions": [
+        {"from": "REQUESTED", "to": "APPROVED", "trigger": "approver_decision", "actor": "human-approver", "preconditions": ["separation_of_duties", "within_stale_window"], "cas": "approval_revision", "tx_writes": ["Approval", "Outbox:wakeup"], "side_effects": [], "recovery": "idempotent per approval_ref+revision"},
+        {"from": "REQUESTED", "to": "DENIED", "trigger": "approver_decision", "actor": "human-approver", "preconditions": ["separation_of_duties"], "cas": "approval_revision", "tx_writes": ["Approval", "ToolAction:DENIED"], "side_effects": [], "recovery": "terminal"},
+        {"from": "APPROVED", "to": "REVOKED", "trigger": "revocation", "actor": "policy-authority", "preconditions": ["revocation_epoch_increment"], "cas": "approval_revision", "tx_writes": ["Approval", "Outbox:revoke"], "side_effects": [], "recovery": "claimed-unsent enters reconciliation, never assumed cancelled"},
+        {"from": "REQUESTED", "to": "EXPIRED", "trigger": "stale_window_elapsed", "actor": "system", "preconditions": ["valid_until_passed"], "cas": "approval_revision", "tx_writes": ["Approval"], "side_effects": [], "recovery": "re-approval required"}
+      ],
+      "forbidden": [
+        {"from": "DENIED", "to": "APPROVED", "reason": "terminal denial cannot be silently reversed; new approval request required"},
+        {"from": "REVOKED", "to": "APPROVED", "reason": "revocation is terminal for this approval_ref"}
+      ]
+    },
+    "Reservation": {
+      "states": {
+        "REQUESTED": {"terminal": false},
+        "HELD": {"terminal": false},
+        "COMMITTED": {"terminal": true, "description": "Consumed against a committed DispatchClaim."},
+        "RELEASED": {"terminal": true},
+        "EXPIRED": {"terminal": true}
+      },
+      "transitions": [
+        {"from": "REQUESTED", "to": "HELD", "trigger": "admission_grant", "actor": "budget-authority", "preconditions": ["quota_available", "fencing_current"], "cas": "reservation_revision", "tx_writes": ["Reservation"], "side_effects": [], "recovery": "hold idempotent per reservation_ref"},
+        {"from": "HELD", "to": "COMMITTED", "trigger": "claim_commit", "actor": "trusted-sender", "preconditions": ["claim_ref_present", "action_ref_present"], "cas": "reservation_revision", "tx_writes": ["Reservation", "DispatchClaim"], "side_effects": [], "recovery": "commit once per claim"},
+        {"from": "HELD", "to": "RELEASED", "trigger": "release", "actor": "trusted-app-service", "preconditions": ["release_reason_present"], "cas": "reservation_revision", "tx_writes": ["Reservation"], "side_effects": [], "recovery": "terminal"},
+        {"from": "HELD", "to": "EXPIRED", "trigger": "expiry", "actor": "system", "preconditions": ["expires_at_passed"], "cas": "reservation_revision", "tx_writes": ["Reservation"], "side_effects": [], "recovery": "terminal; re-reserve required"}
+      ],
+      "forbidden": [
+        {"from": "COMMITTED", "to": "HELD", "reason": "consumed reservation cannot be un-committed"},
+        {"from": "REQUESTED", "to": "COMMITTED", "reason": "must hold before commit"}
+      ]
+    },
+    "BusinessOperation": {
+      "states": {
+        "PREVIEWED": {"terminal": false},
+        "APPLIED": {"terminal": false, "description": "Remote business write sent; receipt pending."},
+        "RECEIPT_CONFIRMED": {"terminal": false, "description": "Receipt verified; may spawn a new authorized compensation action."},
+        "UNKNOWN": {"terminal": false, "description": "Post-send uncertainty; reconcile, never auto-replay."},
+        "COMPENSATED": {"terminal": true},
+        "FAILED": {"terminal": true, "description": "Definite failure before send (invalid_args/backend_failed)."}
+      },
+      "transitions": [
+        {"from": "PREVIEWED", "to": "APPLIED", "trigger": "apply_send", "actor": "trusted-sender", "preconditions": ["operation_id_unique", "idempotency_key_committed", "dispatch_claim_committed"], "cas": "operation_ledger_revision", "tx_writes": ["OperationLedger", "DispatchClaim"], "side_effects": ["remote_business_write"], "recovery": "same key re-query, never blind re-apply"},
+        {"from": "APPLIED", "to": "RECEIPT_CONFIRMED", "trigger": "receipt", "actor": "remote-business", "preconditions": ["receipt_digest_verified"], "cas": "operation_ledger_revision", "tx_writes": ["OperationLedger", "ToolAction:SUCCEEDED"], "side_effects": [], "recovery": "receipt idempotent per operation_id"},
+        {"from": "APPLIED", "to": "UNKNOWN", "trigger": "response_lost", "actor": "system", "preconditions": ["post_send"], "cas": "operation_ledger_revision", "tx_writes": ["OperationLedger", "Outbox:reconcile"], "side_effects": [], "recovery": "trusted receipt-query/lookup_by_idempotency_key; no auto-replay"},
+        {"from": "UNKNOWN", "to": "RECEIPT_CONFIRMED", "trigger": "reconciliation_found", "actor": "reconciliation-service", "preconditions": ["authoritative_receipt"], "cas": "operation_ledger_revision", "tx_writes": ["OperationLedger"], "side_effects": [], "recovery": "manual or trusted query only"},
+        {"from": "RECEIPT_CONFIRMED", "to": "COMPENSATED", "trigger": "compensate", "actor": "trusted-sender", "preconditions": ["new_authorization", "compensation_conflict_checked", "reversible"], "cas": "operation_ledger_revision", "tx_writes": ["OperationLedger", "ToolAction:new"], "side_effects": ["remote_compensation"], "recovery": "compensation is a new authorized action, never rewinds original"},
+        {"from": "PREVIEWED", "to": "FAILED", "trigger": "invalid_args", "actor": "gateway", "preconditions": ["before_send"], "cas": "operation_ledger_revision", "tx_writes": ["OperationLedger", "ToolAction:FAILED"], "side_effects": [], "recovery": "no business body called"}
+      ],
+      "forbidden": [
+        {"from": "UNKNOWN", "to": "APPLIED", "reason": "UNKNOWN never auto-replays the write"},
+        {"from": "COMPENSATED", "to": "APPLIED", "reason": "compensation does not rewind the original operation"}
+      ]
+    },
+    "SecurityEventCase": {
+      "states": {
+        "OPEN": {"terminal": false},
+        "TRIAGED": {"terminal": false},
+        "CONTAINED": {"terminal": false, "description": "Containment action executed."},
+        "RESOLVED": {"terminal": true},
+        "DISMISSED": {"terminal": true},
+        "ACTION_FAILED": {"terminal": false, "description": "Containment action failed; responsible actor + reason recorded."}
+      },
+      "transitions": [
+        {"from": "OPEN", "to": "TRIAGED", "trigger": "triage", "actor": "security-operator", "preconditions": ["classification_assigned", "inspector_not_fact_authority"], "cas": "case_revision", "tx_writes": ["SecurityEventCase"], "side_effects": [], "recovery": "idempotent per case_ref"},
+        {"from": "TRIAGED", "to": "CONTAINED", "trigger": "containment_executed", "actor": "security-operator", "preconditions": ["disposition_capability", "executed_true"], "cas": "case_revision", "tx_writes": ["SecurityEventCase", "Audit"], "side_effects": ["containment_action"], "recovery": "action receipt verified"},
+        {"from": "TRIAGED", "to": "ACTION_FAILED", "trigger": "containment_failed", "actor": "system", "preconditions": ["reason_present", "responsible_actor_present", "executed_false"], "cas": "case_revision", "tx_writes": ["SecurityEventCase"], "side_effects": [], "recovery": "manual exit; no auto-release"},
+        {"from": "CONTAINED", "to": "RESOLVED", "trigger": "resolution", "actor": "security-operator", "preconditions": ["evidence_refs_present"], "cas": "case_revision", "tx_writes": ["SecurityEventCase"], "side_effects": [], "recovery": "terminal"},
+        {"from": "OPEN", "to": "DISMISSED", "trigger": "dismiss", "actor": "security-operator", "preconditions": ["reason_present"], "cas": "case_revision", "tx_writes": ["SecurityEventCase"], "side_effects": [], "recovery": "terminal"}
+      ],
+      "forbidden": [
+        {"from": "RESOLVED", "to": "OPEN", "reason": "terminal resolution cannot reopen silently"},
+        {"from": "ACTION_FAILED", "to": "CONTAINED", "reason": "failed containment must be re-executed with evidence, not assumed contained"}
+      ]
+    },
+    "RecoveryAuthority": {
+      "states": {
+        "RECOVERY_LOCKED": {"terminal": false, "description": "Platform DB rolled back; scheduling closed."},
+        "INVENTORY_IN_PROGRESS": {"terminal": false},
+        "RESYNC_IN_PROGRESS": {"terminal": false},
+        "NORMAL": {"terminal": false, "description": "Admin signed out; scheduling open."},
+        "RECOVERY_FAILED": {"terminal": true}
+      },
+      "transitions": [
+        {"from": "RECOVERY_LOCKED", "to": "INVENTORY_IN_PROGRESS", "trigger": "startup_generation_check", "actor": "recovery-authority", "preconditions": ["independent_generation_verified", "original_operation_inventory"], "cas": "recovery_generation", "tx_writes": ["RecoveryManifest"], "side_effects": [], "recovery": "no auto cross-domain resume"},
+        {"from": "INVENTORY_IN_PROGRESS", "to": "RESYNC_IN_PROGRESS", "trigger": "inventory_complete", "actor": "recovery-authority", "preconditions": ["external_receipt_gaps_recorded"], "cas": "recovery_generation", "tx_writes": ["RecoveryManifest"], "side_effects": [], "recovery": "missing original operation -> BLOCKED_BY_AUTH/manual"},
+        {"from": "RESYNC_IN_PROGRESS", "to": "NORMAL", "trigger": "admin_signout", "actor": "human-admin", "preconditions": ["authorization_reconciled", "budget_reconciled", "scheduling_open"], "cas": "recovery_generation", "tx_writes": ["RecoveryManifest", "Audit"], "side_effects": [], "recovery": "admin sign-out required"},
+        {"from": "RECOVERY_LOCKED", "to": "RECOVERY_FAILED", "trigger": "unrecoverable_gap", "actor": "recovery-authority", "preconditions": ["gap_report_present"], "cas": "recovery_generation", "tx_writes": ["RecoveryManifest"], "side_effects": [], "recovery": "manual exit"}
+      ],
+      "forbidden": [
+        {"from": "RECOVERY_LOCKED", "to": "NORMAL", "reason": "must inventory/re-sync and obtain admin sign-out; never auto-open scheduling"}
+      ]
+    }
+  },
+  "cross_layer_map": [
+    {"from": "Approval:APPROVED", "to": "SuspensionRecord:WAKE_PENDING", "rule": "approval fact committed before wait registration merges wakeup in the same tx (F3)"},
+    {"from": "Reservation:COMMITTED", "to": "DispatchClaim:CLAIMED", "rule": "reservation commit and claim commit are separate short transactions; claim re-verifies reservation"},
+    {"from": "BusinessOperation:UNKNOWN", "to": "ToolAction:UNKNOWN", "rule": "post-send uncertainty maps to ToolAction UNKNOWN; reconciliation only, never auto-replay"},
+    {"from": "BusinessOperation:COMPENSATED", "to": "ToolAction:new", "rule": "compensation is a new authorized action; original audit facts preserved"},
+    {"from": "SecurityEventCase:CONTAINED", "to": "Run:WAITING_EXTERNAL", "rule": "containment may suspend affected runs; inspector is not an authorization authority"},
+    {"from": "RecoveryAuthority:RECOVERY_LOCKED", "to": "Run:NEEDS_RECONCILIATION", "rule": "rolled-back platform DB locks scheduling; runs enter reconciliation, not auto-resume"}
+  ],
+  "failure_windows": [
+    {"window": "approval_decision_before_wait_registration", "boundary": "F3 wakeup merge", "durable_facts": ["Approval", "SuspensionRecord"], "recoverer": "control-host", "resend_key": "approval_ref+revision", "verify_nodes": ["M0-C", "M4-B"]},
+    {"window": "reservation_hold_before_claim", "boundary": "budget admission vs send linearization", "durable_facts": ["Reservation", "DispatchClaim"], "recoverer": "trusted-sender", "resend_key": "reservation_ref", "verify_nodes": ["M3-A", "M4-B"]},
+    {"window": "business_send_before_receipt", "boundary": "post-send UNKNOWN", "durable_facts": ["OperationLedger", "DispatchClaim", "NoSendProof"], "recoverer": "reconciliation-service", "resend_key": "operation_id/idempotency_key", "verify_nodes": ["M0-D", "M3-A", "M4-B"]},
+    {"window": "receipt_before_db_commit", "boundary": "receipt idempotency", "durable_facts": ["OperationLedger"], "recoverer": "trusted-app-service", "resend_key": "operation_id", "verify_nodes": ["M4-B"]},
+    {"window": "containment_action_before_confirmation", "boundary": "security action failure", "durable_facts": ["SecurityEventCase", "Audit"], "recoverer": "security-operator", "resend_key": "case_ref+revision", "verify_nodes": ["M5-B", "M8"]},
+    {"window": "platform_db_rollback_business_db_intact", "boundary": "RECOVERY_LOCKED independent generation", "durable_facts": ["RecoveryManifest", "RecoveryGeneration"], "recoverer": "recovery-authority", "resend_key": "none (no auto cross-domain resume)", "verify_nodes": ["M9"]}
+  ]
+}

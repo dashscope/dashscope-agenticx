@@ -1,9 +1,9 @@
-# AgenticX 1.0 User Guide
+# AgenticX 1.1 User Guide
 
 [English](user-guide.md) | [中文](user-guide_zh.md) | [README](README.md)
 
 This document contains the detailed configuration, command, tool, and Runtime
-reference moved out of the README. It describes DashScope AgenticX `1.0.2`.
+reference moved out of the README. It describes DashScope AgenticX `1.1.0`.
 Start with the
 [quick start](README.md#quick-start), and review [security](SECURITY.md)
 and [migration](migration-to-1.0.md) before installing extensions. Historical

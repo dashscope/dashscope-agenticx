@@ -47,11 +47,21 @@ def validate_path(path: str) -> str:
     """Resolve and validate a filesystem path.
 
     Returns the expanded path. Raises ValueError for sensitive paths.
+    When an explicit workspace is bound (M1), relative paths resolve against
+    its execution tool root and an absolute path is returned; the unbound
+    legacy behavior (return the expanded path as given) is unchanged.
     """
     path = os.path.expanduser(path)
-    # realpath resolves symlinks, so a symlink inside the workspace that
-    # points at a sensitive dir (e.g. ~/.ssh) is still caught.
-    abs_path = os.path.realpath(path)
+    from dashscope_agenticx.workspace import bound_workspace_paths
+
+    bound = bound_workspace_paths()
+    relative_to_root = bound is not None and not os.path.isabs(path)
+    if relative_to_root:
+        abs_path = os.path.realpath(os.path.join(str(bound.tool_root), path))
+    else:
+        # realpath resolves symlinks, so a symlink inside the workspace that
+        # points at a sensitive dir (e.g. ~/.ssh) is still caught.
+        abs_path = os.path.realpath(path)
     parts = set(os.path.normpath(abs_path).split(os.sep))
     hit = parts & SENSITIVE_NAMES
     if hit:
@@ -59,6 +69,8 @@ def validate_path(path: str) -> str:
             f"Path '{path}' contains sensitive component {hit}, "
             "operation denied (safety guard)",
         )
+    if relative_to_root:
+        return abs_path
     return path
 
 
@@ -96,27 +108,74 @@ def _temp_write_roots() -> tuple[str, ...]:
     return tuple(roots)
 
 
-def validate_write_path(path: str) -> str:
-    """Validate a path for write operations (stricter than read).
+def _writable_roots() -> tuple[tuple[str, ...], str]:
+    from dashscope_agenticx.workspace import (
+        bound_workspace_paths,
+        effective_tool_root,
+    )
 
-    In addition to sensitive-path blocking, confines writes to the working
-    directory and the system temp dir.
-    """
-    path = validate_path(path)
+    bound = bound_workspace_paths()
+    if bound is not None:
+        return (
+            (
+                os.path.realpath(effective_tool_root()),
+                os.path.realpath(str(bound.temp_dir)),
+            ),
+            "the bound workspace and its private temp dir",
+        )
+    return (
+        (os.path.realpath(effective_tool_root()),) + _temp_write_roots(),
+        "the working directory and the system temp dir",
+    )
+
+
+def _require_inside_writable_roots(path: str, label: str) -> None:
     # Resolve both sides with realpath: abspath doesn't follow symlinks, so
     # a symlink inside cwd pointing outside would otherwise pass the check.
     abs_path = os.path.realpath(path)
-    roots = (os.path.realpath("."),) + _temp_write_roots()
+    roots, allowed = _writable_roots()
     inside = any(
         abs_path == root or abs_path.startswith(root + os.sep)
         for root in roots
     )
-    if inside:
+    if not inside:
+        raise ValueError(
+            f"{label} '{path}' is outside the writable roots: {allowed} "
+            "(path traversal guard)",
+        )
+
+
+def validate_write_path(path: str) -> str:
+    """Validate a path for write operations (stricter than read).
+
+    In addition to sensitive-path blocking, confines writes to the working
+    directory and the system temp dir. An explicitly bound run context is
+    stricter: only its own tool root and private temp dir, never the shared
+    system temp dir — another context's workspace may live there.
+    """
+    path = validate_path(path)
+    _require_inside_writable_roots(path, "Write path")
+    return path
+
+
+def validate_mutation_path(path: str) -> str:
+    """Validate a path that an operation deletes or moves away.
+
+    Deleting and moving a source are not writes to a destination: the
+    unbound CLI keeps them prompt-behind and sensitive-path guarded, as
+    ``run_command`` reaches just as far without a path guard at all. An
+    explicitly bound run context is different — it must not remove or
+    relocate anything outside its own workspace, including another
+    context's workspace in the shared system temp dir — so it gets the
+    same confinement as a write.
+    """
+    from dashscope_agenticx.workspace import bound_workspace_paths
+
+    path = validate_path(path)
+    if bound_workspace_paths() is None:
         return path
-    raise ValueError(
-        f"Write path '{path}' is outside the writable roots: the working "
-        "directory and the system temp dir (path traversal guard)",
-    )
+    _require_inside_writable_roots(path, "Mutation path")
+    return path
 
 
 def atomic_write_text(path: Path, text: str, encoding: str = "utf-8") -> None:

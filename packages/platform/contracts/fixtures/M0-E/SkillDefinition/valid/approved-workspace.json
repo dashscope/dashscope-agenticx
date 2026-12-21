@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "contract_id": "SkillDefinition",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "skill_id": "skill-0002",
+  "skill_version": "2.2.0",
+  "skill_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+  "artifact_ref": {"ref": "obj://artifacts/skill-0002-2.2.0", "digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
+  "inputs_ref": {"ref": "obj://schemas/skill-0002-inputs"},
+  "outputs_ref": {"ref": "obj://schemas/skill-0002-outputs"},
+  "method_ref": {"ref": "obj://methods/skill-0002-2.2.0"},
+  "applicability": "Approved workspace invoice reconciliation, curated from generated baseline.",
+  "stop_conditions": ["Stop on ledger version conflict."],
+  "tool_dependencies": ["tool://finance/read_invoice"],
+  "connection_dependencies": ["conn://finance/read"],
+  "skill_dependencies": [
+    {"skill_id": "skill-0001", "skill_version": "1.0.0", "skill_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+  ],
+  "acceptance_ref": {"ref": "obj://acceptance/skill-0002-2.2.0"},
+  "owner": {"actor_id": "user-3", "actor_type": "human", "execution_identity": null},
+  "sharing_scope": "WORKSPACE",
+  "provenance": {"source": "manual_curated", "source_ref": "skill://skill-0002/2.1.0", "human_diff_ref": "diff://curated/skill-0002-2.2.0"},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "status": "APPROVED"
+}

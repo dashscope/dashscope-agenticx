@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:LearningPolicy:1",
+  "title": "LearningPolicy",
+  "description": "Authorized learning policy governing what may become a Candidate (development plan §4.7; skills spec §5.2/§5.2.1/§6.2/§7). This policy CONFIGURES admission; the per-trigger admission decision itself is single-sourced in LearningTrigger (M0-E) and the task-kind vocabulary is single-sourced in M0-B TaskKind — allowed_task_kinds items $ref urn:agenticx:contract:M0-B:TaskKind:1#/properties/kind and no second kind list is declared here. Rules: (1) learning runs on an INDEPENDENT, LOW-priority queue with purpose-specific metering (budget is a learning BudgetRef, never the business task quota); it never fills foreground workers, never pre-empts a business run, and is throttled by max_jobs/cooldown_seconds/min_trigger_interval_seconds/time_limit_ms; priority=NORMAL is only for an explicitly authorized manual curation batch, continuous auto-learning is always LOW; (2) continuous candidate generation NEVER auto-modifies production versions or model weights — every output is a Candidate (M0-E) that must pass validation and an authenticated review before a new version pointer is published; (3) enabled=false disables all auto triggers (empty triggers/allowed_task_kinds/allowed_candidate_types/allowed_sources, expressed below) while manual curation still needs its own authorization; (4) source_origin_policy=ROOT_BUSINESS_ONLY admits only root business tasks (aligned with LearningTrigger AUTO_ALLOWED); AUTHORIZED_CORRECTION additionally admits authenticated user corrections; MANUAL_ANY admits human-selected sources only through the separate REQUIRES_AUTHORIZATION path and never relaxes the auto rule for child runs or non-business kinds; (5) min_evidence=BUSINESS_CONTENT_REQUIRED requires allowed_content_level=AUTHORIZED_CONTENT plus ExecutionDataPolicy (M0-B) learning_opt_in/read grants — METADATA_OK never reads bodies; (6) allowed_models bound which models may propose/validate content, validation_policy_ref points at the frozen independent evaluation policy, and review_owner is the accountable authenticated reviewer; (7) publication_scope (PRIVATE/WORKSPACE/TENANT) and export_policy (NONE/AUTHORIZED_ONLY) bound propagation — a candidate is never published wider than its authorization, and export requires an explicit authorization record; (8) source_snapshot_dedup_key is the deterministic template binding scope + frozen source snapshot digest + base skill digest + policy revision + candidate_type, matching LearningTrigger.dedup_key so re-delivery is idempotent; (9) retention_days bounds learning-material retention and never extends ExecutionDataPolicy TTLs. Cross-field checks not expressible in JSON Schema (SQL/service-enforced): revision is monotonic and CAS-verified, created_at <= updated_at, allowed_sources/allowed_event_kinds/triggers must resolve inside scope, and time_limit_ms <= the learning window budget.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "LearningPolicy"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope", "description": "Deployment/tenant/workspace this policy governs; learning never crosses it."},
+    "policy_id": {"type": "string", "minLength": 1},
+    "enabled": {"type": "boolean", "description": "Master switch for AUTO triggers. False disables automatic admission entirely; it does not grant manual curation any permission."},
+    "allowed_sources": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Allow-list of trusted source namespaces/origin record refs eligible for learning; empty admits nothing."},
+    "allowed_content_level": {"enum": ["METADATA", "AUTHORIZED_CONTENT"], "description": "METADATA=identifiers/digests/metadata only, no bodies; AUTHORIZED_CONTENT=frozen business content under an explicit authorization plus ExecutionDataPolicy grants. Never a DIAGNOSTIC/inspector backdoor."},
+    "learning_scope": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"}, {"type": "string", "minLength": 1}], "description": "Where learned artifacts may live: an explicit Scope, or a workspace/tenant selector string resolved against the caller's authorization. Never wider than scope."},
+    "allowed_task_kinds": {"type": "array", "items": {"$ref": "urn:agenticx:contract:M0-B:TaskKind:1#/properties/kind"}, "uniqueItems": true, "description": "Task kinds eligible as learning sources; items reference the FROZEN M0-B TaskKind enum (single source of truth). Only root business tasks are auto-admitted; other kinds require the manual authorization path."},
+    "allowed_event_kinds": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Terminal/audit event kinds that may raise a trigger (e.g. task.terminal, oracle.verified, user.correction). Non-terminal or model-claimed events are not admissible evidence."},
+    "source_origin_policy": {"enum": ["ROOT_BUSINESS_ONLY", "AUTHORIZED_CORRECTION", "MANUAL_ANY"], "description": "ROOT_BUSINESS_ONLY=root business tasks only; AUTHORIZED_CORRECTION=also authenticated user corrections; MANUAL_ANY=human-selected sources via the separate REQUIRES_AUTHORIZATION path (never relaxes auto admission for child runs or non-business kinds)."},
+    "allowed_candidate_types": {"type": "array", "items": {"enum": ["SKILL", "MEMORY", "EXPERT_CONFIG"]}, "uniqueItems": true, "description": "Artifact classes this policy may propose; matches Candidate.candidate_type and LearningTrigger.candidate_type. No value permits auto-publication."},
+    "triggers": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Registered LearningTrigger refs/rules admitted by this policy revision; empty when enabled=false."},
+    "min_evidence": {"enum": ["METADATA_OK", "BUSINESS_CONTENT_REQUIRED"], "description": "METADATA_OK=metadata evidence suffices for a proposal; BUSINESS_CONTENT_REQUIRED=frozen Oracle-verified business content is mandatory, which forces allowed_content_level=AUTHORIZED_CONTENT."},
+    "dedup_policy": {"enum": ["FINGERPRINT", "SOURCE_REVISION"], "description": "FINGERPRINT=collapse identical content digests; SOURCE_REVISION=collapse by (source_ref, source_revision) so re-delivered sources never create duplicate candidates."},
+    "max_jobs": {"type": "integer", "minimum": 1, "description": "Concurrency cap on the independent learning queue; foreground business workers are never consumed by learning."},
+    "budget": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/BudgetRef", "description": "Independent purpose-metered learning quota/reservation; admission control, not a vendor billing cap, and never the business task budget."},
+    "time_limit_ms": {"type": "integer", "minimum": 0, "description": "Wall-clock bound per learning job; on timeout the job is cancelled and metered, never retried into the foreground."},
+    "priority": {"enum": ["LOW", "NORMAL"], "description": "LOW=independent background queue (mandatory for continuous auto-learning); NORMAL=only an explicitly authorized manual curation batch, still on the independent queue."},
+    "retention_days": {"type": "integer", "minimum": 0, "description": "Retention bound for learning material/candidates; 0 means no retention beyond immediate use. Never extends ExecutionDataPolicy TTLs."},
+    "cooldown_seconds": {"type": "integer", "minimum": 0, "description": "Quiet period after a terminal snapshot before a new trigger may fire."},
+    "min_trigger_interval_seconds": {"type": "integer", "minimum": 0, "description": "Minimum spacing between admitted triggers for the same scope/source lineage."},
+    "source_snapshot_dedup_key": {"type": "string", "minLength": 1, "description": "Deterministic dedup template binding scope + frozen source snapshot digest + base skill digest + policy revision + candidate_type; must match LearningTrigger.dedup_key construction."},
+    "allowed_models": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Models permitted to propose/validate learning content; empty means no model may generate candidates."},
+    "validation_policy_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Frozen independent validation/evaluation policy (test sets, gates, expert_evaluation configuration) applied before review."},
+    "review_owner": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef", "description": "Accountable authenticated reviewer/owner for candidates produced under this policy; a model is never the reviewer."},
+    "publication_scope": {"enum": ["PRIVATE", "WORKSPACE", "TENANT"], "description": "Widest visibility a published artifact may reach; never wider than the authorization, and never cross-deployment."},
+    "export_policy": {"enum": ["NONE", "AUTHORIZED_ONLY"], "description": "NONE=no export of learned artifacts/material; AUTHORIZED_ONLY=export only with an explicit authorization record and audit."},
+    "revision": {"type": "integer", "minimum": 0, "description": "Monotonic policy revision pinned by LearningTrigger.learning_policy_revision; CAS-verified on update."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "policy_id", "enabled", "allowed_sources", "allowed_content_level", "learning_scope", "allowed_task_kinds", "allowed_event_kinds", "source_origin_policy", "allowed_candidate_types", "triggers", "min_evidence", "dedup_policy", "max_jobs", "budget", "time_limit_ms", "priority", "retention_days", "cooldown_seconds", "min_trigger_interval_seconds", "source_snapshot_dedup_key", "allowed_models", "validation_policy_ref", "review_owner", "publication_scope", "export_policy", "revision", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"enabled": {"const": false}}, "required": ["enabled"]},
+      "then": {"properties": {"triggers": {"maxItems": 0}, "allowed_task_kinds": {"maxItems": 0}, "allowed_candidate_types": {"maxItems": 0}, "allowed_sources": {"maxItems": 0}}, "description": "enabled=false disables every auto trigger and admits no source/kind/candidate type."}
+    },
+    {
+      "if": {"properties": {"source_origin_policy": {"const": "ROOT_BUSINESS_ONLY"}}, "required": ["source_origin_policy"]},
+      "then": {"properties": {"allowed_task_kinds": {"maxItems": 1, "items": {"const": "business"}}}, "description": "ROOT_BUSINESS_ONLY admits exactly the root business kind; the kind vocabulary stays single-sourced in M0-B TaskKind."}
+    },
+    {
+      "if": {"properties": {"min_evidence": {"const": "BUSINESS_CONTENT_REQUIRED"}}, "required": ["min_evidence"]},
+      "then": {"properties": {"allowed_content_level": {"const": "AUTHORIZED_CONTENT"}}, "description": "Requiring business content evidence forces the authorized content level; metadata-only can never satisfy it."}
+    },
+    {
+      "if": {"properties": {"enabled": {"const": true}, "source_origin_policy": {"const": "ROOT_BUSINESS_ONLY"}}, "required": ["enabled", "source_origin_policy"]},
+      "then": {"properties": {"priority": {"const": "LOW"}}, "description": "Continuous auto-learning from root business tasks always runs LOW on the independent queue; NORMAL is reserved for authorized manual batches."}
+    }
+  ]
+}

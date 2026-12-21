@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:ModelBinding:1",
+  "title": "ModelBinding",
+  "description": "Binding of a model endpoint to the platform ModelGateway (security spec §4.1, plan T04/T07/§13.1). Every platform model construction/dispatch goes through the controlled factory and ModelGateway; sandbox direct provider connections and fallback to a default local client are forbidden. region/retention claims require verifiable configuration/service-terms evidence (terms_evidence_ref) — writing a field alone never proves enterprise compliance, and 'inside Alibaba Cloud' is not the same customer data boundary. allowed_classifications/allowed_purposes reuse the frozen DataEnvelope classification and TaskKind kind enums; content outside the matrix is denied before it enters the model (DataBoundaryGuard), never sent-then-filtered. A reservation is admission control, not an absolute vendor billing cap; calls without producer attribution, reservation or authorization are rejected. pinned_deployment pins a concrete deployment artifact; mutable_contract accepts remote implementation drift under a revalidation profile — a local Schema snapshot is never proof of fixed remote behavior. Missing declared capabilities reject the call (capability_reject); there is no silent downgrade and no read-only downgrade for missing data policy.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ModelBinding"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "binding_id": {"type": "string", "minLength": 1},
+    "model_ref": {"type": "string", "minLength": 1, "description": "Logical model endpoint reference (e.g. dashscope://qwen-max); only authorized egress endpoints may receive prompts/tool results/history."},
+    "model_version": {"type": "string", "minLength": 1},
+    "version_policy": {"enum": ["pinned_deployment", "mutable_contract"], "description": "pinned_deployment: concrete deployment pinned by pinned_deployment_ref. mutable_contract: remote implementation may change under mutable_contract_profile_ref revalidation; local schema snapshots are never conflated with remote behavior."},
+    "pinned_deployment_ref": {"type": ["string", "null"], "description": "Pinned deployment artifact/config reference; required non-null for pinned_deployment."},
+    "mutable_contract_profile_ref": {"type": ["string", "null"], "description": "Remote version/revalidation support profile (plan T04/T07, scenario 52); required non-null for mutable_contract."},
+    "model_gateway_ref": {"type": "string", "minLength": 1, "description": "ModelGateway binding; the only dispatch path. No sandbox direct connection, no native provider bypass."},
+    "gateway_audience": {"const": "model-gateway", "description": "Grants/calls for this binding are only valid at the model gateway."},
+    "producer_ref": {"type": "string", "minLength": 1, "description": "ProducerManifest producer_id responsible for usage/metering attribution; every new producer updates the same versioned manifest before enablement."},
+    "budget": {
+      "allOf": [
+        {"$ref": "urn:agenticx:contract:common:core:1#/$defs/BudgetRef"},
+        {"properties": {"reservation_ref": {"type": "string", "minLength": 1}}, "required": ["reservation_ref"]}
+      ],
+      "description": "Quota authority plus a committed reservation; calls without reservation are rejected at admission."
+    },
+    "egress_binding_ref": {"type": "string", "minLength": 1, "description": "EgressBinding id governing the network path; model calls only leave through authorized egress."},
+    "data_policy_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/PolicyRef", "description": "ExecutionDataPolicy revision/epoch in force for this binding."},
+    "allowed_classifications": {"type": "array", "minItems": 1, "items": {"$ref": "urn:agenticx:contract:M0-D:DataEnvelope:1#/properties/classification"}, "description": "DataEnvelope labels this endpoint may receive; unknown classification fails closed."},
+    "allowed_purposes": {"type": "array", "minItems": 1, "items": {"$ref": "urn:agenticx:contract:M0-B:TaskKind:1#/properties/kind"}, "description": "Purposes allowed at this endpoint, reusing the frozen TaskKind kind enum; security_analysis uses independent attribution/budget."},
+    "region": {"type": "string", "minLength": 1, "description": "Deployment region of the endpoint; must be backed by terms_evidence_ref, not a bare claim."},
+    "vendor_retention_days": {"type": "integer", "minimum": 0, "description": "Vendor-side retention bound evidenced by configuration/service terms; 0 means no retention beyond serving the request."},
+    "vendor_training_opt_in": {"type": "boolean", "description": "Vendor training use of customer data; defaults false and is never auto-granted by migration or by any classification."},
+    "terms_evidence_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Verifiable configuration/service-terms evidence for region/retention/training claims."},
+    "required_capabilities": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "Capabilities the endpoint must declare (e.g. chat, tool_calling, streaming, embedding)."},
+    "capability_reject": {"type": "string", "minLength": 1, "description": "Rejection behavior when a required capability is missing/unsupported: reject the call, never silently downgrade, never fall back to a local client."},
+    "revocation_epoch": {"type": "integer", "minimum": 0, "description": "Scope revocation epoch at binding; current epoch re-verified at every invocation."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "binding_id", "model_ref", "model_version", "version_policy", "pinned_deployment_ref", "mutable_contract_profile_ref", "model_gateway_ref", "gateway_audience", "producer_ref", "budget", "egress_binding_ref", "data_policy_ref", "allowed_classifications", "allowed_purposes", "region", "vendor_retention_days", "vendor_training_opt_in", "terms_evidence_ref", "required_capabilities", "capability_reject", "revocation_epoch", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"version_policy": {"const": "pinned_deployment"}}, "required": ["version_policy"]},
+      "then": {"required": ["pinned_deployment_ref"], "properties": {"pinned_deployment_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"version_policy": {"const": "mutable_contract"}}, "required": ["version_policy"]},
+      "then": {"required": ["mutable_contract_profile_ref"], "properties": {"mutable_contract_profile_ref": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

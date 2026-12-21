@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:ConnectionAuthProfile:1",
+  "title": "ConnectionAuthProfile",
+  "description": "Per-connection authorization profile (business plugin spec §5.3.1, readiness spec §8). Declares the authority (enterprise IdP and/or source ACL), credential refs (never secret values), and the current authorization evidence window (revision/observed_at/valid_until). Platform actor, external subject, credential owner, resource ACL and proxy responsibility are recorded separately; HTTP 200 never proves the current employee may read the returned content. Evidence freshness is re-checked at dispatch/retrieval/old-history-into-model/recovery regardless of sync mode — a non-updated platform epoch alone is never sufficient. Approvals older than approval_stale_window_seconds without re-verification are stale and cannot continue; observed_at <= valid_until ordering is checked by the issuing service (not expressible here). On authority disconnect: deny (fail closed) and optionally manual review via the minimal reconciliation identity; when that identity itself loses authorization the reconciliation flow exits BLOCKED_BY_AUTH (see AuthorizationFreshnessProfile) without erasing original Action.UNKNOWN. admin_fallback is structurally false: shared service credentials with unknown ACL never fall back to admin rights.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ConnectionAuthProfile"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "auth_profile_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "idp_ref": {"type": ["string", "null"], "description": "Enterprise IdP authority reference; at least one of idp_ref/source_acl_ref must be present."},
+    "source_acl_ref": {"type": ["string", "null"], "description": "Source-system ACL authority reference; at least one of idp_ref/source_acl_ref must be present."},
+    "credential_ref": {"type": "string", "minLength": 1, "description": "Credential reference only; rotation/revocation supported, scope validated at resolution."},
+    "delegation_verified": {"type": "boolean", "description": "Source supports and verifies user delegation (issuer/audience/subject). False with unverifiable proxy filtering rejects delegated reads."},
+    "source_acl_enforced": {"type": "boolean", "description": "Row/column/object ACL actually enforced by connector/source before data reaches the model; post-read filtering never compensates."},
+    "admin_fallback": {"const": false, "description": "Structurally forbidden: never fall back to an admin account when delegation/ACL is unknown or unsupported."},
+    "evidence_ref": {"type": "string", "minLength": 1, "description": "Reference to the current authorization evidence record (never inline bodies or secrets)."},
+    "evidence_revision": {"type": "integer", "minimum": 0, "description": "Decision/evidence revision from the authority; stale revisions are never reused."},
+    "evidence_observed_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "evidence_valid_until": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp", "description": "Hard reuse bound; expiry forces re-verification, never silent extension."},
+    "sync_mode": {"enum": ["event_push", "polling", "none"], "description": "I09-style sync of external disable/department/object/field changes; sync lag is bounded by the referenced AuthorizationFreshnessProfile."},
+    "online_reverify": {"type": "boolean", "description": "Online re-verification at dispatch/retrieval/resume; mandatory when sync_mode is none."},
+    "approval_stale_window_seconds": {"type": "integer", "minimum": 0, "description": "Approvals older than this window require re-verification of approver authority/expiry/revocation before continuing."},
+    "on_disconnect": {"enum": ["deny", "deny_and_manual_review"], "description": "Authority disconnect always denies new actions (fail closed); manual review requires the minimal reconciliation identity."},
+    "reconciliation_identity_ref": {"type": ["string", "null"], "description": "Separately authorized minimal state/receipt identity for reconciliation; never inherits the employee's full body access or admin rights. Required for deny_and_manual_review."},
+    "status": {"enum": ["active", "stale", "revoked"], "description": "stale = evidence window expired or sync interrupted beyond the declared lag; stale profiles deny until re-verified. revoked stops new actions and cancels in-flight per policy."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "auth_profile_id", "revision", "credential_ref", "delegation_verified", "source_acl_enforced", "admin_fallback", "evidence_ref", "evidence_revision", "evidence_observed_at", "evidence_valid_until", "sync_mode", "online_reverify", "approval_stale_window_seconds", "on_disconnect", "status", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "anyOf": [
+        {"properties": {"idp_ref": {"type": "string", "minLength": 1}}, "required": ["idp_ref"]},
+        {"properties": {"source_acl_ref": {"type": "string", "minLength": 1}}, "required": ["source_acl_ref"]}
+      ]
+    },
+    {
+      "if": {"properties": {"sync_mode": {"const": "none"}}, "required": ["sync_mode"]},
+      "then": {"properties": {"online_reverify": {"const": true}}}
+    },
+    {
+      "if": {"properties": {"on_disconnect": {"const": "deny_and_manual_review"}}, "required": ["on_disconnect"]},
+      "then": {"required": ["reconciliation_identity_ref"], "properties": {"reconciliation_identity_ref": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "contract_id": "Tenant",
+  "deployment_id": "dep-1",
+  "tenant_id": "t-a",
+  "display_name": "Tenant A",
+  "status": "ACTIVE",
+  "created_at": "2026-12-15T00:00:00Z",
+  "api_key": "sk-plaintext-should-never-be-stored"
+}

@@ -105,7 +105,7 @@ plugins:
             Quickstart: 快速开始
             Configuration: 配置
             CLI & Commands: 命令行与斜杠命令
-            Migrating to 1.0: 迁移到 1.0
+            Migrating to 1.1: 迁移到 1.1
             Guides: 专题指南
             Embedding the SDK: 嵌入式 SDK
             Tools, Skills & Experts: 工具、技能与专家
@@ -168,7 +168,7 @@ nav:
       - Quickstart: quickstart.md
       - Configuration: configuration.md
       - CLI & Commands: cli.md
-      - Migrating to 1.0: migration.md
+      - Migrating to 1.1: migration.md
       - Guides:
           - Embedding the SDK: guides/sdk.md
           - Tools, Skills & Experts: guides/tools-and-skills.md

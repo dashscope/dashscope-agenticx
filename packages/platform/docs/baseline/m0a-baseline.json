@@ -1,0 +1,78 @@
+{
+  "manifest": "M0-A/B01 baseline",
+  "recorded_at": "2026-12-15",
+  "plan_ref": "md/agenticx-1.1.0-development-plan.md#8",
+  "repos": {
+    "runtime": {
+      "repo": "dashscope-agenticx",
+      "baseline_commit": "f3d4719eedb9324ba759380370e3cde2bea318dd",
+      "baseline_version": "1.0.2",
+      "work_branch": "dev/v1.1.0",
+      "dirty": {
+        "files": [
+          "docs/en/configuration.md",
+          "docs/zh/configuration.md",
+          "src/dashscope_agenticx/agent.py",
+          "tests/ut/test_agent_events.py",
+          "src/dashscope_agenticx/path_library.py (untracked)",
+          "src/dashscope_agenticx/procedural_paths.py (untracked)"
+        ],
+        "diff_sha256": "d3d9c107f54e42f3b7775e68e3621df79a52f4202699610eadb1a67763cd884c",
+        "note": "Pre-existing procedural-path experiments; excluded from v1.0.2 baseline artifact and v1.1.0 delivery evidence (review §5)."
+      }
+    },
+    "experts": {
+      "repo": "dashscope-agenticx-experts",
+      "baseline_commit": "76168c0d1b19e45cfc973ad422d0f3367f6c2993",
+      "dirty": false
+    },
+    "sdk": {
+      "repo": "dashscope-sdk-python",
+      "baseline_commit": "95075c93f5d0160c8d4746194001fa7e27aa76b9",
+      "dirty": false,
+      "expert_dependency": ">=1.0.0,<2"
+    }
+  },
+  "interpreter": {
+    "python": "3.13.3",
+    "executable": ".venv/bin/python (uv venv, repo root)",
+    "import_path": "src/dashscope_agenticx/__init__.py (PYTHONPATH=src, not site-packages)",
+    "ci_matrix": ["3.10", "3.13"],
+    "ci_install": "pip install -e '.[dev,all]'",
+    "pre_commit_version": "4.3.0"
+  },
+  "frozen_artifact": {
+    "name": "dashscope_agenticx-1.0.2-py3-none-any.whl",
+    "sha256": "c49b83bc03de7d601ffc3b78974fcc69941cf3c806f8ab5b5de7e5dc669bed3e",
+    "rebuild": "git archive f3d4719 | tar -x -C <tmp> && cd <tmp> && uv build --wheel",
+    "note": "Built from clean HEAD archive; dirty working-tree experiments excluded."
+  },
+  "dependency_freeze_b06": {
+    "prompt-toolkit": "3.0.53",
+    "rich": "15.0.0",
+    "httpx": "0.29.0",
+    "certifi": "2026.11.20",
+    "pyyaml": "6.0.5",
+    "keyring": "25.7.0",
+    "packaging": "26.4",
+    "platformdirs": "4.15.1",
+    "pytest": "9.2.0",
+    "pytest-asyncio": "1.5.0",
+    "pytest-cov": "7.1.0",
+    "black": "26.12.0",
+    "isort": "9.0.2"
+  },
+  "cross_repo_env": {
+    "EXPERTS_REPO_ROOT": "../dashscope-agenticx-experts (relative to repo root; set explicitly, no default home assumption)",
+    "SDK_REPO_ROOT": "../dashscope-sdk-python"
+  },
+  "cross_repo_test_invocation": {
+    "note": "A stray conftest.py exists at ~/ali/pro/conftest.py (imports transformers). Cross-repo pytest runs MUST pass --confcutdir=<target repo> --rootdir=<target repo> so ancestor conftests are not collected.",
+    "sdk_extra_deps": "SDK requirements.txt installed into .venv for contract tests (aiohttp, requests, websocket-client, cryptography, pydantic, tiktoken, tenacity, httpx-sse, typer); B06 frozen versions verified unchanged after install.",
+    "results": {
+      "experts_test_apps": "8 passed",
+      "sdk_agenticx_contract_and_cli_expert": "27 passed",
+      "full_ut_dev_all": "3488 passed, 5 skipped (pip install -e '.[dev,all]' equivalent via uv)"
+    }
+  }
+}

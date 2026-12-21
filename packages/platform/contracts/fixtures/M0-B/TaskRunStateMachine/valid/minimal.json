@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskRunStateMachine",
+  "batch": "M0-B",
+  "entities": {
+    "Run": {
+      "states": {"QUEUED": {}, "RUNNING": {}, "SUCCEEDED": {"terminal": true}},
+      "transitions": [
+        {"from": "QUEUED", "to": "RUNNING", "trigger": "worker_claim", "actor": "trusted-worker", "preconditions": ["lease acquired"], "cas": "lease CAS", "tx_writes": ["Run"], "side_effects": [], "recovery": "fencing"},
+        {"from": "RUNNING", "to": "SUCCEEDED", "trigger": "body_complete", "actor": "trusted-app-service", "preconditions": [], "cas": "state CAS", "tx_writes": ["Run", "Outbox"], "side_effects": [], "recovery": ""}
+      ],
+      "forbidden": [{"from": "SUCCEEDED", "to": "*", "reason": "terminal"}]
+    }
+  },
+  "cross_layer_map": [
+    {"from": "Run terminal", "to": "Task acceptance", "rule": "run end never auto-promotes acceptance; UNVERIFIED is not complete"}
+  ],
+  "failure_windows": [
+    {"window": "queue claim before/after", "boundary": "no double-owner dispatch", "durable_facts": ["lease"], "recoverer": "trusted-worker", "resend_key": "none", "verify_nodes": ["M0-B"]}
+  ]
+}

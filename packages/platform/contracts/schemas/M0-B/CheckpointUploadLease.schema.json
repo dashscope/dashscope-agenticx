@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:CheckpointUploadLease:1",
+  "title": "CheckpointUploadLease",
+  "description": "ObjectStore upload protection lease (plan §4.3.3 commit order). The DB lease is registered BEFORE any upload, binding scope/run/recovery generation/immutable object key/owner/expiry/revision in UPLOADING; GC cannot claim objects with active upload protection. Upload and readability verification run without holding DB locks, then conditionally mark READY. The publish transaction CAS-verifies current generation, run/fencing, previous_revision and an unexpired READY lease in frozen lock order, atomically writing the COMMITTED checkpoint ref, action states and Outbox row; expired/GC_CLAIMED/ABORTED protection fails publish and old uploaders cannot commit refs. GC conditionally claims expired leases without active/backup-recovery refs before deleting objects. Late uploads become orphan objects for later GC and never revive claimed leases; grace periods only assist, never replace CAS/ref checks.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "CheckpointUploadLease"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "lease_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration"},
+    "object_key": {"type": "string", "minLength": 1, "description": "Immutable object key bound at registration; never rewritten by a later uploader."},
+    "owner": {"type": "string", "minLength": 1, "description": "Uploader identity holding the lease; stale owners cannot publish after takeover/expiry."},
+    "expires_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp", "description": "Upload protection expiry; publish requires an unexpired READY lease."},
+    "revision": {"type": "integer", "minimum": 0, "description": "Lease revision for CAS state transitions; publish and GC race resolves to exactly one winner."},
+    "state": {"enum": ["UPLOADING", "READY", "PUBLISHED", "GC_CLAIMED", "ABORTED"], "description": "GC_CLAIMED/ABORTED are terminal for this lease; late uploads to claimed keys are orphans, never revivals."},
+    "content_digest": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}, {"type": "null"}], "description": "Verified content digest; null until READY, required for READY/PUBLISHED."},
+    "checkpoint_ref": {"type": ["string", "null"], "description": "COMMITTED RunCheckpointManifest ref written atomically by the publish transaction; null until PUBLISHED. A later GC_CLAIMED lease may retain the historical ref after retention/reference resolution."}
+  },
+  "required": ["schema_version", "contract_id", "scope", "lease_id", "run_id", "deployment_recovery_generation", "object_key", "owner", "expires_at", "revision", "state", "content_digest", "checkpoint_ref"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"enum": ["READY", "PUBLISHED"]}}, "required": ["state"]},
+      "then": {"properties": {"content_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "PUBLISHED"}}, "required": ["state"]},
+      "then": {"properties": {"checkpoint_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "UPLOADING"}}, "required": ["state"]},
+      "then": {"properties": {"content_digest": {"type": "null"}, "checkpoint_ref": {"type": "null"}}}
+    }
+  ]
+}

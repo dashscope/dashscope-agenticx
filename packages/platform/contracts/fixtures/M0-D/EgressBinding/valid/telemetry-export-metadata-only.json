@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "contract_id": "EgressBinding",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "binding_id": "egress-0002",
+  "egress_gateway_ref": "gateway://egress/primary",
+  "channel": "telemetry_export",
+  "allowed_destination_refs": ["dest://telemetry/metadata-only"],
+  "data_policy_ref": {"policy_ref": "edp-0001", "policy_revision": 3, "revocation_epoch": 2},
+  "allowed_classifications": ["public"],
+  "send_timing": "after_commit_only",
+  "direct_send_allowed": false,
+  "sender_binding": {"mtls_required": true, "workload_identity_ref": "workload://telemetry/sa", "verified_binding_ref": "sender-binding-0007"},
+  "release_mode": "verify_then_release",
+  "url_ttl_seconds": null,
+  "url_revocable": null,
+  "revocation_epoch": 2,
+  "created_at": "2026-12-01T00:00:00Z"
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "contract_id": "ExpertExecutionRef",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "expert_id": "expert-seed-crm",
+  "expert_version": "0.1.0",
+  "expert_digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+  "artifact_ref": {"ref": "obj://artifacts/expert-seed-crm-0.1.0", "digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "build_ref": "build://plans/bp-0001",
+  "seed": true,
+  "status": "SEEDED"
+}

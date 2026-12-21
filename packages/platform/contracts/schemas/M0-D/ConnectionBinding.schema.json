@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:ConnectionBinding:1",
+  "title": "ConnectionBinding",
+  "description": "Tenant/workspace binding of a pinned tool version to a concrete connection (business plugin spec §5.3). approved binding only means the admission gate passed: every call still re-verifies current business user, source ACL, purpose and required approvals; expert-author privileges are never inherited. Credentials are refs only, resolved with scope validation at send time; they never appear in plugin/expert packages, model schemas, browsers, logs or exports. remote_version_policy: pinned_deployment requires a verified versioned endpoint/trusted deployment identity (verified_deployment_ref); mutable_contract only pins platform metadata — remote behavior relies on the trusted service contract plus business verification, and must NOT carry a verified_deployment_ref (no conflation of local schema snapshot with remote implementation). Strict-pinning/high-risk policies must not downgrade to mutable_contract; missing proof rejects the guarantee with a GapReport (interface semantics). Remote directory notifications are change signals only. Model parameters can never change scheme/host/port or inject Authorization.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ConnectionBinding"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "binding_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0, "description": "Binding revision pinned at admission and bound into approvals."},
+    "tool_ref": {"type": "string", "minLength": 1},
+    "tool_version": {"type": "string", "minLength": 1},
+    "connector_ref": {"type": "string", "minLength": 1},
+    "plugin_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest", "description": "Pinned PluginArtifact content digest; in-flight Runs keep it across hot upgrades."},
+    "endpoint_ref": {"type": "string", "minLength": 1, "description": "Reference to the authorized endpoint definition; definition and actual endpoint are separate, no arbitrary URL."},
+    "credential_ref": {"type": "string", "minLength": 1, "description": "Credential reference only; supports rotation/revocation, scope-checked at resolution. Never a secret value."},
+    "auth_profile_ref": {"type": "string", "minLength": 1, "description": "ConnectionAuthProfile in force for this binding."},
+    "auth_mode": {"enum": ["delegated_user", "service_scoped", "run_scoped", "authorized_proxy"], "description": "delegated_user: source verifies user delegation, issuer/audience/subject match current authorization. service_scoped: credential itself restricted, connector enforces current employee's object/row/column/purpose limits. run_scoped: temporary identity covers this task only. authorized_proxy: trusted proxy enforces source ACL before data reaches model/untrusted plugins. Unknown ACL/unsupported delegation/unprovable proxy filtering rejects — never falls back to an admin account."},
+    "delegated_identity_ref": {"type": ["string", "null"], "description": "Verified delegation mapping ref; required for delegated_user."},
+    "expected_versions": {"type": "object", "description": "Target resource versions checked at admission and re-checked by TrustedSender before send.", "additionalProperties": {"type": "string"}},
+    "remote_version_policy": {"enum": ["pinned_deployment", "mutable_contract"]},
+    "verified_deployment_ref": {"type": ["string", "null"], "description": "Verified versioned endpoint/trusted deployment identity/implementation ref; required for pinned_deployment, must be null for mutable_contract."},
+    "allowed_operations": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "Fixed operation whitelist; arbitrary SQL/URL never open."},
+    "allowed_resource_scope": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "authorization_freshness_profile_ref": {"type": "string", "minLength": 1, "description": "AuthorizationFreshnessProfile governing evidence windows and exits for this connection's authority."},
+    "network_policy_ref": {"type": "string", "minLength": 1, "description": "Admin-configured internal segments/domains; metadata, control plane and unauthorized targets denied; DNS/rebinding/redirect/proxy/cert/credential-forwarding checks."},
+    "data_policy_ref": {"type": ["string", "null"], "description": "Row/column/field and output/egress data policy reference."},
+    "status": {"enum": ["active", "suspended", "revoked"], "description": "suspended stops new actions; revoked additionally cancels in-flight and handles existing side effects per policy — uninstall never revokes external writes."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "binding_id", "revision", "tool_ref", "tool_version", "connector_ref", "plugin_digest", "endpoint_ref", "credential_ref", "auth_profile_ref", "auth_mode", "expected_versions", "remote_version_policy", "allowed_operations", "allowed_resource_scope", "authorization_freshness_profile_ref", "network_policy_ref", "status", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"remote_version_policy": {"const": "pinned_deployment"}}, "required": ["remote_version_policy"]},
+      "then": {"required": ["verified_deployment_ref"], "properties": {"verified_deployment_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"remote_version_policy": {"const": "mutable_contract"}}, "required": ["remote_version_policy"]},
+      "then": {"properties": {"verified_deployment_ref": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"auth_mode": {"const": "delegated_user"}}, "required": ["auth_mode"]},
+      "then": {"required": ["delegated_identity_ref"], "properties": {"delegated_identity_ref": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

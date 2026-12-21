@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "contract_id": "DomainOperationPort",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-2", "workspace_id": "ws-9"},
+  "port_id": "port-connector-erp-001",
+  "revision": 3,
+  "host_ref": "host-erp-sidecar-002",
+  "operation_whitelist": [
+    {
+      "operation_ref": "post_invoice",
+      "parameter_schema_ref": {"ref": "obj://schemas/erp/post_invoice/input/1", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+      "output_schema_ref": {"ref": "obj://schemas/erp/post_invoice/output/1", "digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"}
+    }
+  ],
+  "resource_acl_ref": "acl://erp/invoice-acl",
+  "trusted_identity_source_ref": "idp://t-2/enterprise-idp",
+  "authorization_evidence_ref": "obj://auth-evidence/port-connector-erp-001/rev3",
+  "evidence_valid_until": "2026-12-15T10:00:00Z",
+  "receipt_query_ref": null,
+  "compensate_ref": null,
+  "failure_semantics_ref": "map://erp/exceptions-to-business-failure",
+  "shared_uow_supported": false,
+  "uow_protocol_ref": null,
+  "process_owner": "trusted_connector_service",
+  "close_owner": "trusted_connector_service",
+  "idempotent_close": true,
+  "gateway_enforced": true,
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-15T08:00:00Z"
+}

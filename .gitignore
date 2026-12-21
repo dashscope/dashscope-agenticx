@@ -37,10 +37,11 @@ Thumbs.db
 # Docs site assets are intentional, not test artifacts
 !docs/assets/*.png
 
-# npm side products (agenticx isn't a Node project; ignore stray init artifacts)
+# npm side products: ignore stray init artifacts at repo root only.
+# web/ manifests, lockfiles and build configs are versioned (plan §3.1).
 node_modules/
-package.json
-package-lock.json
+/package.json
+/package-lock.json
 
 # Stray files
 *.bak

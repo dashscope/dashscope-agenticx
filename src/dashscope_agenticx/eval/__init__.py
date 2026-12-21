@@ -24,7 +24,9 @@ class EvalCase:
 
     ``input`` is the user prompt. ``expected_keywords`` are terms that should
     appear in a successful response. ``expected_tools`` are tools that should
-    be called. ``must_not_contain`` flags failure indicators.
+    be called. ``must_not_contain`` flags failure indicators. ``expects`` are
+    natural-language expectations kept for description only: they are never
+    scored as keywords and do not constitute business acceptance.
     """
 
     name: str
@@ -33,6 +35,7 @@ class EvalCase:
     expected_tools: list[str] = field(default_factory=list)
     must_not_contain: list[str] = field(default_factory=list)
     max_turns: int = 10
+    expects: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -229,12 +232,35 @@ class ProviderComparator:
 def load_eval_suite(path: str | Path) -> list[EvalCase]:
     """Load eval cases from a JSON file.
 
-    Format:
-    ``[{"name": "...", "input": "...", "expected_keywords": [...], ...}]``
+    Accepts the legacy array format::
+
+        [{"name": "...", "input": "...", "expected_keywords": [...], ...}]
+
+    and the versioned object format used by bundled apps and the expert
+    catalog::
+
+        {"schema_version": 1, "cases": [{"name": ..., "input": ...,
+         "expects": [...]}]}
+
+    ``expects`` entries are natural-language descriptions; they are stored
+    on ``EvalCase.expects`` and never turned into keyword oracles.
     """
     data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        schema_version = data.get("schema_version")
+        if schema_version != 1:
+            raise ValueError(
+                f"Unsupported eval suite schema_version: {schema_version!r}",
+            )
+        items = data.get("cases")
+        if not isinstance(items, list):
+            raise ValueError("Eval suite object format requires a cases list")
+    elif isinstance(data, list):
+        items = data
+    else:
+        raise ValueError("Eval suite must be a JSON array or object")
     cases = []
-    for item in data:
+    for item in items:
         cases.append(
             EvalCase(
                 name=item["name"],
@@ -243,6 +269,7 @@ def load_eval_suite(path: str | Path) -> list[EvalCase]:
                 expected_tools=item.get("expected_tools", []),
                 must_not_contain=item.get("must_not_contain", []),
                 max_turns=item.get("max_turns", 10),
+                expects=item.get("expects", []),
             ),
         )
     return cases

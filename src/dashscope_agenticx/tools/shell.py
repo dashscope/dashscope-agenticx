@@ -816,6 +816,9 @@ async def _spawn(command: str) -> asyncio.subprocess.Process:
     timeout killed only the shell, so ``cmd | slow`` kept running after the
     caller was told the command had timed out.
     """
+    from dashscope_agenticx.workspace import effective_tool_root
+
+    cwd = str(effective_tool_root())
     if IS_WINDOWS:
         # argv form, never a shell string: interpolating into
         # 'powershell -Command "..."' routes it through cmd.exe first and
@@ -825,7 +828,7 @@ async def _spawn(command: str) -> asyncio.subprocess.Process:
             command,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            cwd=os.getcwd(),
+            cwd=cwd,
             creationflags=_NEW_GROUP_FLAGS,
         )
     # Optional OS sandbox (opt-in; degrades to normal execution
@@ -834,20 +837,20 @@ async def _spawn(command: str) -> asyncio.subprocess.Process:
 
     sandbox_argv = None
     if sandbox.is_enabled():
-        sandbox_argv = sandbox.build_argv(command, os.getcwd())
+        sandbox_argv = sandbox.build_argv(command, cwd)
     if sandbox_argv is not None:
         return await asyncio.create_subprocess_exec(
             *sandbox_argv,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            cwd=os.getcwd(),
+            cwd=cwd,
             start_new_session=True,
         )
     return await asyncio.create_subprocess_shell(
         command,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        cwd=os.getcwd(),
+        cwd=cwd,
         start_new_session=True,
     )
 

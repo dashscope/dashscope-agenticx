@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "contract_id": "ProducerManifest",
+  "manifest_id": "pm-0001",
+  "revision": 3,
+  "updated_at": "2026-12-17T08:00:00Z",
+  "coverage_claim": "all_stage_producers_verified",
+  "outbox_ordering": "per_stream_fifo",
+  "producers": [
+    {
+      "producer_id": "producer://expert-evaluation",
+      "kind": "expert_evaluation",
+      "purpose": "expert_evaluation",
+      "code_entry_ref": "src/dashscope_agenticx_platform/eval/runner.py#evaluate",
+      "test_entry_ref": "packages/platform/tests/contracts/producers/test_expert_evaluation.py",
+      "identity_source_ref": "identity://eval-service",
+      "model_binding_ref": "mb-0001",
+      "data_policy_ref": {"policy_ref": "edp-0001", "policy_revision": 3, "revocation_epoch": 2},
+      "usage_adapter_ref": "usage://platform-usage-sink",
+      "budget": {"quota_ref": "quota-eval-0001", "reservation_ref": "res-eval-0003"},
+      "evidence_refs": ["evidence://m6/expert-evaluation/parameterized-contract-tests"],
+      "verification_status": "verified"
+    },
+    {
+      "producer_id": "producer://skill-learning",
+      "kind": "skill_learning",
+      "purpose": "skill_learning",
+      "code_entry_ref": "src/dashscope_agenticx_platform/learning/generator.py#generate",
+      "test_entry_ref": "packages/platform/tests/contracts/producers/test_skill_learning.py",
+      "identity_source_ref": "identity://learning-service",
+      "model_binding_ref": "mb-0001",
+      "data_policy_ref": {"policy_ref": "edp-0001", "policy_revision": 3, "revocation_epoch": 2},
+      "usage_adapter_ref": "usage://platform-usage-sink",
+      "budget": {"quota_ref": "quota-learn-0001", "reservation_ref": "res-learn-0004"},
+      "evidence_refs": ["evidence://m7/skill-learning/parameterized-contract-tests"],
+      "verification_status": "verified"
+    },
+    {
+      "producer_id": "producer://inspector-analysis",
+      "kind": "security_analysis",
+      "purpose": "security_analysis",
+      "code_entry_ref": "src/dashscope_agenticx_platform/security/inspector.py#analyze",
+      "test_entry_ref": "packages/platform/tests/contracts/producers/test_inspector.py",
+      "identity_source_ref": "identity://inspector-service",
+      "model_binding_ref": "mb-0002",
+      "data_policy_ref": {"policy_ref": "edp-0001", "policy_revision": 3, "revocation_epoch": 2},
+      "usage_adapter_ref": "usage://platform-usage-sink",
+      "budget": {"quota_ref": "quota-security-0001", "reservation_ref": "res-sec-0007"},
+      "evidence_refs": ["evidence://m7/inspector/parameterized-contract-tests"],
+      "verification_status": "verified"
+    },
+    {
+      "producer_id": "producer://maintenance-reconcile",
+      "kind": "maintenance",
+      "purpose": "maintenance",
+      "code_entry_ref": "src/dashscope_agenticx_platform/maintenance/reconcile.py#summarize",
+      "test_entry_ref": "packages/platform/tests/contracts/producers/test_maintenance_reconcile.py",
+      "identity_source_ref": "identity://maintenance-service",
+      "model_binding_ref": "mb-0001",
+      "data_policy_ref": {"policy_ref": "edp-0001", "policy_revision": 3, "revocation_epoch": 2},
+      "usage_adapter_ref": "usage://platform-usage-sink",
+      "budget": {"quota_ref": "quota-maint-0001", "reservation_ref": "res-maint-0005"},
+      "evidence_refs": ["evidence://m7/maintenance-reconcile/parameterized-contract-tests"],
+      "verification_status": "verified"
+    }
+  ],
+  "failure_windows": {
+    "model_before_send": {
+      "persisted_facts": "ModelCall PREPARED + Reservation + Audit + Outbox committed in one tx; no dispatch claim yet",
+      "recovery_actor": "TrustedSender sweep triggered by queue redelivery/lease expiry after worker death",
+      "resend_policy": "no_send_proof_required_before_resend",
+      "metering_rule": "no usage recorded yet; any later duplicate attempt is fully metered under its own attempt_id",
+      "alert_exit": "missing NoSendProof or expired lease never proves not-sent: UNKNOWN reconciliation plus on-call alert",
+      "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ProducerManifest/windows/model-before-send.json"
+    },
+    "model_after_send_before_response": {
+      "persisted_facts": "DispatchClaim committed; request potentially in flight; no response persisted",
+      "recovery_actor": "ReconciliationService triggered by attempt timeout/worker takeover",
+      "resend_policy": "unknown_reconcile_never_blind_retry",
+      "metering_rule": "attempt stays UNKNOWN in usage until reconciled; a new authorized attempt is separately and fully metered",
+      "alert_exit": "unresolvable remote state goes to manual confirmation, never auto-retry as FAILED",
+      "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ProducerManifest/windows/model-after-send-before-response.json"
+    },
+    "model_after_response_before_ledger": {
+      "persisted_facts": "response/usage persisted in ObjectStore+Outbox; ledger row not yet committed",
+      "recovery_actor": "UsageSink ledger replay triggered by Outbox redelivery after crash",
+      "resend_policy": "ledger_replay_from_persisted_response",
+      "metering_rule": "late actuals replace provisional by (call_id, attempt_id, revision) delta; never double-charged",
+      "alert_exit": "digest mismatch on persisted response blocks replay and alerts",
+      "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ProducerManifest/windows/model-after-response-before-ledger.json"
+    }
+  },
+  "metering_policy": {
+    "duplicate_attempt_full_metering": true,
+    "late_delta_double_charge": false,
+    "late_delta_rule": "replace_provisional_by_call_action_revision_delta",
+    "missing_usage_as_zero": false,
+    "dedup_key": "(call_id, attempt_id, revision)"
+  },
+  "outbox": {
+    "event_id_unique": true,
+    "stream_scope": "stream=run-events; scope=deployment/tenant/workspace",
+    "global_total_order_promised": false,
+    "consumer_dedup_by_event_id": true,
+    "cursor": {
+      "protocol": "snapshot_plus_cursor",
+      "expired_cursor_behavior": "error_plus_fresh_snapshot",
+      "reconnect_reauthorizes": true,
+      "replay_revoked_bodies": false,
+      "skip_unprocessed_events": false,
+      "late_events": "correlate_not_drop"
+    }
+  }
+}

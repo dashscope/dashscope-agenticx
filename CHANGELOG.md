@@ -5,6 +5,74 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-18
+
+### Added
+
+- New `dashscope-agenticx-platform` distribution (`packages/platform`, published
+  separately, Python 3.11+): the enterprise governance platform — contract
+  schemas and authoritative state machines, identity/IdP integration, metering
+  and reconciliation policy, execution orchestration, deploy/recovery and
+  observability policy, a contract-driven Web/BFF layer, and release-readiness
+  gates. It depends on `dashscope-agenticx>=1.1,<2` and never duplicates the
+  Agent loop.
+- Opt-in procedural path recording (`AGENTICX_RECORD_PATHS`) that captures
+  observable execution paths — action categories, outcomes, exit codes,
+  refusals, plan progress, acceptance checks — as bounded candidate traces.
+  Recording is observational only and retains no prompts, reasoning, command
+  arguments, file paths, tool output, or prior authorization.
+- Host-operated path library that promotes independently verified, completed,
+  untruncated traces into content-addressed immutable cards and snapshots
+  through an acceptance receipt. The runtime never auto-promotes or consumes
+  routes; storage rejects symlink, redirect and path-traversal writes and
+  writes atomically.
+- Isolated run-context compatibility kernel over the 1.0 core: a
+  `WorkspacePaths` injection layer (directories plus execution tool root),
+  `ContextVar` seams for the skill-manager, audit and secret globals, and
+  `RuntimeBuilder`/`RuntimeContext` wiring. Two explicit contexts in one process
+  share no registry, session, config, memory, tool root, or credentials.
+- Local multi-tenant web preview with an enterprise guided trial, plus a local
+  SQLite identity adapter (`python -m dashscope_agenticx_platform.api --sqlite
+  FILE`) for running the Admin API without PostgreSQL. PostgreSQL remains the
+  default with no automatic fallback, OIDC is still required, and the server
+  binds loopback only.
+- Production entry points for the API, migration, and worker commands, with the
+  frozen contracts and migrations packaged as wheel resources.
+- SDK and CLI golden compatibility fixtures under `tests/golden/`.
+
+### Changed
+
+- The project license is now Apache-2.0 (previously MIT). `LICENSE` and
+  `NOTICE` ship with both distributions in the sdist and the wheel.
+- Platform `jsonschema` and `referencing` moved from development to runtime
+  dependencies.
+- The web image entry point serves the preview app instead of `http.server`,
+  so `/healthz` is served.
+
+### Fixed
+
+- Eval compatibility accepts both the legacy array format and the versioned
+  object format, and keeps `expects` description-only instead of treating it
+  as a keyword oracle.
+- Per-run `tool_root` is bound to the workspace instead of the process working
+  directory.
+- Generic `advance()` no longer moves into gated sign-out states (`PUBLISHED`,
+  `REVOKED`); publishing and revocation go through their own paths.
+- Model admission compares binding and envelope scope and derives the egress
+  ACL by intersection, taking the revocation epoch as the maximum.
+- Sender dispatch enforces the grant authorization context, and cross-run
+  retries produce a conformant `ActionLineageRef`.
+- Acceptance requires verified evidence with artifact and receipt references,
+  and tallies cost per accepted root task counted once.
+- Go/No-Go accepts only resolved `evidence://` references and rejects empty
+  required-milestone lists.
+
+### Notes
+
+- Platform contracts are still DRAFT. Real-infrastructure acceptance
+  (PostgreSQL, IdP, containers), supply-chain audit, and contract sign-out are
+  not part of this release.
+
 ## [1.0.2] - 2026-11-19
 
 ### Added

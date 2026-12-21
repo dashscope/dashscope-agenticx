@@ -1,0 +1,1 @@
+{"entity": "Task", "from": "ENDED_UNVERIFIED", "trigger": "run_terminal_without_verification", "to": "VERIFIED"}

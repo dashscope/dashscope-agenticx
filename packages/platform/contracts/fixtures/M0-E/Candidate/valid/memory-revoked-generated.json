@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "contract_id": "Candidate",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "candidate_id": "cand-0007",
+  "candidate_type": "MEMORY",
+  "source_records": ["oracle://business-result/task-0005/run-0005"],
+  "content_digest": "sha256:fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321",
+  "permission_diff_ref": {"ref": "obj://learning/cand-0007/permission-diff"},
+  "test_set_ref": {"ref": "obj://evaluation/testset/memory-consistency-v1"},
+  "evaluation_ref": {"ref": "obj://evaluation/report/cand-0007"},
+  "review": {"reviewer": {"actor_id": "svc://policy-authority-0001", "actor_type": "system", "execution_identity": null}, "decision": "APPROVED", "reason": "published memory withdrawn after its source authorization was revoked"},
+  "version": 1,
+  "base_skill_digest": null,
+  "state": "REVOKED",
+  "rejection_reason": null,
+  "provenance": "generated",
+  "created_at": "2026-12-15T05:00:00Z",
+  "updated_at": "2026-12-15T12:00:00Z"
+}

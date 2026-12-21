@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "contract_id": "DeliveryManifest",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "delivery_id": "dlv-bad-05",
+  "profile": "local_sdk_compat",
+  "required_components": [],
+  "required_services": [],
+  "required_stores": ["store://local/fs"],
+  "host_replaceable_ports": [],
+  "optional_management_web": false,
+  "optional_vendor_dependencies": [],
+  "capability_denials": [],
+  "artifact_digests": {},
+  "version_marker": "1.1.0"
+}

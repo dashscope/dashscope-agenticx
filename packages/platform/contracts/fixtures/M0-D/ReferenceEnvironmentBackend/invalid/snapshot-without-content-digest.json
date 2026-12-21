@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "contract_id": "ReferenceEnvironmentBackend",
+  "backend_id": "refenv-bad-03",
+  "backend_profile": "reference_minimal",
+  "isolation_evidence": "none",
+  "state_restore_scope": "committed_files_only",
+  "environment_lease_contract": "urn:agenticx:contract:M0-B:EnvironmentLease:1",
+  "image_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "deployment_recovery_generation": 4,
+  "declared_capabilities": ["allocate"],
+  "capability_denials": [],
+  "operations": {
+    "allocate": {"params": [], "returns": "EnvironmentLease", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [], "idempotency": "unique per generation", "capability_reject": "missing capability rejects", "tx_ownership": "own_tx", "generation_semantics": "checks lease generation", "returns_content_digest": false, "failure_windows": [{"window": "w", "persisted_facts": "f", "recovery_rule": "r", "resend_rule": "n", "fixture_ref": "fx.json"}]},
+    "inspect": {"params": [], "returns": "EnvironmentLease", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [], "idempotency": "read-only", "capability_reject": "cross-scope denied", "tx_ownership": "read_snapshot", "generation_semantics": "reports generation", "returns_content_digest": false, "failure_windows": [{"window": "w", "persisted_facts": "f", "recovery_rule": "r", "resend_rule": "n", "fixture_ref": "fx.json"}]},
+    "attach": {"params": [], "returns": "EnvironmentLease", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [], "idempotency": "CAS on generation+fencing", "capability_reject": "no active lease rejected", "tx_ownership": "own_tx", "generation_semantics": "re-validates generation", "lease_generation_checked": true, "returns_content_digest": false, "failure_windows": [{"window": "w", "persisted_facts": "f", "recovery_rule": "r", "resend_rule": "n", "fixture_ref": "fx.json"}]},
+    "snapshot": {"params": [], "returns": "ContentDigest", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [], "idempotency": "immutable key", "capability_reject": "no content confirmation rejects", "tx_ownership": "outside_tx_side_effect", "generation_semantics": "bound to generation", "returns_content_digest": false, "failure_windows": [{"window": "w", "persisted_facts": "f", "recovery_rule": "r", "resend_rule": "n", "fixture_ref": "fx.json"}]},
+    "restore": {"params": [], "returns": "ContentDigest", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [], "idempotency": "new generation", "capability_reject": "tampered content refuses", "tx_ownership": "own_tx", "generation_semantics": "bumps generation", "returns_content_digest": true, "failure_windows": [{"window": "w", "persisted_facts": "f", "recovery_rule": "r", "resend_rule": "n", "fixture_ref": "fx.json"}]},
+    "stop": {"params": [], "returns": "EnvironmentLease", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [], "idempotency": "idempotent per generation", "capability_reject": "active operations block", "tx_ownership": "own_tx", "generation_semantics": "generation unchanged", "returns_content_digest": false, "failure_windows": [{"window": "w", "persisted_facts": "f", "recovery_rule": "r", "resend_rule": "n", "fixture_ref": "fx.json"}]},
+    "gc": {"params": [], "returns": "EnvironmentLease", "mode": "async", "deadline_cancellation": "caller deadline", "exceptions": [], "idempotency": "GC_CLAIMED CAS once", "capability_reject": "unresolved refs block", "tx_ownership": "own_tx", "generation_semantics": "claims at expected generation", "returns_content_digest": false, "failure_windows": [{"window": "w", "persisted_facts": "f", "recovery_rule": "r", "resend_rule": "n", "fixture_ref": "fx.json"}]}
+  },
+  "gc_rules": {"blocked_by_active_operations": true, "blocked_by_unresolved_checkpoint_refs": true, "generation_change_revokes_grants": true, "root_cancellation_stops_new_actions": true, "external_writes_claimed_recalled": false},
+  "lifecycle_failure_windows": [{"window": "manager restart", "persisted_facts": "DB authority", "recovery_rule": "Supervisor reconciles", "resend_rule": "fencing decides", "fixture_ref": "fx.json"}]
+}

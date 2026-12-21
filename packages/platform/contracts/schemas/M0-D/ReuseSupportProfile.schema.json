@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:ReuseSupportProfile:1",
+  "title": "ReuseSupportProfile",
+  "description": "Per-profile cloud/host reuse support contract (customer-embedded spec §6/§7, readiness spec §8). capability_reuse is the DEFAULT path: AgenticX owns the Agent Loop and calls only necessary cloud capabilities (model/knowledge/sandbox adapters) under endpoint/purpose/data policy with real metering. remote_agent_reuse is a SEPARATE profile: a concrete product/protocol must be named (Managed Agents, single-agent apps, high-code apps and RAG are not one Executor API); Session/request/event-to-Task/Run mapping and real observable attempts are recorded; internal unknown retries/cancel/cost are marked partial/missing/UNKNOWN, never a fabricated exact per-call ledger. Remote business write is allowed ONLY when ALL actual tool paths are gateway-controllable with action parameters/identity in advance, original operations kept, trusted receipts queryable and audit/revocation/quota evidenced; otherwise denied (default: verified read-only/advisory subtasks only — and even reads must satisfy source ACL/model-input policy). Missing source ACL or data policy must NOT downgrade to 'read-only': sensitive read/retrieval/model-input is rejected. Cloud approvals never independently relax component approvals; DispatchClaim/epoch/freshness protocols still apply. support_status reuses the M0-B HostIntegrationContract scale (no 'supported' without verification); delivery_profile reuses the M0-B DeliveryManifest enum. Unverified profiles must carry a GapReport; verified statuses require evidence. local_sdk_compat is never enterprise host authorization or a production recovery guarantee.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ReuseSupportProfile"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "profile_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "reuse_mode": {"enum": ["capability_reuse", "remote_agent_reuse"], "description": "capability_reuse is the default main path; remote_agent_reuse never silently replaces the business component."},
+    "delivery_profile": {"$ref": "urn:agenticx:contract:M0-B:DeliveryManifest:1#/properties/profile", "description": "Customer delivery profile; enum owned by M0-B DeliveryManifest (single source)."},
+    "delivery_manifest_ref": {"type": "string", "minLength": 1, "description": "M0-B DeliveryManifest record for this profile (required services/stores/ports/capability denials)."},
+    "host_integration_ref": {"type": ["string", "null"], "description": "M0-B HostIntegrationContract host_id when a concrete host is bound."},
+    "vendor_product_ref": {"type": ["string", "null"], "description": "Concrete cloud product; required for remote_agent_reuse."},
+    "protocol_version": {"type": ["string", "null"], "description": "Concrete protocol/API version; required for remote_agent_reuse."},
+    "remote_session_mapping_ref": {"type": ["string", "null"], "description": "Session/request/event <-> Task/Run mapping record; required for remote_agent_reuse. Remote session completion never equals customer Task acceptance."},
+    "cost_ledger_fidelity": {"enum": ["exact", "partial", "unknown"], "description": "Real observability of remote attempts/cost; partial/unknown are honest markers, never fabricated exact ledgers."},
+    "remote_business_write": {"enum": ["not_applicable", "denied", "allowed_verified"], "description": "not_applicable for capability_reuse (writes go through the local gateway, not a remote agent). allowed_verified requires all_tool_paths_controllable + source_acl_verified + data_policy_verified + receipt_query_verified."},
+    "all_tool_paths_controllable": {"type": "boolean", "description": "Every actual remote tool path can be forced through ToolGateway with parameters/identity in advance; unprovable paths deny remote business write."},
+    "source_acl_verified": {"type": "boolean", "description": "Source-side ACL/hard filtering verified; retrieval-then-filter never compensates unauthorized model input."},
+    "data_policy_verified": {"type": "boolean", "description": "Model-input destination/data policy verified."},
+    "receipt_query_verified": {"type": "boolean", "description": "Trusted receipt query by original operation verified for remote writes."},
+    "sensitive_read_allowed": {"type": "boolean", "description": "Must be false when source ACL or data policy is unverified — missing ACL never downgrades to read-only."},
+    "support_status": {"$ref": "urn:agenticx:contract:M0-B:HostIntegrationContract:1#/properties/support_status", "description": "Verification scale owned by M0-B HostIntegrationContract; no 'supported' value exists without spike/adapter verification."},
+    "gap_report_ref": {"type": ["string", "null"], "description": "GapReport for unsupported/missing capabilities; required when support_status is unverified."},
+    "owner": {"type": "string", "minLength": 1, "description": "Accountable owner for this reuse profile and its evidence."},
+    "verification_evidence_ref": {"type": ["string", "null"], "description": "Spike/adapter verification evidence; required for spike_verified/adapter_verified."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "profile_id", "revision", "reuse_mode", "delivery_profile", "delivery_manifest_ref", "cost_ledger_fidelity", "remote_business_write", "all_tool_paths_controllable", "source_acl_verified", "data_policy_verified", "receipt_query_verified", "sensitive_read_allowed", "support_status", "owner", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"reuse_mode": {"const": "remote_agent_reuse"}}, "required": ["reuse_mode"]},
+      "then": {
+        "properties": {
+          "vendor_product_ref": {"type": "string", "minLength": 1},
+          "protocol_version": {"type": "string", "minLength": 1},
+          "remote_session_mapping_ref": {"type": "string", "minLength": 1}
+        },
+        "required": ["vendor_product_ref", "protocol_version", "remote_session_mapping_ref"]
+      }
+    },
+    {
+      "if": {"properties": {"reuse_mode": {"const": "capability_reuse"}}, "required": ["reuse_mode"]},
+      "then": {"properties": {"remote_business_write": {"const": "not_applicable"}}}
+    },
+    {
+      "if": {"properties": {"remote_business_write": {"const": "allowed_verified"}}, "required": ["remote_business_write"]},
+      "then": {
+        "properties": {
+          "all_tool_paths_controllable": {"const": true},
+          "source_acl_verified": {"const": true},
+          "data_policy_verified": {"const": true},
+          "receipt_query_verified": {"const": true}
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {"properties": {"source_acl_verified": {"const": false}}, "required": ["source_acl_verified"]},
+          {"properties": {"data_policy_verified": {"const": false}}, "required": ["data_policy_verified"]}
+        ]
+      },
+      "then": {"properties": {"sensitive_read_allowed": {"const": false}}}
+    },
+    {
+      "if": {"properties": {"support_status": {"const": "unverified"}}, "required": ["support_status"]},
+      "then": {"required": ["gap_report_ref"], "properties": {"gap_report_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"support_status": {"enum": ["spike_verified", "adapter_verified"]}}, "required": ["support_status"]},
+      "then": {"required": ["verification_evidence_ref"], "properties": {"verification_evidence_ref": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "contract_id": "CheckpointUploadLease",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "lease_id": "lease-0004",
+  "run_id": "run-0001",
+  "deployment_recovery_generation": 0,
+  "object_key": "checkpoints/dep-1/t-1/ws-1/run-0001/rev-1.bin",
+  "owner": "uploader-0001",
+  "expires_at": "2026-12-15T08:30:00Z",
+  "revision": 5,
+  "state": "GC_CLAIMED",
+  "content_digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+  "checkpoint_ref": "ckpt-0001"
+}

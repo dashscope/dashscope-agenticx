@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract_id": "SkillBinding",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "binding_id": "bind-skill-0006",
+  "skill_id": "skill-0001",
+  "skill_version": "1.0.0",
+  "skill_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "environment_ref": "env://t-1/ws-1/production",
+  "params_ref": {"ref": "obj://params/bind-skill-0006"},
+  "resource_refs": [{"ref": "obj://resources/crm-customers"}],
+  "policy": {"policy_ref": "policy://t-1/skills", "policy_revision": 3, "revocation_epoch": 1},
+  "connection_binding_ref": "bind-0002",
+  "requested_capabilities": ["ticket:read", "ticket:create"],
+  "effective_capabilities": ["ticket:read"],
+  "activation_state": "LOADED",
+  "execution_state": "FAILED",
+  "activated_at": "2026-12-15T09:00:00Z",
+  "revision": 2,
+  "created_at": "2026-12-15T08:00:00Z",
+  "updated_at": "2026-12-15T11:00:00Z"
+}

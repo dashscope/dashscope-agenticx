@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:DomainOperationPort:1",
+  "title": "DomainOperationPort",
+  "description": "Host-provided whitelisted domain operation port (readiness spec §4, business plugin spec §6, customer-embedded spec §7). A port is a tool capability: in-process internal calls and HTTP both pass the SAME ToolGateway Guard/DispatchClaim — no audit/approval exemption for being in-process, and no arbitrary host object/DB connection escape hatch. TrustedSender dispatch may be an internal domain call or a network send; NoSendProof proves non-invocation/non-send for that attempt only — absence of HTTP logs never proves no business effect. The host business UoW/domain rules remain the original business authority. shared_uow_supported is a REAL verified-support flag: only a verified shared-UoW protocol (M0-B UnitOfWorkParticipation) allows joint Ledger commit in the same business transaction; same environment/same process never implies same transaction or strong fault isolation, and unsupported profiles stay independent transaction domains (no faked atomicity, no local fallback when platform capability is missing). Current authorization evidence/expiry is re-verified per call; trusted identity comes only from the declared identity source, never model/browser-supplied strings. Original operation identity, trusted receipts and business-failure/exception semantics are declared, not inferred from a 200 response.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "DomainOperationPort"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "port_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 0},
+    "host_ref": {"type": "string", "minLength": 1, "description": "HostIntegrationContract host_id providing this port."},
+    "operation_whitelist": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Fixed operations with frozen input/output schemas; effect classification lives in ToolDefinition (single source).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "operation_ref": {"type": "string", "minLength": 1},
+          "parameter_schema_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"},
+          "output_schema_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}
+        },
+        "required": ["operation_ref", "parameter_schema_ref", "output_schema_ref"],
+        "additionalProperties": false
+      }
+    },
+    "resource_acl_ref": {"type": "string", "minLength": 1, "description": "Resource ACL authority enforced by the host/source before results reach model or untrusted plugins."},
+    "trusted_identity_source_ref": {"type": "string", "minLength": 1, "description": "Verified host identity source; identity strings from model/browser are never trusted."},
+    "authorization_evidence_ref": {"type": "string", "minLength": 1, "description": "Current authorization evidence reference; re-verified per call, never a permanent allow."},
+    "evidence_valid_until": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp", "description": "Evidence expiry; expired evidence forces re-verification before dispatch."},
+    "receipt_query_ref": {"type": ["string", "null"], "description": "Trusted receipt query by operation_id/execution_ref; minimal-field support gaps produce a GapReport, not silent success."},
+    "compensate_ref": {"type": ["string", "null"], "description": "Conditional compensation procedure; new operation linked to the original, checks after_versions/current state."},
+    "failure_semantics_ref": {"type": "string", "minLength": 1, "description": "Mapping of host exceptions to definite business failure vs post-invocation UNKNOWN; a returned exception is never automatically business success, UNKNOWN enters reconciliation."},
+    "shared_uow_supported": {"type": "boolean", "description": "True only with an actually verified shared-UoW protocol; never inferred from co-location."},
+    "uow_protocol_ref": {"type": ["string", "null"], "description": "Verified UnitOfWorkParticipation protocol reference; required when shared_uow_supported is true, must be null otherwise."},
+    "process_owner": {"enum": ["host_application", "platform_component", "trusted_connector_service"], "description": "Who owns the executing process lifecycle."},
+    "close_owner": {"enum": ["host_application", "platform_component", "trusted_connector_service"], "description": "Who closes/releases resources; closing is idempotent and exception paths still clean up other resources."},
+    "idempotent_close": {"const": true},
+    "gateway_enforced": {"const": true, "description": "Internal calls and HTTP share the same Guard/DispatchClaim pipeline; no in-process bypass."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "port_id", "revision", "host_ref", "operation_whitelist", "resource_acl_ref", "trusted_identity_source_ref", "authorization_evidence_ref", "evidence_valid_until", "failure_semantics_ref", "shared_uow_supported", "process_owner", "close_owner", "idempotent_close", "gateway_enforced", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"shared_uow_supported": {"const": true}}, "required": ["shared_uow_supported"]},
+      "then": {"required": ["uow_protocol_ref"], "properties": {"uow_protocol_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"shared_uow_supported": {"const": false}}, "required": ["shared_uow_supported"]},
+      "then": {"properties": {"uow_protocol_ref": {"type": "null"}}}
+    }
+  ]
+}

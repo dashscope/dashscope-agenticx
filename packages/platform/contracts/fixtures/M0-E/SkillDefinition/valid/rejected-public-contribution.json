@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "contract_id": "SkillDefinition",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "skill_id": "skill-0004",
+  "skill_version": "0.1.0",
+  "skill_digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+  "artifact_ref": {"ref": "obj://artifacts/skill-0004-0.1.0", "digest": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"},
+  "inputs_ref": {"ref": "obj://schemas/skill-0004-inputs"},
+  "outputs_ref": {"ref": "obj://schemas/skill-0004-outputs"},
+  "method_ref": {"ref": "obj://methods/skill-0004"},
+  "applicability": "Public contribution candidate; separate authorization flow, never auto-uploaded from PUBLISHED.",
+  "stop_conditions": ["Stop if enterprise content is detected in the contribution."],
+  "tool_dependencies": [],
+  "connection_dependencies": [],
+  "skill_dependencies": [],
+  "acceptance_ref": {"ref": "obj://acceptance/skill-0004"},
+  "owner": {"actor_id": "user-6", "actor_type": "human", "execution_identity": null},
+  "sharing_scope": "PUBLIC_CONTRIBUTION",
+  "provenance": {"source": "manual_authored", "source_ref": null, "human_diff_ref": null},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "status": "REJECTED"
+}

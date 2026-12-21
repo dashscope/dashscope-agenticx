@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "contract_id": "CoreBackendInterfaces",
+  "interfaces": [
+    {"name": "TaskStore", "methods": []}
+  ]
+}

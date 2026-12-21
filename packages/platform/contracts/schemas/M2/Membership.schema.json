@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M2:Membership:1",
+  "title": "Membership",
+  "description": "Actor-to-workspace role binding (M2 I02/I09). A membership is scoped to one deployment/tenant/workspace and one actor; roles are least-privilege and never imply cross-tenant access. Revocation is a status transition, not a delete, so audit lineage survives.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "Membership"},
+    "deployment_id": {"type": "string", "minLength": 1},
+    "tenant_id": {"type": "string", "minLength": 1},
+    "workspace_id": {"type": "string", "minLength": 1},
+    "actor_id": {"type": "string", "minLength": 1},
+    "role": {"enum": ["OWNER", "ADMIN", "MEMBER", "VIEWER"]},
+    "status": {"enum": ["ACTIVE", "REVOKED"]},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "deployment_id", "tenant_id", "workspace_id", "actor_id", "role", "status", "created_at"],
+  "additionalProperties": false
+}

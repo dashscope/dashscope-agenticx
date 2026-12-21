@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "contract_id": "TaskKind",
+  "kind": "business",
+  "origin": "task://admission/root-0001",
+  "intent_kind": "reconcile",
+  "set_by": "svc://task-admission-0001"
+}

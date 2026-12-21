@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:TaskKind:1",
+  "title": "TaskKind",
+  "description": "Frozen Task kind classification (plan §4.3/§20). kind is set only by a trusted service identity (set_by); clients/models cannot set or change kind to gain learning eligibility or billing class. Unknown kinds are rejected; new kinds require a versioned schema change plus admission tests. Only root business Tasks auto-trigger learning; expert_evaluation, skill_learning, diagnostic, maintenance, security_analysis and all child Runs (including business child Runs) never auto-trigger on their own — that source-admission rule lives in the LearningTrigger contract (M0-E), referenced here by name only. security_analysis uses the inspector service identity with independent purpose/Reservation and never counts toward business task completion. intent_kind is only allowed for kind=maintenance (reconcile/compensate set by the trusted controller, still subject to current subject/service identity and approval checks; grants no maintenance super-permission).",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "TaskKind"},
+    "kind": {"enum": ["business", "expert_evaluation", "skill_learning", "diagnostic", "maintenance", "security_analysis"]},
+    "origin": {"type": "string", "minLength": 1, "description": "Trusted origin record reference (e.g. root task admission or authorized user correction); forged origins are rejected at admission."},
+    "intent_kind": {
+      "type": ["string", "null"],
+      "enum": ["reconcile", "compensate", null],
+      "description": "Maintenance intent; non-null only when kind=maintenance. Null for all other kinds and for maintenance work that is neither reconcile nor compensate."
+    },
+    "set_by": {"type": "string", "minLength": 1, "description": "Trusted service identity that set the kind; never a client/model-supplied value."}
+  },
+  "required": ["schema_version", "contract_id", "kind", "origin", "intent_kind", "set_by"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"kind": {"not": {"const": "maintenance"}}}, "required": ["kind"]},
+      "then": {"properties": {"intent_kind": {"type": "null"}}}
+    }
+  ]
+}

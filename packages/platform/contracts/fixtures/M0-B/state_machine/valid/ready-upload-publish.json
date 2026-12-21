@@ -1,0 +1,1 @@
+{"entity": "CheckpointUploadLease", "from": "READY", "trigger": "publish_tx", "to": "PUBLISHED"}

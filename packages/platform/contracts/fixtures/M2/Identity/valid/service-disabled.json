@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "contract_id": "Identity",
+  "deployment_id": "dep-1",
+  "tenant_id": "t-b",
+  "actor_id": "actor-service-b",
+  "actor_type": "service",
+  "issuer_ref": "idp://keycloak/realms/agenticx",
+  "subject_ref": "sub://keycloak/realms/agenticx/service-accounts/service-b",
+  "status": "DISABLED",
+  "credential_refs": [],
+  "created_at": "2026-12-15T00:00:00Z"
+}

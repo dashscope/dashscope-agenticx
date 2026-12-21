@@ -1,14 +1,14 @@
 ---
-description: "从旧版 AgenticCLI 迁移到 DashScope AgenticX 1.0：命名、目录、凭据与兼容性。"
+description: "从旧版 AgenticCLI 迁移到 DashScope AgenticX 1.1：命名、目录、凭据与兼容性。"
 ---
-# 迁移到 1.0
+# 迁移到 1.1
 
 本指南介绍如何从旧版 AgenticCLI 迁移到
 DashScope AgenticX `{{ agenticx_version }}`。
 
 ## 当前标识
 
-| 方面 | AgenticX 1.0 |
+| 方面 | AgenticX 1.1 |
 |---|---|
 | 产品 | AgenticX / DashScope AgenticX |
 | 发行包 | `pip install dashscope-agenticx`（按需安装扩展，如 `"dashscope-agenticx[all]"`） |

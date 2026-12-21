@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "contract_id": "ExpertDefinition",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "expert_id": "expert-0001",
+  "expert_version": "1.0.0",
+  "expert_digest": "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "execution_ref": {
+    "schema_version": 1,
+    "contract_id": "ExpertExecutionRef",
+    "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+    "expert_id": "expert-0001",
+    "expert_version": "1.0.0",
+    "expert_digest": "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    "artifact_ref": {"ref": "obj://artifacts/expert-0001-1.0.0", "digest": "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"},
+    "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+    "build_ref": "build://plans/bp-0002",
+    "seed": false,
+    "status": "RESOLVED"
+  },
+  "task_scope": "CRM customer lookup and service-desk ticket creation for enterprise support.",
+  "inputs_ref": {"ref": "obj://schemas/expert-0001-inputs", "digest": "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"},
+  "outputs_ref": {"ref": "obj://schemas/expert-0001-outputs"},
+  "tool_requirements": [
+    {"ref": "obj://tools/crm-query-customer"},
+    "tool://service-desk/ticket_create"
+  ],
+  "connection_requirements": [
+    {
+      "schema_version": 1,
+      "contract_id": "ConnectionBinding",
+      "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+      "binding_id": "bind-0002",
+      "revision": 1,
+      "tool_ref": "tool://service-desk/ticket_create",
+      "tool_version": "1.0.0",
+      "connector_ref": "conn-service-desk-http",
+      "plugin_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "endpoint_ref": "endpoint://service-desk/shared-service",
+      "credential_ref": "cred://t-1/service-desk/scoped-service",
+      "auth_profile_ref": "authprof-0002",
+      "auth_mode": "service_scoped",
+      "delegated_identity_ref": null,
+      "expected_versions": {},
+      "remote_version_policy": "mutable_contract",
+      "verified_deployment_ref": null,
+      "allowed_operations": ["create_ticket"],
+      "allowed_resource_scope": ["org/t-1/tickets"],
+      "authorization_freshness_profile_ref": "freshprof-acl-0001",
+      "network_policy_ref": "netpol://t-1/internal-service-desk",
+      "data_policy_ref": null,
+      "status": "active",
+      "created_at": "2026-12-15T08:00:00Z",
+      "updated_at": "2026-12-15T08:00:00Z"
+    },
+    "conn://crm/read"
+  ],
+  "skill_refs": [
+    {"skill_id": "skill-0001", "skill_version": "1.0.0", "skill_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+  ],
+  "memory_policy_ref": {"ref": "obj://memory/policy-0001"},
+  "acceptance_ref": {"ref": "obj://acceptance/expert-0001"},
+  "owner": {"actor_id": "user-1", "actor_type": "human", "execution_identity": null},
+  "maintenance": {"requirements": "Quarterly review of tool permissions and acceptance diffs.", "review_owner": {"actor_id": "user-2", "actor_type": "human", "execution_identity": null}},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "build_ref": "build://plans/bp-0002",
+  "seed": false,
+  "status": "PUBLISHED"
+}

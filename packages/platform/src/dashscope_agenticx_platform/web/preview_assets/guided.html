@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>AgenticX · 物流异常排查</title>
+    <link rel="stylesheet" href="/assets/preview.css">
+    <link rel="stylesheet" href="/assets/guided.css">
+    <script defer src="/assets/guided.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="frame bar-content">
+        <div class="brand"><img class="brand-logo" src="/assets/logo.svg" alt="DashScope AgenticX" width="160" height="40"><span class="brand-sub">物流业务引导试用</span></div>
+        <div class="bar-links"><a href="/">快速对账预览</a><span class="badge">本地预览</span></div>
+      </div>
+    </header>
+    <main class="frame">
+      <p id="disclosure" class="disclosure">本地企业引导试用：真实 Runtime + 可运行的参考治理 + 合成宿主。内存记录重启即失；离线 Provider；参考环境非强沙箱；无云 Token/费用。</p>
+
+      <section id="login" class="signin" aria-labelledby="login-title" hidden>
+        <div class="intro">
+          <p class="eyebrow">GUIDED ENTERPRISE TRIAL</p>
+          <h1 id="login-title">全链路核对 → 审批 →<br>唯一处置 → 业务回执。</h1>
+          <p>双租户、五类角色与一个 Worker 服务身份。状态不一致与丢失断点都由权威记录派生，冲突与取消零写入。</p>
+          <div class="steps"><span>只读排查</span><span>建议（未写入）</span><span>审批</span><span>回执验收</span></div>
+        </div>
+        <div class="card login-card">
+          <h2>选择租户与角色</h2>
+          <p class="muted">点击快捷账号填入表单，再点击登录。角色切换即重新登录。</p>
+          <h3>华北分公司 north</h3>
+          <div class="accounts" id="accounts-north">
+            <button type="button" data-account="north-employee"><b>营业部客服</b><span>north-employee</span></button>
+            <button type="button" data-account="north-employee2"><b>营业部客服二号</b><span>north-employee2</span></button>
+            <button type="button" data-account="north-approver"><b>异常处置审批岗</b><span>north-approver</span></button>
+            <button type="button" data-account="north-admin"><b>系统管理员</b><span>north-admin</span></button>
+            <button type="button" data-account="north-auditor"><b>风控审计</b><span>north-auditor</span></button>
+            <button type="button" data-account="north-developer"><b>智能体规则工程师</b><span>north-developer</span></button>
+          </div>
+          <h3>华南分公司 south</h3>
+          <div class="accounts" id="accounts-south">
+            <button type="button" data-account="south-employee"><b>营业部客服</b><span>south-employee</span></button>
+            <button type="button" data-account="south-employee2"><b>营业部客服二号</b><span>south-employee2</span></button>
+            <button type="button" data-account="south-approver"><b>异常处置审批岗</b><span>south-approver</span></button>
+            <button type="button" data-account="south-admin"><b>系统管理员</b><span>south-admin</span></button>
+            <button type="button" data-account="south-auditor"><b>风控审计</b><span>south-auditor</span></button>
+            <button type="button" data-account="south-developer"><b>智能体规则工程师</b><span>south-developer</span></button>
+          </div>
+          <form id="login-form" method="post" action="/api/login">
+            <label for="username">用户名</label>
+            <input id="username" name="username" autocomplete="username" maxlength="64" required>
+            <label for="password">演示密码</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+            <button class="primary" type="submit">登录引导试用</button>
+            <p class="error" id="login-error" role="alert" hidden></p>
+          </form>
+          <p class="fine">演示密码均为 <code>demo-only</code>。请勿输入真实凭据。</p>
+        </div>
+      </section>
+
+      <section id="workspace" aria-labelledby="workspace-title" hidden>
+        <div class="workspace-heading">
+          <div><p class="eyebrow">GUIDED / 本地预览</p><h1 id="workspace-title">引导工作台</h1></div>
+          <div class="identity"><b id="persona"></b><code id="actor"></code><button id="switch-role" type="button">切换角色</button><button id="logout" type="button">退出登录</button></div>
+        </div>
+        <nav id="nav-hints" class="nav-hints" aria-label="服务端派生的可用入口"></nav>
+        <p class="error" id="workspace-error" role="alert" hidden></p>
+
+        <section id="panel-tasks" hidden>
+          <div class="scenario-tabs" role="tablist" aria-label="排查场景">
+            <button id="tab-status" type="button" role="tab" aria-selected="true">状态不一致排查</button>
+            <button id="tab-loss" type="button" role="tab" aria-selected="false">丢失全链路排查</button>
+          </div>
+          <div class="scenario card" id="scenario-status">
+            <div>
+              <p class="eyebrow">入口 01 · 状态不一致排查</p>
+              <h2>包裹状态全链路核对（status_reconcile）</h2>
+              <p class="muted">末端已签收但状态中心仍投递中 → 建议修正状态；末端报告冲突 → 转人工，永不擅自改状态。只读排查不产生业务回执。</p>
+            </div>
+            <form id="create-form" class="inline-form">
+              <label for="ticket">包裹</label>
+              <select id="ticket" name="ticket"></select>
+              <label for="create-key">幂等键</label>
+              <input id="create-key" name="create-key" maxlength="128" required>
+              <button class="primary" type="submit">提交排查任务</button>
+            </form>
+          </div>
+          <div class="scenario card" id="scenario-loss" hidden>
+            <div>
+              <p class="eyebrow">入口 02 · 丢失全链路排查</p>
+              <h2>包裹丢失断点排查（lost_trace）</h2>
+              <p class="muted">客户报失且链路在分拨后中断 → 建议开立理赔；链路完整已签收 → 转人工，永不擅自开立理赔。理赔单经审批后唯一创建。</p>
+            </div>
+            <form id="create-loss-form" class="inline-form">
+              <label for="ticket-loss">报失包裹</label>
+              <select id="ticket-loss" name="ticket-loss"></select>
+              <label for="create-loss-key">幂等键</label>
+              <input id="create-loss-key" name="create-loss-key" maxlength="128" required>
+              <button class="primary" type="submit">提交排查任务</button>
+            </form>
+          </div>
+          <div class="run-grid">
+            <aside class="card history" aria-labelledby="history-title">
+              <h2 id="history-title">我的任务</h2>
+              <p class="muted" id="history-empty">还没有任务。</p>
+              <ul id="task-list"></ul>
+            </aside>
+            <section class="card result" aria-labelledby="result-title">
+              <div class="result-heading"><h2 id="result-title">任务详情</h2><span id="task-badge" class="badge" hidden></span></div>
+              <p class="muted" id="detail-empty">提交排查任务后，业务状态会出现在这里。</p>
+              <div id="task-detail" hidden>
+                <p class="fine" id="task-id"></p>
+                <ol id="chain-timeline" class="chain" hidden></ol>
+                <p id="task-queue" class="queue" hidden></p>
+                <p id="task-advice" class="acceptance" hidden></p>
+                <p id="task-withheld" class="fine" hidden></p>
+                <form id="dispatch-form" class="inline-form" hidden>
+                  <label for="to-team" id="to-team-label">目标状态</label>
+                  <input id="to-team" name="to-team" maxlength="64" value="delivered" required>
+                  <label for="expected-version">期望版本</label>
+                  <input id="expected-version" name="expected-version" type="number" min="0" value="1" required>
+                  <label for="dispatch-key">幂等键</label>
+                  <input id="dispatch-key" name="dispatch-key" maxlength="128" required>
+                  <button class="primary" type="submit" id="dispatch-submit">申请修正状态（需审批）</button>
+                </form>
+                <p id="dispatch-claim" class="fine" hidden></p>
+                <p id="task-acceptance" class="acceptance" hidden></p>
+                <p id="task-summary" class="muted" hidden></p>
+                <form id="task-reconcile-form" class="inline-form" hidden>
+                  <label for="task-reconcile-key">幂等键</label>
+                  <input id="task-reconcile-key" name="task-reconcile-key" maxlength="128" required>
+                  <button type="submit">对账（结果未知，按原 operation）</button>
+                </form>
+                <details id="task-evidence">
+                  <summary>执行证据（引用折叠）</summary>
+                  <dl id="evidence-list"></dl>
+                </details>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section id="panel-approvals" class="card panel" aria-labelledby="approvals-title" hidden>
+          <h2 id="approvals-title">审批收件箱</h2>
+          <p class="muted">职责分离：发起人不能自批。状态修正与理赔开立都绑定参数摘要、对象版本与现行政策；过期或撤权后必须重新申请。</p>
+          <p class="muted" id="approvals-empty">暂无审批。</p>
+          <ul id="approval-list"></ul>
+          <h3>候选复核（OWNER）</h3>
+          <p class="muted">不可自审；评测 PASS 是发布前置。发布只 pin 新提交，在途任务不漂移；回退只改新绑定。</p>
+          <p class="muted" id="candidates-empty">暂无候选。</p>
+          <ul id="candidate-list"></ul>
+          <form id="rollback-form" class="inline-form">
+            <label for="rollback-key">幂等键</label>
+            <input id="rollback-key" name="rollback-key" maxlength="128" required>
+            <button type="submit">回退灰度绑定</button>
+          </form>
+        </section>
+
+        <section id="panel-audit" class="card panel" aria-labelledby="audit-title" hidden>
+          <h2 id="audit-title">脱敏审计时间线</h2>
+          <form id="audit-form" class="inline-form">
+            <label for="audit-task">按任务过滤（可选）</label>
+            <input id="audit-task" name="audit-task" maxlength="128" placeholder="task-…">
+            <button type="submit">查询</button>
+          </form>
+          <form id="reconcile-form" class="inline-form">
+            <label for="reconcile-task">对账任务 ID（reconciliation_read）</label>
+            <input id="reconcile-task" name="reconcile-task" maxlength="128" placeholder="task-…" required>
+            <label for="reconcile-key">幂等键</label>
+            <input id="reconcile-key" name="reconcile-key" maxlength="128" required>
+            <button type="submit">按原 operation 对账</button>
+          </form>
+          <p class="muted" id="audit-empty">暂无审计记录。</p>
+          <ol id="audit-list"></ol>
+        </section>
+
+        <section id="panel-admin" class="card panel" aria-labelledby="admin-title" hidden>
+          <h2 id="admin-title">管理员治理面板</h2>
+          <p class="muted">管理员不默认持有任何独立能力（body_read 等需显式授予）。并发上限的强制点仍在准入；故障注入仅演示，审计留痕。</p>
+          <form id="concurrency-form" class="inline-form">
+            <label for="cap-value">并发上限（1–8）</label>
+            <input id="cap-value" name="cap-value" type="number" min="1" max="8" value="2" required>
+            <label for="cap-key">幂等键</label>
+            <input id="cap-key" name="cap-key" maxlength="128" required>
+            <button class="primary" type="submit">调整上限</button>
+          </form>
+          <form id="fault-form" class="inline-form">
+            <label for="fault-toggle">丢回包（作用于修正/理赔写入回执）</label>
+            <input id="fault-toggle" name="fault-toggle" type="checkbox">
+            <label for="fault-key">幂等键</label>
+            <input id="fault-key" name="fault-key" maxlength="128" required>
+            <button type="submit">设置故障开关</button>
+          </form>
+          <h3>治理事实（记录派生）</h3>
+          <div id="admin-boundary" class="boundary"></div>
+        </section>
+
+        <section id="panel-developer" class="card panel" aria-labelledby="developer-title" hidden>
+          <h2 id="developer-title">开发者面板</h2>
+          <p class="muted">候选＝状态排查专家的规则变更：holdout 评测 → 审批发布 → 灰度 → 回退，替代定制开发上线。固定程序参考环境校验包裹记录；出口预检为进程内守卫，零外呼、非强沙箱。</p>
+          <h3>候选生命周期（状态排查专家）</h3>
+          <form id="build-form" class="inline-form">
+            <label for="build-key">幂等键</label>
+            <input id="build-key" name="build-key" maxlength="128" required>
+            <button class="primary" type="submit">构建候选</button>
+          </form>
+          <form id="evaluate-form" class="inline-form">
+            <label for="eval-key">幂等键</label>
+            <input id="eval-key" name="eval-key" maxlength="128" required>
+            <button type="submit">提交 holdout 评测</button>
+          </form>
+          <div id="candidate-detail" class="boundary"></div>
+          <h3>固定程序参考环境</h3>
+          <form id="program-form" class="inline-form">
+            <label for="program-ticket">包裹</label>
+            <select id="program-ticket" name="program-ticket"></select>
+            <label for="program-key">幂等键</label>
+            <input id="program-key" name="program-key" maxlength="128" required>
+            <button type="submit">运行 schema-validate-v1</button>
+          </form>
+          <div id="program-result" class="boundary"></div>
+          <h3>出口预检</h3>
+          <form id="precheck-form" class="inline-form">
+            <label for="precheck-key">幂等键</label>
+            <input id="precheck-key" name="precheck-key" maxlength="128" required>
+            <button type="submit">运行出口预检</button>
+          </form>
+          <div id="precheck-result" class="boundary"></div>
+          <h3>治理事实（记录派生）</h3>
+          <div id="dev-boundary" class="boundary"></div>
+        </section>
+
+        <details class="card panel integrate" id="panel-integrate">
+          <summary>入口 03 · 接入我的系统（最小集成清单）</summary>
+          <div class="integrate-body">
+            <p class="muted">本演示仅回环 127.0.0.1，无公网入口；接口经冻结 Schema 校验但非正式签出（目录 <code>guided-preview-demo</code>）。</p>
+            <p class="muted">跨系统状态对账与丢失断点排查，传统上需定制开发规则引擎、周期长；这里用受治理的 Agent + 可发布候选专家承载排查规则，规则变更走 holdout 评测 → 审批发布 → 灰度 → 回退，无需定制开发上线。</p>
+            <h3>可复用的真实守卫</h3>
+            <ul class="checklist">
+              <li>authorize：AuthorizationMatrix 前置评估（职责分离 / 独立能力 / 统一拒绝）</li>
+              <li>IdempotencyLedger：幂等前置 + Task/Run 同一 UoW</li>
+              <li>UniqueSender + GrantAuthority：jti 单次、绑定复核、唯一发送</li>
+              <li>OperationLedger + BusinessReconciliation：按原 operation_id 对账，永不重放</li>
+            </ul>
+            <h3>待联调（客户试点批次 C）</h3>
+            <ul class="checklist gated">
+              <li>真实 IdP 组映射与生产会话</li>
+              <li>PG 持久化与迁移</li>
+              <li>生产 ASGI 入口与公网网关</li>
+              <li>云 Provider / Token / 计费</li>
+            </ul>
+          </div>
+        </details>
+      </section>
+      <footer>本地企业引导试用 · 合成宿主与合成数据 · 离线确定性 Provider · 内存记录重启即失 · 不调用外部模型、不产生云费用</footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "contract_id": "AnalysisRecord",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "analysis_id": "an-0002",
+  "inspector_binding_ref": "ib-0001",
+  "case_ref": "case-0007",
+  "root_task_ref": "task-0001",
+  "incident_ref": "inc-0002",
+  "purpose": "security_analysis",
+  "reservation_ref": "res-sec-0007",
+  "findings": [
+    {
+      "finding_id": "f-0003",
+      "classification": "MODEL_SPECULATION",
+      "summary": "Inspector infers the duplicate dispatch may stem from a lease-expiry redelivery loop; speculation only, original DispatchClaim/Reservation records must be reconciled by the trusted service.",
+      "evidence_refs": [{"ref": "obj://claims/claim-0009"}, {"ref": "obj://reservations/res-0002"}],
+      "confidence": 0.55
+    }
+  ],
+  "proposal": {"action": "RECONCILE_SUGGESTION", "target_ref": "action://act-0004", "requires_human_review": true, "approved_runbook_ref": null},
+  "usage_ref": {"ref": "obj://usage/security-analysis/an-0002"},
+  "result": "COMPLETED",
+  "counts_toward_business_completion": false,
+  "triggers_learning": false,
+  "created_at": "2026-12-15T12:10:00Z"
+}

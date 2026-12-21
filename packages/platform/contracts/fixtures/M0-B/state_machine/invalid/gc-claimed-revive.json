@@ -1,0 +1,1 @@
+{"entity": "CheckpointUploadLease", "from": "GC_CLAIMED", "trigger": "upload_verified", "to": "READY"}

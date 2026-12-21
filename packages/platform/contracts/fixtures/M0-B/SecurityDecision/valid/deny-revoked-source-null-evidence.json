@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "contract_id": "SecurityDecision",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "decision_id": "dec-0004",
+  "policy_ref": "policy://t-1/base",
+  "policy_revision": 5,
+  "revocation_epoch": 3,
+  "subject": "user-0002",
+  "resource": "obj://history/run-0001",
+  "action": "output_release",
+  "purpose": "business_execution",
+  "effect": "deny",
+  "reason": "source authorization revoked at epoch 3; rebuild authorized context or stop run",
+  "obligations": [],
+  "evidence_ref": null,
+  "expires_at": null,
+  "decided_at": "2026-12-15T09:00:00Z"
+}

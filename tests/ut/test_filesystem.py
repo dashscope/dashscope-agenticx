@@ -676,3 +676,33 @@ def test_move_file_src_not_found(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     result = move_file(str(tmp_path / "ghost.txt"), str(tmp_path / "dst.txt"))
     assert "Error" in result
+
+
+# ── unbound delete / move source: prompt-behind, not cwd-confined ──────────
+
+
+def test_unbound_delete_file_outside_cwd_still_allowed(
+    tmp_path,
+    monkeypatch,
+    tmp_path_factory,
+):
+    """Confinement is a bound-run-context rule, not a new unbound default."""
+    monkeypatch.chdir(tmp_path)
+    victim = tmp_path_factory.mktemp("other") / "f.txt"
+    victim.write_text("x")
+    assert delete_file(str(victim)).startswith("Deleted")
+    assert not victim.exists()
+
+
+def test_unbound_move_source_outside_cwd_still_allowed(
+    tmp_path,
+    monkeypatch,
+    tmp_path_factory,
+):
+    monkeypatch.chdir(tmp_path)
+    victim = tmp_path_factory.mktemp("other") / "f.txt"
+    victim.write_text("payload")
+    assert move_file(str(victim), str(tmp_path / "moved.txt")).startswith(
+        "Moved",
+    )
+    assert (tmp_path / "moved.txt").read_text() == "payload"

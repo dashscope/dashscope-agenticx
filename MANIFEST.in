@@ -1,5 +1,7 @@
 include README.md
 include README_zh.md
+include LICENSE
+include NOTICE
 include logo.svg
 include user-guide.md
 include user-guide_zh.md

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "contract_id": "DeliveryManifest",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "delivery_id": "dlv-0005",
+  "profile": "reference_full",
+  "required_components": [
+    {"component_ref": "comp://platform-api", "version_range": ">=1.1.0 <2.0.0"},
+    {"component_ref": "comp://worker", "version_range": ">=1.1.0 <2.0.0"},
+    {"component_ref": "comp://environment-manager", "version_range": ">=1.1.0 <2.0.0"}
+  ],
+  "required_services": ["svc://task", "svc://auth", "svc://audit", "svc://metering", "svc://recovery", "svc://policy", "svc://credential-resolver"],
+  "required_stores": ["store://postgres/metadata", "store://oss/artifacts"],
+  "host_replaceable_ports": [],
+  "optional_management_web": false,
+  "optional_vendor_dependencies": [],
+  "capability_denials": [
+    {"capability": "cap://management_web", "reason": "operator opted out of the optional management web; core governance unchanged"}
+  ],
+  "artifact_digests": {
+    "comp://platform-api": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "comp://worker": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "comp://environment-manager": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  },
+  "version_marker": "1.1.0"
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-D:Reservation:1",
+  "title": "Reservation",
+  "description": "Budget/quota reservation lifecycle (plan §4.3.1 admission tx, §5 failure-window matrix, security spec §6). A reservation is ADMISSION CONTROL, not an absolute vendor billing cap: cap_semantics is fixed to admission_control and never promises the vendor stops billing. Prepared ToolAction + Audit + Reservation + Outbox commit in the SAME platform tx (no send right). The TrustedSender re-verifies the reservation in its short claim tx against current fencing/recovery generation before CAS-claiming a unique DispatchClaim; claim_ref ties the reservation to that claim. HELD reserves quantity until expires_at; COMMITTED consumes against actual usage (late actuals replace provisional by revision delta, never double-charge); RELEASED/EXPIRED free the hold. EXPIRED only frees the local hold and never proves no-send or cancels an in-flight claim. REQUESTED/HELD/COMMITTED/RELEASED/EXPIRED are monotonic: a terminal reservation is never resurrected; a new attempt/intent creates a new reservation_id. Cross-field time ordering (held_at <= expires_at, committed_at <= released_at) and 'expires_at strictly after held_at' are enforced by the admission/claim SQL, not expressible in JSON Schema.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "Reservation"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "reservation_id": {"type": "string", "minLength": 1, "description": "Unique reservation identity; referenced by ToolAction.budget.reservation_ref and DispatchClaim.budget_reservation_ref."},
+    "budget": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/BudgetRef", "description": "Quota authority reference; reservation is admission control, not an absolute vendor billing cap."},
+    "purpose": {"type": "string", "minLength": 1, "description": "Unified purpose (e.g. business, security_analysis). security_analysis uses an independent Reservation and never counts toward business task completion."},
+    "task_id": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "minLength": 1, "description": "Owning run; root budget/revocation propagates to child reservations, never wider than root."},
+    "action_ref": {"type": ["string", "null"], "description": "ToolAction action_id this reservation admits; null while REQUESTED before admission binds an action."},
+    "claim_ref": {"type": ["string", "null"], "description": "DispatchClaim claim_id re-verified at claim time; required once COMMITTED. A committed claim is potentially in-flight; reservation expiry never recalls it."},
+    "reserved_amount": {"type": "number", "minimum": 0, "description": "Reserved quantity in unit; admission hold, not a vendor cap."},
+    "unit": {"type": "string", "minLength": 1, "description": "Metering unit, e.g. tokens, calls, currency_minor."},
+    "cap_semantics": {"const": "admission_control", "description": "Fixed: reservation is admission control only, never an absolute vendor billing cap."},
+    "state": {"enum": ["REQUESTED", "HELD", "COMMITTED", "RELEASED", "EXPIRED"], "description": "REQUESTED=asked not yet held; HELD=quantity reserved until expires_at; COMMITTED=consumed against actual usage; RELEASED=hold freed explicitly; EXPIRED=TTL elapsed freed local hold (never proves no-send). Terminal states are never resurrected."},
+    "fencing_token": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/FencingToken"},
+    "deployment_recovery_generation": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/RecoveryGeneration", "description": "Generation from the independent recovery authority; a rolled-back DB never restores a stale generation. Reservations are re-reconciled after recovery before scheduling opens."},
+    "revision": {"type": "integer", "minimum": 0, "description": "Monotonic reservation revision; every state change CAS-verifies expected revision + fencing so stale workers cannot commit/release."},
+    "held_at": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}], "description": "When the hold became HELD; null while REQUESTED."},
+    "expires_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp", "description": "Hold TTL boundary; must be strictly after held_at (enforced by SQL). Expiry frees the local hold only."},
+    "committed_at": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}], "description": "When usage was committed; non-null only for COMMITTED."},
+    "released_at": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}], "description": "When the hold was freed (RELEASED or EXPIRED); null otherwise."},
+    "release_reason": {"type": ["string", "null"], "description": "Non-sensitive reason for RELEASED/EXPIRED (e.g. action_cancelled, ttl_expired); required for both."},
+    "metering_ref": {"type": ["string", "null"], "description": "UsageSink record ref; duplicate attempts fully metered, late actuals replace provisional by revision delta, never double-charge."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "reservation_id", "budget", "purpose", "task_id", "run_id", "action_ref", "claim_ref", "reserved_amount", "unit", "cap_semantics", "state", "fencing_token", "deployment_recovery_generation", "revision", "held_at", "expires_at", "committed_at", "released_at", "release_reason", "metering_ref", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"const": "REQUESTED"}}, "required": ["state"]},
+      "then": {"properties": {"held_at": {"type": "null"}, "committed_at": {"type": "null"}, "released_at": {"type": "null"}, "action_ref": {"type": "null"}, "claim_ref": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "HELD"}}, "required": ["state"]},
+      "then": {"required": ["held_at", "action_ref"], "properties": {"held_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, "action_ref": {"type": "string", "minLength": 1}, "committed_at": {"type": "null"}, "released_at": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "COMMITTED"}}, "required": ["state"]},
+      "then": {"required": ["held_at", "committed_at", "action_ref", "claim_ref"], "properties": {"held_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, "committed_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, "action_ref": {"type": "string", "minLength": 1}, "claim_ref": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "RELEASED"}}, "required": ["state"]},
+      "then": {"required": ["released_at", "release_reason"], "properties": {"released_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, "release_reason": {"type": "string", "minLength": 1}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "EXPIRED"}}, "required": ["state"]},
+      "then": {"required": ["held_at", "released_at", "release_reason"], "properties": {"held_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, "released_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, "release_reason": {"type": "string", "minLength": 1}}}
+    }
+  ]
+}

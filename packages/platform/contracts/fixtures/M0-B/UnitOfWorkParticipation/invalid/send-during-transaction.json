@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "contract_id": "UnitOfWorkParticipation",
+  "owner": "trusted-app-service",
+  "repositories": [
+    {"name": "ToolActionRepository", "operations": ["insert_prepared"], "implicit_commit": false, "tx_ownership": "caller_tx"}
+  ],
+  "rules": [
+    {"rule_id": "UoW-1", "statement": "repositories participate", "enforced_by": "tests"}
+  ],
+  "exit_protocol": {
+    "on_exception": "rollback",
+    "on_cancel": "rollback",
+    "on_close": "rollback",
+    "network_send": "during_transaction",
+    "remote_business_db": "independent_transaction_domain"
+  }
+}

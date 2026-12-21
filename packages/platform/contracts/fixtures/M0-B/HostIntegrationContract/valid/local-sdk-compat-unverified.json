@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "contract_id": "HostIntegrationContract",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "host_id": "host-0004",
+  "host_type": "local_sdk_compat",
+  "host_adapter_revision": "adapter-1.0.0",
+  "verified_identity_ref": "identity://hosts/host-0004",
+  "capability_refs": ["cap://local_execution"],
+  "lifecycle": {
+    "install_ref": "lifecycle://install/sdk-compat-1.0.0",
+    "upgrade_ref": "lifecycle://upgrade/sdk-compat-1.0.0",
+    "uninstall_ref": "lifecycle://uninstall/sdk-compat-1.0.0"
+  },
+  "storage_refs": ["store://local/fs"],
+  "support_status": "unverified"
+}

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "contract_id": "ExecutionDataPolicy",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "policy_id": "edp-bad-03",
+  "revision": 1,
+  "classes": {
+    "execution_state": {
+      "read_roles": ["execution_worker", "recovery_service"],
+      "export_allowed": false,
+      "encryption_required": true,
+      "ttl_seconds": 604800,
+      "deletion_requires_task_terminal": true,
+      "learning_opt_in": false
+    },
+    "governance_records": {
+      "read_roles": ["audit_service", "metering_service"],
+      "export_allowed": false,
+      "encryption_required": true,
+      "ttl_seconds": 31536000,
+      "deletion_requires_task_terminal": false,
+      "learning_opt_in": false
+    },
+    "diagnostic_content": {
+      "read_roles": ["debug_operator"],
+      "export_allowed": false,
+      "encryption_required": true,
+      "ttl_seconds": 86400,
+      "deletion_requires_task_terminal": false,
+      "learning_opt_in": false
+    },
+    "learning_material": {
+      "read_roles": ["learning_service"],
+      "export_allowed": false,
+      "encryption_required": true,
+      "ttl_seconds": 2592000,
+      "deletion_requires_task_terminal": false,
+      "learning_opt_in": false
+    },
+    "telemetry": {
+      "read_roles": ["ops"],
+      "export_allowed": true,
+      "encryption_required": false,
+      "ttl_seconds": 86400,
+      "deletion_requires_task_terminal": false,
+      "learning_opt_in": true
+    }
+  }
+}

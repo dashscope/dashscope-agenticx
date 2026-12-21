@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "contract_id": "HostIntegrationContract",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "host_id": "host-0002",
+  "host_type": "customer_embedded",
+  "host_adapter_revision": "adapter-1.1.0",
+  "verified_identity_ref": "identity://hosts/host-0002",
+  "capability_refs": ["cap://task_execution", "cap://tool_gateway", "cap://host_sso", "cap://host_audit_sink"],
+  "lifecycle": {
+    "install_ref": "lifecycle://install/embedded-1.1.0",
+    "upgrade_ref": "lifecycle://upgrade/embedded-1.1.0",
+    "uninstall_ref": "lifecycle://uninstall/embedded-1.1.0"
+  },
+  "storage_refs": ["store://host-postgres/metadata", "store://host-oss/artifacts"],
+  "support_status": "adapter_verified"
+}

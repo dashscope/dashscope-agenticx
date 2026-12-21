@@ -36,9 +36,18 @@ def _now() -> str:
 
 
 def get_skills_dir(global_: bool = False) -> Path:
-    """Return the target skills directory."""
+    """Return the target skills directory.
+
+    An explicitly bound workspace (M1) overrides the workspace-local dir;
+    the global dir and the unbound legacy default are unchanged.
+    """
     if global_:
         return CONFIG_DIR / "skills"
+    from dashscope_agenticx.workspace import bound_workspace_paths
+
+    bound = bound_workspace_paths()
+    if bound is not None:
+        return bound.skills_dir
     return WORKSPACE_DIR / "skills"
 
 

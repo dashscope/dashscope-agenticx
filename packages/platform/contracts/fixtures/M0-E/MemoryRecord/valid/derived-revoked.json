@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "contract_id": "MemoryRecord",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "memory_id": "mem-0004",
+  "kind": "constraint",
+  "content_ref": {"ref": "obj://memory/mem-0004/body", "digest": "sha256:fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321"},
+  "source_ref": "memory://mem-0001",
+  "source_revision": 3,
+  "validity": "REVOKED",
+  "verified": false,
+  "confidence": 0.4,
+  "expires_at": null,
+  "supersedes": null,
+  "provenance": {"source_type": "derived", "source_task_ref": "task://root-0001", "authorization_ref": null},
+  "created_at": "2026-12-15T08:05:00Z",
+  "updated_at": "2026-12-15T11:00:00Z"
+}

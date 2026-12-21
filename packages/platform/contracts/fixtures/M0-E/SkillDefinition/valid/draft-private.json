@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "contract_id": "SkillDefinition",
+  "scope": {"deployment_id": "dep-1", "tenant_id": "t-1", "workspace_id": "ws-1"},
+  "skill_id": "skill-0002",
+  "skill_version": "2.1.0",
+  "skill_digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+  "artifact_ref": {"ref": "obj://artifacts/skill-0002-2.1.0", "digest": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
+  "inputs_ref": {"ref": "obj://schemas/skill-0002-inputs"},
+  "outputs_ref": {"ref": "obj://schemas/skill-0002-outputs"},
+  "method_ref": {"ref": "obj://methods/skill-0002"},
+  "applicability": "Personal draft: invoice reconciliation method authored from scratch.",
+  "stop_conditions": ["Stop when source ledger is unavailable."],
+  "tool_dependencies": ["tool://finance/read_invoice"],
+  "connection_dependencies": [{"ref": "obj://connections/finance-read"}],
+  "skill_dependencies": [
+    {"skill_id": "skill-0001", "skill_version": "1.0.0", "skill_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+  ],
+  "acceptance_ref": {"ref": "obj://acceptance/skill-0002"},
+  "owner": {"actor_id": "user-3", "actor_type": "human", "execution_identity": null},
+  "sharing_scope": "PRIVATE",
+  "provenance": {"source": "manual_authored", "source_ref": null, "human_diff_ref": null},
+  "compatibility": {"runtime_version_range": ">=1.1.0,<2.0.0", "python_range": ">=3.10,<3.14"},
+  "status": "DRAFT"
+}

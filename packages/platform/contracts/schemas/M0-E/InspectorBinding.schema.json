@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:InspectorBinding:1",
+  "title": "InspectorBinding",
+  "description": "Configurable inspector Agent binding (security spec §2.3/§9, m0 spec §9). The InspectorAgent is a restricted agent used by the platform security service — it is NOT an authorization authority: it never independently approves actions, modifies roles/policies, fetches credentials, deletes logs, directly compensates, or runs arbitrary tools, and there is no 'super expert' bypassing the Gateway. Per m0 spec §9 sign-out DAG, M0-E depends on M0-D: this contract COMPOSES the already-signed-out ModelBinding (controlled factory + ModelGateway dispatch, data-policy matrix), DataEnvelope (trusted classification/processing envelope for evidence entering the model), Reservation (INDEPENDENT purpose=security_analysis admission-control budget) and ProducerManifest (producer attribution/metering/UNKNOWN failure windows) by whole-object $ref — these types are never redefined inline. purpose is frozen to security_analysis: calls use a dedicated service identity, independent Reservation and root/incident attribution; they never count toward business task completion and never auto-trigger skill learning (exclusion_rules consts: non-business kinds and ALL child runs excluded from independent learning triggers; source-snapshot dedup prevents inspector recursion). Inspector summaries/suggestions/confidence are NOT fact proofs — conclusions must reference original Decision/Action/business receipts and pages distinguish rule fact / model speculation / human conclusion (see AnalysisRecord). Evidence is DATA only: prompt injection inside evidence must not grant extra tools; tool_whitelist is limited to scope-restricted evidence-read / case-proposal tools (no business write, no credential, no policy-modify tools — whitelist content is validated against the frozen tool catalog by the binding service, not expressible in JSON Schema). Default evidence access is read-only redacted metadata; body-level investigation needs extra authorization, audit trail and data-into-model checks (AUTHORIZED_EVIDENCE_REFS). enabled may be turned off per tenant (LLM analysis optional), but mandatory gates and independent deterministic monitoring can NEVER be disabled with it. Default mode is async per abnormal case (ASYNC_CASE), not one LLM call per token/tool call; ON_DEMAND is the authorized interactive path. Timeout/retry limits apply and UNKNOWN outcomes enter reconciliation, never blind retry.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "InspectorBinding"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "binding_id": {"type": "string", "minLength": 1},
+    "inspector_id": {"type": "string", "minLength": 1, "description": "Configurable inspector agent identity; a restricted platform security agent, never an authorization authority."},
+    "model_binding": {"$ref": "urn:agenticx:contract:M0-D:ModelBinding:1", "description": "Signed-out M0-D ModelBinding: all inspector model dispatch goes through the controlled factory/ModelGateway under the data-policy classification/purpose matrix; no sandbox direct provider connection, no local-client fallback."},
+    "data_envelope": {"$ref": "urn:agenticx:contract:M0-D:DataEnvelope:1", "description": "Signed-out M0-D DataEnvelope for the evidence content entering the model: trusted-issued classification, security_analysis purpose/processing matrix, egress and revocation epoch. Raw sensitive data is never auto-sent to a model just because it is a 'security investigation'."},
+    "reservation": {"$ref": "urn:agenticx:contract:M0-D:Reservation:1", "description": "Signed-out M0-D Reservation with purpose=security_analysis: INDEPENDENT admission-control budget, never counted toward business task completion, never sharing the business task quota."},
+    "producer_manifest": {"$ref": "urn:agenticx:contract:M0-D:ProducerManifest:1", "description": "Signed-out M0-D ProducerManifest: the inspector producer is attributed in the same versioned manifest (identity, usage adapter, budget, failure windows, UNKNOWN metering protocol)."},
+    "purpose": {"const": "security_analysis", "description": "Frozen unified purpose; security_analysis attribution/budget/task statistics are separate from business and inspector output never flows back into learning by default."},
+    "service_identity": {"allOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef"}, {"properties": {"actor_type": {"const": "service"}}}], "description": "Dedicated inspector service identity (actor_type=service), authorized per tenant/purpose; grants no whole-tenant read-through and no business write. execution_identity is recorded separately and never steals initiator attribution."},
+    "evidence_access": {"enum": ["READONLY_REDACTED_METADATA", "AUTHORIZED_EVIDENCE_REFS"], "description": "Default READONLY_REDACTED_METADATA: read-only redacted metadata plus necessary evidence references. AUTHORIZED_EVIDENCE_REFS: body-level investigation only with extra authorization, audit trail and data-into-model checks; sensitive originals are never released on an inspector's 'already desensitized' claim."},
+    "tool_whitelist": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "ONLY scope-limited evidence-read / case-proposal tools. NO business write, NO credential, NO policy-modify, NO log-delete, NO arbitrary execution tools. Evidence is data only: prompt injection in evidence must not grant extra tools. Whitelist membership is validated against the frozen tool catalog by the binding service (not schema-checkable)."},
+    "enabled": {"type": "boolean", "description": "Tenant may disable LLM analysis (enabled=false), but mandatory security gates and independent deterministic monitoring stay on and can never be disabled through this flag."},
+    "analysis_mode": {"enum": ["ASYNC_CASE", "ON_DEMAND"], "description": "ASYNC_CASE (default): asynchronous analysis per abnormal case, not per token/tool call. ON_DEMAND: authorized interactive investigation path with the same evidence/tool/budget limits."},
+    "exclusion_rules": {
+      "type": "object",
+      "description": "Frozen learning/recursion exclusions: security_analysis and all other non-business kinds plus ALL child runs (including business child runs) never independently auto-trigger skill learning; source-snapshot dedup prevents inspector recursion (inspecting its own output).",
+      "properties": {
+        "exclude_non_business_kinds": {"const": true},
+        "exclude_all_child_runs": {"const": true},
+        "source_snapshot_dedup": {"const": true}
+      },
+      "required": ["exclude_non_business_kinds", "exclude_all_child_runs", "source_snapshot_dedup"],
+      "additionalProperties": false
+    },
+    "timeout_ms": {"type": "integer", "minimum": 0, "description": "Per-analysis timeout budget; timeout outcomes are UNKNOWN/TIMEOUT and enter reconciliation, never blind retry."},
+    "max_retries": {"type": "integer", "minimum": 0, "description": "Retry cap under the same reservation/attribution; duplicate attempts are fully metered per ProducerManifest."},
+    "revision": {"type": "integer", "minimum": 0, "description": "Monotonic binding revision; capability-expanding changes need separate permission, version diff, review and audit."},
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "binding_id", "inspector_id", "model_binding", "data_envelope", "reservation", "producer_manifest", "purpose", "service_identity", "evidence_access", "tool_whitelist", "enabled", "analysis_mode", "exclusion_rules", "timeout_ms", "max_retries", "revision", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "properties": {"reservation": {"properties": {"purpose": {"const": "security_analysis"}}, "required": ["purpose"]}},
+      "description": "The nested Reservation must be the INDEPENDENT security_analysis budget; a business-purpose reservation can never fund inspector analysis nor be counted as business completion."
+    },
+    {
+      "properties": {"model_binding": {"properties": {"allowed_purposes": {"contains": {"const": "security_analysis"}}}}},
+      "description": "The composed ModelBinding endpoint must admit the security_analysis purpose in its frozen purpose matrix."
+    },
+    {
+      "properties": {"data_envelope": {"properties": {"allowed_purposes": {"contains": {"const": "security_analysis"}}, "allowed_processing": {"contains": {"const": "security_analysis"}}}}},
+      "description": "The composed DataEnvelope must allow security_analysis purpose AND processing; evidence outside the label/purpose matrix is denied before it enters the model, never sent-then-filtered."
+    }
+  ]
+}

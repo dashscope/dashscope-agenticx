@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:MemoryRecord:1",
+  "title": "MemoryRecord",
+  "description": "Long-term memory record metadata (development plan §4.7 memory; skills spec §5.2/§7). Memory is a POINTER, never a payload: content_ref is an ObjectRef into the ObjectStore/DB and no body text, credential or cross-tenant detail is inlined here. Retrieval and trimming are governed by MemoryPolicy (M0-E); this record only carries identity, provenance, trust and lifecycle. Cross-field invariants NOT expressible in JSON Schema and enforced by the memory service/SQL: (1) verified=true may only be set from a business Oracle-verified terminal snapshot (provenance.source_type=business_result), an authenticated user confirmation/correction (user_correction) or an authorized human curator (manual, authorization_ref required) — a model-claimed success, a self-reported tool result or any derived inference NEVER sets verified; (2) when the source record is REVOKED or EXPIRED (source_ref revision withdrawn, source task data deleted, authorization revoked), every memory derived from it is invalidated in the same transaction and can no longer be injected into a prompt; (3) permissions, grants, mandatory policy and governance rules are NOT trimmable memory: they are never stored as kind=fact/preference rows and are never dropped by relevance ranking or budget trimming — they are re-resolved from the policy authority at execution time; (4) supersedes points at the PRIOR memory_id this record replaces; that prior record transitions to SUPERSEDED atomically with this record's creation, and a superseded/revoked/expired record is never resurrected (a correction creates a new memory_id); (5) source_ref + source_revision pin the exact frozen source revision so dedup (MemoryPolicy.dedup_policy=SOURCE_REVISION) and replay are deterministic; (6) expires_at is an absolute TTL boundary evaluated against the platform clock, and EXPIRED requires a non-null expires_at (expressed below).",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "MemoryRecord"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope", "description": "Isolation scope; memory is never retrieved across tenant/workspace boundaries and a default tenant string from a remote request is rejected."},
+    "memory_id": {"type": "string", "minLength": 1, "description": "Unique memory identity within scope; referenced by Candidate.source_records and by prompt-injection audit records."},
+    "kind": {"type": "string", "minLength": 1, "description": "Open memory taxonomy (e.g. fact, preference, procedure, constraint, profile). Deliberately a string, not a frozen enum: kinds are curated metadata, never a permission grant. Permissions/mandatory policy are not memory kinds."},
+    "content_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Pointer to the stored memory body plus its digest; the body is read only under MemoryPolicy mode AUTHORIZED_CONTENT/DIAGNOSTIC with a valid authorization."},
+    "source_ref": {"type": "string", "minLength": 1, "description": "Trusted source evidence record ref (Oracle-verified business result, user correction record, curation record or parent memory). Forged or unknown origins are rejected at write time."},
+    "source_revision": {"type": "integer", "minimum": 0, "description": "Frozen revision of source_ref this memory was derived from; late source revisions create a new memory version, never an in-place mutation."},
+    "validity": {"enum": ["VALID", "SUPERSEDED", "REVOKED", "EXPIRED"], "description": "VALID=injectable under policy; SUPERSEDED=replaced by a newer memory_id (see supersedes on the replacement); REVOKED=source/authorization withdrawn, derived memories invalidated too; EXPIRED=TTL elapsed. Non-VALID records are never injected and never trimmed back into validity."},
+    "verified": {"type": "boolean", "description": "True only for Oracle-verified business results, authenticated user confirmations/corrections or authorized manual curation. Model-claimed success never sets verified=true (enforced below via provenance.source_type and by the memory service)."},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1, "description": "Ranking hint in [0,1]; used by MemoryPolicy.relevance_threshold. Confidence never overrides validity, authorization or mandatory policy."},
+    "expires_at": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}, {"type": "null"}], "description": "Absolute TTL boundary; null means no expiry. Required non-null when validity=EXPIRED."},
+    "supersedes": {"type": ["string", "null"], "description": "Prior memory_id this record replaces; null for a first-generation memory. The referenced record becomes SUPERSEDED in the same transaction."},
+    "provenance": {
+      "type": "object",
+      "description": "Where the memory came from and under which authority. Derived memories inherit the validity of their source: a revoked/expired source invalidates them.",
+      "properties": {
+        "source_type": {"enum": ["business_result", "user_correction", "manual", "derived"], "description": "business_result=Oracle-verified terminal business snapshot; user_correction=authenticated user confirmation/correction; manual=authorized human curation (authorization_ref required); derived=inference over other records, never self-verifying."},
+        "source_task_ref": {"type": ["string", "null"], "description": "Owning root business task ref for business_result/derived provenance; null for manual curation with no task."},
+        "authorization_ref": {"type": ["string", "null"], "description": "Authorization record permitting this memory's content level and learning use; required for manual curation and for any AUTHORIZED_CONTENT body access."}
+      },
+      "required": ["source_type", "source_task_ref", "authorization_ref"],
+      "additionalProperties": false
+    },
+    "created_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"},
+    "updated_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}
+  },
+  "required": ["schema_version", "contract_id", "scope", "memory_id", "kind", "content_ref", "source_ref", "source_revision", "validity", "verified", "confidence", "expires_at", "supersedes", "provenance", "created_at", "updated_at"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"verified": {"const": true}}, "required": ["verified"]},
+      "then": {"properties": {"provenance": {"properties": {"source_type": {"enum": ["business_result", "user_correction", "manual"]}}, "required": ["source_type"]}}, "description": "verified=true requires an Oracle/user-confirmed/authorized-manual source; a derived (model-inferred) record can never be verified."}
+    },
+    {
+      "if": {"properties": {"provenance": {"properties": {"source_type": {"const": "manual"}}, "required": ["source_type"]}}, "required": ["provenance"]},
+      "then": {"properties": {"provenance": {"properties": {"authorization_ref": {"type": "string", "minLength": 1}}, "required": ["authorization_ref"]}}, "description": "Manual curation must cite the authorization that permitted it."}
+    },
+    {
+      "if": {"properties": {"validity": {"const": "EXPIRED"}}, "required": ["validity"]},
+      "then": {"properties": {"expires_at": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Timestamp"}}, "description": "EXPIRED requires an absolute TTL boundary."}
+    }
+  ]
+}

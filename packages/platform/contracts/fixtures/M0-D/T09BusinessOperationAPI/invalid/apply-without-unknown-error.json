@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "contract_id": "T09BusinessOperationAPI",
+  "api_id": "t09-bad-apply-unknown",
+  "business_system": "crm",
+  "idempotency_domain": "crm:t-1",
+  "payload_digest_algorithm": "sha256",
+  "operation_ledger_ddl_ref": {"ref": "obj://ddl/t09/operation_ledger.sql", "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+  "business_tx_order": ["platform_tx", "sender_tx", "business_tx", "receipt_tx"],
+  "error_model": {"code": "backend_failed", "http_status": 500, "message": "unified error", "retryable": false, "correlation_id": "corr-bad-apply"},
+  "operations": [
+    {
+      "kind": "apply",
+      "method": "POST",
+      "path": "/v1/tickets/assign",
+      "request_schema_ref": "urn:agenticx:schema:t09:apply-request:1",
+      "response_schema_ref": "urn:agenticx:schema:t09:apply-response:1",
+      "canonicalization": "RFC8785 JCS",
+      "normalized_payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "identity": {"subject_type": "delegated_user", "resource": "ticket/project", "action": "apply", "purpose": "business", "requires_approval": true, "separate_capability": null},
+      "params": [{"name": "operation_id", "type": "str"}, {"name": "target_ids", "type": "list[str]"}, {"name": "expected_versions", "type": "dict"}],
+      "operation_id": {"generator": "caller", "domain": "crm:t-1", "unique_constraint": "uq_operation(domain, operation_id)"},
+      "idempotency": {"key": "op-crm-assign-0001", "domain": "crm:t-1", "payload_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+      "error_model": {"code": "version_conflict", "http_status": 409, "message": "version changed", "retryable": false, "correlation_id": "corr-bad-apply-op"},
+      "errors": [
+        {"code": "idempotency_conflict", "http_status": 409, "retryable": false, "retry_condition": "same key different payload"},
+        {"code": "version_conflict", "http_status": 409, "retryable": false, "retry_condition": "re-approve after version change"}
+      ],
+      "tx_ownership": "business_tx",
+      "reversibility": "conditional_compensation",
+      "description": "apply that omits operation_unknown (response-lost UNKNOWN reconciliation) must be rejected."
+    }
+  ]
+}

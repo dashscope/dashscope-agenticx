@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "contract_id": "ReferenceEnvironmentBackend",
+  "backend_id": "sandbox-prod-0001",
+  "backend_profile": "production_sandbox",
+  "isolation_evidence": "t10b_network_attack_verified",
+  "state_restore_scope": "committed_files_only",
+  "environment_lease_contract": "urn:agenticx:contract:M0-B:EnvironmentLease:1",
+  "image_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "deployment_recovery_generation": 4,
+  "declared_capabilities": ["allocate", "attach", "snapshot_rebuild", "gc", "network_isolation", "resource_limits"],
+  "capability_denials": [
+    {"capability": "arbitrary_continuation", "reason": "file snapshots restore committed file state only; live-process reattach and step replay are separate capabilities"}
+  ],
+  "operations": {
+    "allocate": {
+      "params": [{"name": "scope", "type": "Scope"}, {"name": "root_task_id", "type": "str"}, {"name": "run_id", "type": "str"}, {"name": "image_digest", "type": "ContentDigest"}],
+      "returns": "EnvironmentLease",
+      "mode": "async",
+      "deadline_cancellation": "caller deadline; cancel before commit rolls back allocation",
+      "exceptions": [{"code": "capability_denied", "retryable": false}, {"code": "backend_unavailable", "retryable": true}],
+      "idempotency": "environment_id unique per (root_task_id, run_id, generation); duplicate allocate dedups",
+      "capability_reject": "backend without declared capability rejects the corresponding code tool; never host-process fallback",
+      "tx_ownership": "own_tx",
+      "generation_semantics": "creates generation-0 lease under current deployment_recovery_generation",
+      "returns_content_digest": false,
+      "failure_windows": [{"window": "allocate claim before backend resource creation", "persisted_facts": "ALLOCATING lease row in DB", "recovery_rule": "SandboxSupervisor reconciles orphaned backend resources against DB authority", "resend_rule": "no resend; reconcile or GC", "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ReferenceEnvironmentBackend/windows/allocate-claim.json"}]
+    },
+    "inspect": {
+      "params": [{"name": "environment_id", "type": "str"}],
+      "returns": "EnvironmentLease",
+      "mode": "async",
+      "deadline_cancellation": "caller deadline",
+      "exceptions": [{"code": "not_found", "retryable": false}],
+      "idempotency": "read-only",
+      "capability_reject": "cross-scope inspect denied",
+      "tx_ownership": "read_snapshot",
+      "generation_semantics": "reports current generation; stale reads never authorize writes",
+      "returns_content_digest": false,
+      "failure_windows": [{"window": "inspect during manager restart", "persisted_facts": "DB lease state authoritative", "recovery_rule": "read DB state and reconcile backend actuals", "resend_rule": "none", "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ReferenceEnvironmentBackend/windows/inspect-restart.json"}]
+    },
+    "attach": {
+      "params": [{"name": "environment_id", "type": "str"}, {"name": "run_id", "type": "str"}, {"name": "fencing_token", "type": "int"}],
+      "returns": "EnvironmentLease",
+      "mode": "async",
+      "deadline_cancellation": "caller deadline; stale fencing never attaches",
+      "exceptions": [{"code": "fencing_conflict", "retryable": false}, {"code": "generation_changed", "retryable": false}],
+      "idempotency": "reattach CAS on generation+fencing; duplicate attach dedups",
+      "capability_reject": "worker without active lease rejected",
+      "tx_ownership": "own_tx",
+      "generation_semantics": "re-validates current lease generation and deployment_recovery_generation; mismatch revokes grant and refuses attach",
+      "lease_generation_checked": true,
+      "returns_content_digest": false,
+      "failure_windows": [{"window": "attach after worker death before heartbeat expiry", "persisted_facts": "lease generation + fencing in DB", "recovery_rule": "new worker reattaches via Manager; old fencing rejected", "resend_rule": "no duplicate spawn; usage rights transferred", "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ReferenceEnvironmentBackend/windows/attach-takeover.json"}]
+    },
+    "snapshot": {
+      "params": [{"name": "environment_id", "type": "str"}, {"name": "upload_lease_id", "type": "str"}],
+      "returns": "ContentDigest",
+      "mode": "async",
+      "deadline_cancellation": "caller deadline; no DB lock held during upload",
+      "exceptions": [{"code": "lease_expired", "retryable": false}, {"code": "gc_claimed", "retryable": false}],
+      "idempotency": "immutable object key; late upload becomes orphan for later GC",
+      "capability_reject": "backend without content-confirmation semantics must not publish recovery capability",
+      "tx_ownership": "outside_tx_side_effect",
+      "generation_semantics": "snapshot bound to lease generation; generation change invalidates unpublished snapshot",
+      "returns_content_digest": true,
+      "failure_windows": [{"window": "upload READY before PUBLISHED racing GC", "persisted_facts": "CheckpointUploadLease READY + object digest", "recovery_rule": "only COMMITTED references restore; orphan objects GC'd, recovery set preserved", "resend_rule": "resume upload under same lease CAS, never a new key", "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ReferenceEnvironmentBackend/windows/snapshot-publish-race.json"}]
+    },
+    "restore": {
+      "params": [{"name": "environment_id", "type": "str"}, {"name": "workspace_manifest_ref", "type": "ObjectRef"}],
+      "returns": "ContentDigest",
+      "mode": "async",
+      "deadline_cancellation": "caller deadline",
+      "exceptions": [{"code": "digest_mismatch", "retryable": false}, {"code": "not_found", "retryable": false}],
+      "idempotency": "restore creates a new generation; committed file state only",
+      "capability_reject": "missing/tampered content refuses restore and alerts; arbitrary program continuation unsupported",
+      "tx_ownership": "own_tx",
+      "generation_semantics": "restore bumps lease generation and re-issues grants against current deployment_recovery_generation",
+      "returns_content_digest": true,
+      "failure_windows": [{"window": "restore after platform DB rollback with newer objects", "persisted_facts": "RECOVERY_LOCKED + independent recovery generation", "recovery_rule": "inventory/re-sync then admin sign-out NORMAL; never auto-resume cross-domain", "resend_rule": "no automatic continuation; old grants never revived", "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ReferenceEnvironmentBackend/windows/restore-rollback.json"}]
+    },
+    "stop": {
+      "params": [{"name": "environment_id", "type": "str"}, {"name": "preserve_snapshots", "type": "bool"}],
+      "returns": "EnvironmentLease",
+      "mode": "async",
+      "deadline_cancellation": "caller deadline",
+      "exceptions": [{"code": "active_operations", "retryable": false}],
+      "idempotency": "stop idempotent per generation",
+      "capability_reject": "stop blocked while active operations unresolved",
+      "tx_ownership": "own_tx",
+      "generation_semantics": "stop preserves authorized recovery snapshots; generation unchanged",
+      "returns_content_digest": false,
+      "failure_windows": [{"window": "stop idle compute during approval wait", "persisted_facts": "SUSPENDED lease + checkpoint refs", "recovery_rule": "Manager resumes compute on approval; snapshots preserved", "resend_rule": "none", "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ReferenceEnvironmentBackend/windows/stop-suspend.json"}]
+    },
+    "gc": {
+      "params": [{"name": "environment_id", "type": "str"}, {"name": "expected_generation", "type": "int"}],
+      "returns": "EnvironmentLease",
+      "mode": "async",
+      "deadline_cancellation": "caller deadline",
+      "exceptions": [{"code": "gc_blocked", "retryable": false}, {"code": "generation_changed", "retryable": false}],
+      "idempotency": "GC_CLAIMED CAS once per generation; terminal",
+      "capability_reject": "GC blocked while operation/checkpoint refs unresolved",
+      "tx_ownership": "own_tx",
+      "generation_semantics": "GC claims only at expected generation; generation change revokes grants first",
+      "returns_content_digest": false,
+      "failure_windows": [{"window": "GC racing snapshot rebuild", "persisted_facts": "GC_CLAIMED only after all refs resolved", "recovery_rule": "reference protection wins; GC retries after resolution", "resend_rule": "never GC the protected recovery set", "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ReferenceEnvironmentBackend/windows/gc-race.json"}]
+    }
+  },
+  "gc_rules": {"blocked_by_active_operations": true, "blocked_by_unresolved_checkpoint_refs": true, "generation_change_revokes_grants": true, "root_cancellation_stops_new_actions": true, "external_writes_claimed_recalled": false},
+  "lifecycle_failure_windows": [
+    {"window": "Manager/environment restart with vanished worker", "persisted_facts": "DB lease authority + heartbeat expiry", "recovery_rule": "SandboxSupervisor reconciles actual resources, expired heartbeats and orphans; worker death never destroys recoverable workspace", "resend_rule": "no double owner dispatch; fencing decides", "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ReferenceEnvironmentBackend/windows/manager-restart.json"},
+    {"window": "root cancellation / grant revocation during in-flight operation", "persisted_facts": "cancellation_epoch bump + committed claims", "recovery_rule": "stop new actions, revoke grants, reconcile sent operations; external writes never claimed recalled", "resend_rule": "UNKNOWN reconciliation only", "fixture_ref": "packages/platform/contracts/fixtures/M0-D/ReferenceEnvironmentBackend/windows/root-cancel.json"}
+  ]
+}

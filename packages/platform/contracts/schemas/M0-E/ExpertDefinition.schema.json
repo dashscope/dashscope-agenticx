@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-E:ExpertDefinition:1",
+  "title": "ExpertDefinition",
+  "description": "Full expert asset composed ON TOP of the minimal frozen M0-B ExpertExecutionRef (plan §4.5, M0-E). execution_ref embeds a whole ExpertExecutionRef instance; this contract never re-declares id/version/digest/scope/artifact/compatibility/build/seed resolution semantics — M2/E00a resolves the base ref read-only and M6/E03 extends the management lifecycle without a second resolver. Adds task range, inputs/outputs, tool/connection requirements, pinned Skill versions, MemoryPolicy, acceptance, owner and maintenance. Cross-field invariants NOT expressible in schema: (1) expert_digest MUST equal execution_ref.expert_digest and execution_ref.artifact_ref.digest — a digest mismatch is REJECTED, never silently substituted; (2) production binding pins digest and never follows main/latest — upgrades must show input/output, tool-permission, dependency and acceptance diffs; (3) skill_refs pin FIXED skill versions (skill_id+skill_version+skill_digest); a running Expert never auto-swaps skill versions and security revocation stops affected new actions; (4) seed=true marks fixed authorized dev/integration reference content only — it can NEVER be PUBLISHED, never bypasses M6 production release and cannot be overridden by a workspace profile (enforced below via if/then); (5) execution_ref.seed should agree with seed and execution_ref.status must be RESOLVED for a PUBLISHED expert. Credentials are never inlined: connection_requirements reference M0-D ConnectionBinding objects or connection refs, resolved with scope validation at use time.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ExpertDefinition"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "expert_id": {"type": "string", "minLength": 1},
+    "expert_version": {"type": "string", "minLength": 1},
+    "expert_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest", "description": "Pinned content digest; must match execution_ref.expert_digest. Production binding never follows main/latest."},
+    "execution_ref": {"$ref": "urn:agenticx:contract:M0-B:ExpertExecutionRef:1", "description": "Whole minimal frozen execution reference (M0-B). Composed, not duplicated; resolved read-only by M2/E00a."},
+    "task_scope": {"oneOf": [{"type": "string", "minLength": 1}, {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}], "description": "Task range this expert covers: inline descriptor string or an ObjectRef to a stored task-scope document."},
+    "inputs_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Reference to the input contract/schema; never inlines body content or secrets."},
+    "outputs_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Reference to the output contract/schema."},
+    "tool_requirements": {"type": "array", "items": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "string", "minLength": 1}]}, "description": "Declared tool needs (ObjectRef or tool ref string). Requirements declare demand only; authorization is granted per-action by the platform/ConnectionBinding, never inherited from the expert author."},
+    "connection_requirements": {"type": "array", "items": {"oneOf": [{"$ref": "urn:agenticx:contract:M0-D:ConnectionBinding:1"}, {"type": "string", "minLength": 1}]}, "description": "Whole M0-D ConnectionBinding instances or connection ref strings. Credentials live in the binding as refs only, resolved with scope validation at send time."},
+    "skill_refs": {"type": "array", "items": {"type": "object", "properties": {"skill_id": {"type": "string", "minLength": 1}, "skill_version": {"type": "string", "minLength": 1}, "skill_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"}}, "required": ["skill_id", "skill_version", "skill_digest"], "additionalProperties": false}, "description": "Pinned FIXED skill versions (id+version+digest). Expert references fixed skill versions; no main/latest, no auto-swap mid-run."},
+    "memory_policy_ref": {"oneOf": [{"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"}, {"type": "string", "minLength": 1}], "description": "MemoryPolicy reference (ObjectRef or string). Permissions and mandatory policy are not trimmable memory."},
+    "acceptance_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef", "description": "Reference to the acceptance/verification suite. Natural-language expects is descriptive only, never an auto keyword Oracle; empty-check scoring is not acceptance."},
+    "owner": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef"},
+    "maintenance": {"type": "object", "properties": {"requirements": {"type": "string", "minLength": 1, "description": "Maintenance requirements narrative."}, "review_owner": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ActorRef", "description": "Actor accountable for periodic review."}}, "required": ["requirements", "review_owner"], "additionalProperties": false},
+    "compatibility": {"$ref": "urn:agenticx:contract:M0-B:ExpertExecutionRef:1#/properties/compatibility", "description": "Declared runtime compatibility ranges; reused from ExpertExecutionRef, checked at resolution. Unknown versions are not assumed applicable."},
+    "build_ref": {"type": "string", "minLength": 1, "description": "Reference to the explicit runtime build record/plan (M2/E00a)."},
+    "seed": {"type": "boolean", "description": "Fixed authorized seed content for dev/integration reference only; can NEVER be PUBLISHED, never bypasses M6 production release, not overridable by workspace profile."},
+    "status": {"enum": ["DRAFT", "VALIDATING", "REVIEW", "APPROVED", "PUBLISHED", "REVOKED", "REJECTED"], "description": "M0-E/M6 management lifecycle. PUBLISHED requires seed=false; a digest mismatch resolves to REJECTED."}
+  },
+  "required": ["schema_version", "contract_id", "scope", "expert_id", "expert_version", "expert_digest", "execution_ref", "task_scope", "inputs_ref", "outputs_ref", "tool_requirements", "connection_requirements", "skill_refs", "memory_policy_ref", "acceptance_ref", "owner", "maintenance", "compatibility", "build_ref", "seed", "status"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"seed": {"const": true}}, "required": ["seed"]},
+      "then": {"properties": {"status": {"not": {"const": "PUBLISHED"}}}}
+    }
+  ]
+}

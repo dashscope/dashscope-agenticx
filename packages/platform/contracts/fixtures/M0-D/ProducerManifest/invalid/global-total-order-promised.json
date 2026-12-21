@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "contract_id": "ProducerManifest",
+  "manifest_id": "pm-bad-02",
+  "revision": 1,
+  "updated_at": "2026-12-15T08:00:00Z",
+  "coverage_claim": "framework_only",
+  "outbox_ordering": "per_stream_fifo",
+  "producers": [
+    {
+      "producer_id": "producer://main-chat",
+      "kind": "business",
+      "purpose": "business",
+      "code_entry_ref": "factory.py#main_chat",
+      "test_entry_ref": "tests/producers/test_main_chat.py",
+      "identity_source_ref": "identity://worker-service",
+      "model_binding_ref": "mb-0001",
+      "data_policy_ref": {"policy_ref": "edp-0001", "policy_revision": 3, "revocation_epoch": 2},
+      "usage_adapter_ref": "usage://platform-usage-sink",
+      "budget": {"quota_ref": "quota-0001", "reservation_ref": "res-0001"},
+      "evidence_refs": [],
+      "verification_status": "unverified"
+    }
+  ],
+  "failure_windows": {
+    "model_before_send": {"persisted_facts": "PREPARED+Outbox committed", "recovery_actor": "TrustedSender sweep", "resend_policy": "no_send_proof_required_before_resend", "metering_rule": "duplicate attempts fully metered", "alert_exit": "UNKNOWN + alert", "fixture_ref": "windows/model-before-send.json"},
+    "model_after_send_before_response": {"persisted_facts": "claim committed", "recovery_actor": "ReconciliationService", "resend_policy": "unknown_reconcile_never_blind_retry", "metering_rule": "UNKNOWN until reconciled", "alert_exit": "manual confirmation", "fixture_ref": "windows/model-after-send.json"},
+    "model_after_response_before_ledger": {"persisted_facts": "response persisted", "recovery_actor": "UsageSink replay", "resend_policy": "ledger_replay_from_persisted_response", "metering_rule": "revision delta, never double-charge", "alert_exit": "digest mismatch alert", "fixture_ref": "windows/model-after-response.json"}
+  },
+  "metering_policy": {"duplicate_attempt_full_metering": true, "late_delta_double_charge": false, "late_delta_rule": "replace_provisional_by_call_action_revision_delta", "missing_usage_as_zero": false, "dedup_key": "(call_id, attempt_id, revision)"},
+  "outbox": {"event_id_unique": true, "stream_scope": "run-events per scope", "global_total_order_promised": true, "consumer_dedup_by_event_id": true, "cursor": {"protocol": "snapshot_plus_cursor", "expired_cursor_behavior": "error_plus_fresh_snapshot", "reconnect_reauthorizes": true, "replay_revoked_bodies": false, "skip_unprocessed_events": false, "late_events": "correlate_not_drop"}}
+}

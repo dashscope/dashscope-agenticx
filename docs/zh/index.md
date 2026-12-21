@@ -6,7 +6,7 @@ description: "DashScope AgenticX — Python Agent 运行时：终端 CLI、可�
 <p class="hero-badges" markdown>
 [**v{{ agenticx_version }}**](release-notes.md){ .hero-badge }
 [**Python 3.10+**](about.md#requirements){ .hero-badge }
-[**MIT**](https://github.com/dashscope/dashscope-agenticx/blob/main/pyproject.toml){ .hero-badge }
+[**Apache-2.0**](https://github.com/dashscope/dashscope-agenticx/blob/main/pyproject.toml){ .hero-badge }
 </p>
 
 **企业级 AI 专家，为行动而生。** AgenticX 是一个用于构建和运行领域专家的

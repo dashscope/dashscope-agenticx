@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agenticx:contract:M0-B:ExpertExecutionRef:1",
+  "title": "ExpertExecutionRef",
+  "description": "Minimal frozen expert execution reference (plan §4.5, M0-B). NOT the full ExpertDefinition — that is composed in M0-E on top of this base type, and M6/E03 extends the management lifecycle without a second resolver. seed=true marks fixed, authorized seed content for dev/integration reference environments only: it can never be PUBLISHED, never bypasses M6 production release, and cannot be overridden by a workspace profile. Resolution is read-only and controlled, pinned by scope and digest; a digest mismatch is REJECTED, never silently substituted.",
+  "type": "object",
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ExpertExecutionRef"},
+    "scope": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/Scope"},
+    "expert_id": {"type": "string", "minLength": 1},
+    "expert_version": {"type": "string", "minLength": 1},
+    "expert_digest": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ContentDigest"},
+    "artifact_ref": {"$ref": "urn:agenticx:contract:common:core:1#/$defs/ObjectRef"},
+    "compatibility": {
+      "type": "object",
+      "description": "Declared runtime compatibility ranges checked at resolution.",
+      "properties": {
+        "runtime_version_range": {"type": "string", "minLength": 1},
+        "python_range": {"type": "string", "minLength": 1}
+      },
+      "required": ["runtime_version_range", "python_range"],
+      "additionalProperties": false
+    },
+    "build_ref": {"type": "string", "minLength": 1, "description": "Reference to the explicit runtime build record/plan."},
+    "seed": {"type": "boolean", "description": "Fixed authorized seed content; dev/integration reference only, never PUBLISHED, never overridable by workspace profile."},
+    "status": {"enum": ["SEEDED", "RESOLVED", "REJECTED"], "description": "PUBLISHED is intentionally not a status of this minimal ref; production publication belongs to the M0-E/M6 ExpertDefinition lifecycle."}
+  },
+  "required": ["schema_version", "contract_id", "scope", "expert_id", "expert_version", "expert_digest", "artifact_ref", "compatibility", "build_ref", "seed", "status"],
+  "additionalProperties": false
+}
