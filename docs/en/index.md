@@ -6,7 +6,7 @@ description: "DashScope AgenticX — Python agent runtime: terminal CLI, embedda
 <p class="hero-badges" markdown>
 [**v{{ agenticx_version }}**](release-notes.md){ .hero-badge }
 [**Python 3.10+**](about.md#requirements){ .hero-badge }
-[**MIT**](https://github.com/dashscope/dashscope-agenticx/blob/main/pyproject.toml){ .hero-badge }
+[**Apache-2.0**](https://github.com/dashscope/dashscope-agenticx/blob/main/pyproject.toml){ .hero-badge }
 </p>
 
 **Enterprise AI experts, built to act.** AgenticX is a Python agent

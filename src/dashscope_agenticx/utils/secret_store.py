@@ -45,7 +45,9 @@ def set_secret_backend(backend: SecretBackend | None) -> None:
 
 
 @contextmanager
-def bind_secret_backend(backend: SecretBackend | None) -> Iterator[SecretBackend | None]:
+def bind_secret_backend(
+    backend: SecretBackend | None,
+) -> Iterator[SecretBackend | None]:
     """Scope an isolated credential backend to the current context (M1)."""
     token = _backend_context.set(backend)
     try:

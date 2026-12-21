@@ -21,7 +21,7 @@ Current version: **{{ agenticx_version }}**.
 | Workspace | `.agenticx/` |
 | Environment | `AGENTICX_*` |
 | Global app name | `AgenticX` (platform-standard directory via `platformdirs`) |
-| License | MIT |
+| License | Apache-2.0 |
 | Source | [github.com/dashscope/dashscope-agenticx](https://github.com/dashscope/dashscope-agenticx) |
 
 The bare `agenticx` PyPI distribution is a **different, unrelated project**.
@@ -73,4 +73,4 @@ Installing dependencies does not grant an App permissions. See
 
 ## License
 
-MIT, as declared in `pyproject.toml`.
+Apache-2.0, as declared in `pyproject.toml`.

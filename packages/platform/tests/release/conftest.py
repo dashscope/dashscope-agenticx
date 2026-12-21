@@ -33,9 +33,9 @@ def make_build_manifest():
 
     def _make(**overrides) -> list:
         versions = {
-            "core": "1.0.2",
-            "platform": "1.1.0.dev0",
-            "web": "1.1.0.dev0",
+            "core": "1.1.0",
+            "platform": "1.1.0",
+            "web": "1.1.0",
             "experts": "1.0.2",
         }
         components = [

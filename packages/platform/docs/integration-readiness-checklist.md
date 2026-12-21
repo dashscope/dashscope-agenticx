@@ -851,8 +851,12 @@ reference_full 门禁。M8 整体仍 **PARTIAL**（本试用是其 loopback 参�
 
 ## 17. M10 兼容/打包/迁移/发布就绪交付状态 · snapshot(2026-12-16)
 
-Date: 2026-12-16 · 范围：M10 **不依赖基础设施**的部分（发布就绪纯逻辑/只读校验）。
-**正式发布/版本冻结/PR/push/云市场上架均为 gated 外部动作，本阶段不执行。**
+Date: 2026-12-16（2026-12-18 更新） · 范围：M10 **不依赖基础设施**的部分（发布
+就绪纯逻辑/只读校验）。
+**正式发布/打 tag/PR/push/云市场上架均为 gated 外部动作，本阶段不执行。**
+树内版本冻结（Core/platform 1.1.0 + `scripts/release_check.py` 与硬编码版本断言
+协调更新）已于 2026-12-18 经 owner 显式授权完成，并经本地 wheel/sdist 构建 +
+pip 从构建物安装验证；该授权**仅限树内**，不含任何外部发布动作。
 
 **已交付（DONE，纯逻辑 + 只读校验 + 内存 double 证明发布就绪门禁）**：
 - `release/build_matrix.py`（R01）：Core/Platform/Web/Experts 构建与接口矩阵；
@@ -871,12 +875,13 @@ Date: 2026-12-16 · 范围：M10 **不依赖基础设施**的部分（发布就�
   guard_rollback）、带期限维护窗签出（复用 maintenance_window_plan：停新准入/
   drain 隔离在途/对账 UNKNOWN/保留待批/声明 RPO/RTO/停顿/人工责任，不承诺滚动）、
   混版本门禁（向前/向后兼容演练均过才开放，否则 mixed_version_not_verified）。
-- `release/version.py`（R05 **PREP，绝不 mutate**）：read_versions 只读
-  （Core 1.0.2 / platform 1.1.0.dev0）、version_consistency_report 报告漂移/
-  一致性、guard_premature_bump（release_authorized=False 时任何 bump →
+- `release/version.py`（R05 **只读/报告，绝不 mutate**）：read_versions 只读
+  （Core 1.1.0 / platform 1.1.0）、version_consistency_report 报告漂移/
+  一致性（`release_authorized` 恒 False、`freeze_stage=FROZEN_IN_TREE`）、
+  guard_premature_bump（release_authorized=False 时任何进一步 bump →
   premature_version_bump）、changelog/迁移/部署说明 **DRAFT** 描述符（脱敏）；
-  **本模块绝不写任何版本**。版本冻结 + release_check.py 硬编码断言更新仅在
-  授权发布阶段执行（本阶段不做）。
+  **本模块绝不写任何版本**。树内版本冻结 + release_check.py 硬编码断言更新
+  已在模块外经 owner 授权执行（2026-12-18）。
 - `release/readiness.py`（R06）：Go/No-Go——必需里程碑证据绑定（plan-only →
   milestone_evidence_missing）、验收制品 image/package/schema/config digest ==
   最终候选 digest（F6，复用 verify_artifact_digest/bind_artifacts，否则
@@ -889,13 +894,16 @@ Date: 2026-12-16 · 范围：M10 **不依赖基础设施**的部分（发布就�
 测试：`tests/release`(116)，M10 新增 116 项。Core golden 只读复跑
 （test_packaging_contract + test_sdk_golden）34 passed 未破坏；全平台套件
 1912 passed/78 skipped。复用 M6 E06 兼容矩阵 + M9 recovery/manifest 守卫 +
-M8 snapshot drift 概念 + assets 脱敏/校验；**未改** Core/release_check.py/
-root pyproject/MANIFEST.in/tests/golden/tests/ut 及任何已签出文件；**未 bump 版本**。
+M8 snapshot drift 概念 + assets 脱敏/校验；**未改** tests/golden/* 及任何已签出
+文件。树内仅改版本号与许可证（`_version.py`、root pyproject、`release_check.py`、
+MANIFEST.in +LICENSE/NOTICE、tests/ut 与 tests/e2e 的硬编码版本断言），经 owner
+授权于 2026-12-18 执行。
 
 **PARTIAL / deferred（需 infra / 需授权，未宣称已验收）**：
 - [ ] **M10-BUILD-01** R01 真实从构建物（wheel/sdist）安装 Core/Platform/Web/
-  Experts + 接口矩阵真实联调（当前为纯矩阵逻辑 + 只读元数据校验，未跑真实
-  build/install）。依赖：构建链 + 包仓库。
+  Experts + 接口矩阵真实联调。Core/Platform 已在本地从构建物 pip 安装验证
+  （2026-12-18，非 editable，wheel 与 sdist 两条路径，`pip check` 干净）；
+  Web/Experts 与接口矩阵真实联调**未跑**。依赖：构建链 + 包仓库。
 - [ ] **M10-COMPAT-01** R02 真实三仓库兼容 E2E + 旧配置/文件升级降级真实演练
   （当前为兼容守卫逻辑；SDK golden 21+ 项由既有 Core 套件覆盖）。依赖：三仓库
   checkout + 真实运行时。
@@ -905,11 +913,11 @@ root pyproject/MANIFEST.in/tests/golden/tests/ut 及任何已签出文件；**�
 - [ ] **M10-MIGRATE-01** R04 真实 DB/ObjectStore 迁移演练 + 备份恢复/回滚 +
   混版本向前/向后兼容真实演练（当前为守卫逻辑 + 维护窗计划，未跑真实迁移）。
   依赖：DB/ObjectStore + 云环境。
-- [ ] **M10-RELEASE-01** R05/R06 **正式版本冻结 1.1.0 + 协议冻结 + Changelog/
-  迁移/部署说明定稿 + release_check.py 硬编码断言更新 + 发布脚本协调 + 正式
-  发布/PR/云市场上架**。这些是 gated 外部动作，需相应授权，**本阶段不执行**；
-  当前仅 PREP（只读版本报告 + DRAFT 描述符 + Go/No-Go 证据绑定逻辑）。
-  依赖：用户明确授权发布。
+- [ ] **M10-RELEASE-01** R05/R06 **协议冻结 + Changelog/迁移/部署说明定稿 +
+  发布脚本协调 + 打 tag/正式发布/PR/云市场上架**。这些是 gated 外部动作，需
+  相应授权，**本阶段不执行**；当前为只读版本报告 + DRAFT 描述符 + Go/No-Go
+  证据绑定逻辑。树内版本冻结 1.1.0 与 release_check.py 硬编码断言更新已完成
+  （2026-12-18 授权，范围仅限树内）。依赖：用户明确授权发布。
 
 红线：内存证明的是**发布就绪门禁逻辑**（构建矩阵/兼容/打包/迁移守卫/版本 PREP/
 Go-No-Go 证据绑定），不替代真实 build/install/三仓库 E2E/供应链审计/迁移演练；

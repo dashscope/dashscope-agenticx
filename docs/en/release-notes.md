@@ -1,12 +1,54 @@
 ---
-description: "DashScope AgenticX release notes for 1.0.2, 1.0.1, and 1.0.0."
+description: "DashScope AgenticX release notes for 1.1.0, 1.0.2, 1.0.1, and 1.0.0."
 ---
 # Release Notes
 
 AgenticX follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The full history lives in the repository
 [`CHANGELOG.md`](https://github.com/dashscope/dashscope-agenticx/blob/main/CHANGELOG.md);
-this page summarizes the stable 1.0 releases.
+this page summarizes the stable releases.
+
+## 1.1.0 — 2026-12-18
+
+### Added
+
+- New `dashscope-agenticx-platform` distribution (Python 3.11+): the
+  enterprise governance platform — contract schemas and authoritative state
+  machines, identity/IdP integration, metering and reconciliation policy,
+  execution orchestration, deploy/recovery and observability policy, a
+  contract-driven Web/BFF layer, and release-readiness gates. It depends on
+  `dashscope-agenticx>=1.1,<2` and never duplicates the Agent loop.
+- Opt-in procedural path recording (`AGENTICX_RECORD_PATHS`) that captures
+  observable execution paths as bounded candidate traces, plus a host-operated
+  path library that promotes only independently verified traces into
+  content-addressed immutable cards. Recording is observational only and
+  retains no prompts, reasoning, command arguments, file paths, or tool output.
+- Isolated run-context kernel over the 1.0 core: `WorkspacePaths` injection,
+  `ContextVar` seams for the skill-manager, audit, and secret globals, and
+  `RuntimeBuilder`/`RuntimeContext` wiring. Unbound legacy behavior and the
+  public SDK are unchanged.
+- Local multi-tenant web preview with an enterprise guided trial, a local
+  SQLite identity adapter for the Admin API, and production entry points with
+  the frozen contracts and migrations packaged as wheel resources.
+
+### Changed
+
+- The project license is now Apache-2.0 (previously MIT). `LICENSE` and
+  `NOTICE` ship with both distributions in the sdist and the wheel.
+
+### Fixed
+
+- Eval compatibility, per-run `tool_root` binding, gated sign-out states,
+  model admission scope and egress ACL, sender authorization context and retry
+  lineage, acceptance evidence, and Go/No-Go evidence resolution. The full
+  list is in
+  [`CHANGELOG.md`](https://github.com/dashscope/dashscope-agenticx/blob/main/CHANGELOG.md).
+
+### Notes
+
+- Platform contracts are still DRAFT. Real-infrastructure acceptance
+  (PostgreSQL, IdP, containers), supply-chain audit, and contract sign-out are
+  not part of this release.
 
 ## 1.0.2 — 2026-11-19
 

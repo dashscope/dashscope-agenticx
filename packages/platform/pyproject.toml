@@ -4,18 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dashscope-agenticx-platform"
-version = "1.1.0.dev0"
+version = "1.1.0"
 description = "AgenticX enterprise governance platform (customer component services, API, workers)"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
-# Runtime dependency is injected from the local checkout during development
-# (see README.md); the released platform will depend on Runtime >=1.1,<2.
+license = "Apache-2.0"
+# The released platform requires Runtime >=1.1,<2; local development resolves
+# that requirement from the checkout through [tool.uv.sources] below.
 # Frozen dependency set is signed out in M0-B/B06 — do not add ad-hoc deps.
 # Ranges below are the B06-approved stack (docs/baselines/B06-dependency-manifest.md
 # §1.1-1.3); exact pins + hashes are frozen in uv.lock at sign-out. Core base
 # dependencies (root pyproject.toml) MUST NOT change.
 dependencies = [
+    "dashscope-agenticx>=1.1,<2",
     "fastapi>=0.115,<1",
     "uvicorn[standard]>=0.30,<1",
     "pydantic>=2.7,<3",
@@ -40,6 +41,9 @@ dev = [
     "pytest-cov>=5.0",
     "testcontainers[postgres]>=4.7,<5",
 ]
+
+[tool.uv.sources]
+dashscope-agenticx = { path = "../..", editable = true }
 
 [tool.setuptools.packages.find]
 where = ["src"]

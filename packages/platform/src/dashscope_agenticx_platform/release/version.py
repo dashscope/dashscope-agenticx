@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
-"""R05 PREP — version coordination, read/report only (M10, NO mutation).
+"""R05 version coordination, read/report only (M10, NO mutation).
 
 Reads the live Core/platform versions and reports consistency/drift without
-changing anything. The freeze to 1.1.0 (and the coordinated update of
-``scripts/release_check.py`` / hardcoded version assertions) happens ONLY at
-the authorized formal release stage; ``guard_premature_bump`` rejects any
-version change before that authorization. Changelog/migration/deploy notes
-are drafted as DESCRIPTORS (structure, never the frozen artifact), with
+changing anything. The in-tree freeze to 1.1.0 (with the coordinated update
+of ``scripts/release_check.py`` and the hardcoded version assertions) has
+been applied under owner authorization; tagging, publication and the release
+candidate remain unauthorized. ``guard_premature_bump`` still rejects any
+further version change without that authorization. Changelog/migration/deploy
+notes are drafted as DESCRIPTORS (structure, never the frozen artifact), with
 sensitive content redacted. This module never writes a version anywhere.
 """
 
@@ -20,8 +21,8 @@ from ..assets.contribution import redact, scan_sensitive
 from ..skills.definition import DefinitionValidation
 from .build_matrix import ReleaseRejected, repo_root
 
-EXPECTED_CORE_VERSION = "1.0.2"
-EXPECTED_PLATFORM_VERSION = "1.1.0.dev0"
+EXPECTED_CORE_VERSION = "1.1.0"
+EXPECTED_PLATFORM_VERSION = "1.1.0"
 _CORE_VERSION_ATTR = "dashscope_agenticx._version.__version__"
 
 
@@ -92,7 +93,7 @@ def version_consistency_report(
         "drift": drift,
         "consistent": not drift,
         "release_authorized": False,
-        "freeze_stage": "PENDING_AUTHORIZATION",
+        "freeze_stage": "FROZEN_IN_TREE",
         "mutated": False,
     }
 

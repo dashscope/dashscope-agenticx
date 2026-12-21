@@ -1493,7 +1493,8 @@ class Agent:
                 verdict = await self._acceptance_gate.check()
                 if verdict is not None and self._path_recorder is not None:
                     self._path_recorder.verification(
-                        verdict.run.ok, bool(verdict.rejection)
+                        verdict.run.ok,
+                        bool(verdict.rejection),
                     )
                 if verdict is not None and verdict.rejection:
                     self._withhold_answer(

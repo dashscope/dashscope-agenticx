@@ -1,20 +1,22 @@
 # M10 发布就绪（Release READINESS）清单 — v1.1.0
 
-Status: **infra-independent 逻辑已交付（DONE）— 真实构建/三仓库 E2E/供应链/
-迁移演练/正式发布均 PARTIAL/deferred** · Date: 2026-12-16
+Status: **infra-independent 逻辑已交付（DONE）— 本地 wheel/sdist 构建 + pip 安装
+验证已实测（2026-12-18）；真实三仓库 E2E/供应链审计/迁移演练/正式发布仍
+PARTIAL/deferred** · Date: 2026-12-16（2026-12-18 更新）
 Owner: Coding Agent · Reviewer: zhansheng.lzs
 Authority: 开发计划 `md/agenticx-1.1.0-development-plan.md` §18（R01–R06）、
 §20.1 场景 64（F6 证据绑定）、§20.2 三层测试；M9 `deploy/manifest.py` /
 `deploy/recovery.py` 冻结契约；`docs/integration-readiness-checklist.md`
 §15/§16 的 DONE/PARTIAL 口径。
 
-> **版本冻结红线（R05）**：Core `dashscope_agenticx.__version__` 保持
-> **1.0.2**，platform 保持 **1.1.0.dev0**。冻结到 1.1.0、更新
-> `scripts/release_check.py` 与硬编码版本断言（tests/ut 包装/SDK golden
-> 契约）**只在正式授权的发布阶段执行**，本里程碑只做 PREP（读取/报告/
-> 守卫），**未改任何版本、未改 release_check.py、未改 golden 文件**。
-> 正式发布/创建 PR/推送/上架/云市场均为外部动作，需显式授权，不由
-> Coding Agent 自行推断许可。
+> **版本冻结状态（R05，2026-12-18 更新）**：Core `dashscope_agenticx.__version__`
+> 与 platform 均已**在树内冻结为 1.1.0**，`scripts/release_check.py` 与硬编码版本
+> 断言（tests/ut 打包契约、tests/e2e 冒烟、platform release 套件）已协调更新，
+> 经 owner 显式授权执行；本地 wheel/sdist 构建 + pip 从构建物安装验证通过
+> （非 editable）。`release/version.py` 仍只做读取/报告/守卫：`release_authorized`
+> 恒 False、`freeze_stage=FROZEN_IN_TREE`、`mutated` 恒 False。
+> **打 tag、发布候选（RC）、正式 Changelog/迁移/部署说明定稿、创建 PR/推送/上架/
+> 云市场均未授权**，不由 Coding Agent 自行推断许可。
 
 ---
 
@@ -56,13 +58,15 @@ Authority: 开发计划 `md/agenticx-1.1.0-development-plan.md` §18（R01–R06
   `guard_mixed_version` 仅在向前+向后兼容演练都通过时开放混版本
   （否则 mixed_version_not_verified）。
   **真实 DB/ObjectStore 迁移/备份恢复/回滚演练未执行（deferred）。**
-- `release/version.py`（R05 PREP，**零变更**）：`read_versions` 读取 live
-  Core 1.0.2 / platform 1.1.0.dev0；`version_consistency_report` 报告
-  一致性/漂移（含 pyproject 声明比对），`mutated` 恒 False；
-  `guard_premature_bump` 在 release_authorized=False 时拒绝任何版本变更
-  （premature_version_bump）；changelog/迁移/部署说明仅生成 DRAFT
-  描述符（frozen=False，敏感内容 redact + 发现码）；构建版本一致性守卫
-  （build_version_mismatch）。**未写任何版本文件。**
+- `release/version.py`（R05，**只读/报告，零写入**）：`read_versions` 读取 live
+  Core 1.1.0 / platform 1.1.0；`version_consistency_report` 报告一致性/漂移
+  （含 pyproject 声明比对），`mutated` 恒 False、`release_authorized` 恒 False、
+  `freeze_stage=FROZEN_IN_TREE`；`guard_premature_bump` 在
+  release_authorized=False 时拒绝任何**进一步**版本变更
+  （premature_version_bump）；changelog/迁移/部署说明仅生成 DRAFT 描述符
+  （frozen=False，敏感内容 redact + 发现码）；构建版本一致性守卫
+  （build_version_mismatch）。**本模块不写任何版本文件**——树内 1.1.0 冻结及其
+  协调更新在模块外、经 owner 授权完成。
 - `release/readiness.py`（R06/F6）：`go_no_go` 绑定 M0..M10 必需里程碑
   证据 — 无 evidence ref / 以计划替代完成 → milestone_evidence_missing；
   验收制品 image/package/schema/config digest 必须等于最终候选 digest
@@ -91,9 +95,10 @@ Authority: 开发计划 `md/agenticx-1.1.0-development-plan.md` §18（R01–R06
 - [ ] **M10-MIGRATE-01**（R04）真实 DB/ObjectStore 迁移演练、备份/恢复/
   回滚实测、维护窗升级/回滚演练（在途/待审批/UNKNOWN/旧 Worker 尚存，
   不重放已提交写入，F6/场景 64）。依赖：PostgreSQL/ObjectStore + 环境。
-- [ ] **M10-FREEZE-01**（R05）**仅在授权发布阶段**：冻结 1.1.0 版本与
-  协议、协调更新 `scripts/release_check.py` 与硬编码版本断言、正式
-  Changelog/迁移/部署说明。当前一律 PREP，未冻结。
+- [ ] **M10-FREEZE-01**（R05）**仍未授权部分**：协议冻结签出、打 tag、发布
+  候选（RC）、正式 Changelog/迁移/部署说明定稿。树内版本冻结 1.1.0 及其
+  `scripts/release_check.py` / 硬编码断言协调更新已于 2026-12-18 经 owner 授权
+  完成（见文首「版本冻结状态」），范围仅限树内，不含任何外部发布动作。
 - [ ] **M10-RELEASE-01**（R06）正式 Go/No-Go 评审 + 发布执行（外部动作，
   需显式授权）；M9 验收证据与 M10 最终候选 digest 绑定已在纯逻辑层
   证明，真实候选制品 digest 待构建后填入。
@@ -106,7 +111,9 @@ Authority: 开发计划 `md/agenticx-1.1.0-development-plan.md` §18（R01–R06
   等于最终候选 digest；影响验收的差异必须说明范围并复跑关键链路；
   不用未验收正式包替换（F6）。
 - Core 公共名称、导入空间、CLI 命令、Expert extras 不变；平台依赖不
-  挤进 Core base；`scripts/release_check.py`、root pyproject、MANIFEST.in、
-  tests/golden/*、tests/ut/*、src/dashscope_agenticx/** 一律未改。
+  挤进 Core base（pip 从构建物安装验证确认 Core base 依赖未变）。树内仅改
+  版本号与许可证：`src/dashscope_agenticx/_version.py`、root pyproject、
+  `scripts/release_check.py`、MANIFEST.in（+LICENSE/NOTICE）、tests/ut 与
+  tests/e2e 的硬编码版本断言；`tests/golden/*` 与任何已签出契约**未改**。
 - 对应 infra/授权门禁未过前，M10 整体保持 **PARTIAL（READINESS 逻辑
   DONE）**，不宣称已发布。

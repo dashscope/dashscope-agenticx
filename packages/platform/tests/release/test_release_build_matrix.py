@@ -48,7 +48,7 @@ def test_build_matrix_ready(make_build_manifest):
     assert report["ready"]
     assert not report["issues"]
     assert set(report["components"]) == set(REQUIRED_COMPONENTS)
-    assert report["components"]["core"]["version"] == "1.0.2"
+    assert report["components"]["core"]["version"] == "1.1.0"
 
 
 def test_build_matrix_missing_component(make_build_manifest):

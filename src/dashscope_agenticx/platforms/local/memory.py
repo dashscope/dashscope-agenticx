@@ -59,7 +59,9 @@ class LocalMemoryClient:
             raise ValueError(f"invalid memory user_id: {user_id}")
         self.user_id = user_id
         self.memory_library_id = memory_library_id  # accepted but unused
-        self._dir = memory_dir if memory_dir is not None else _workspace_memory_dir()
+        self._dir = (
+            memory_dir if memory_dir is not None else _workspace_memory_dir()
+        )
         self._dir.mkdir(parents=True, exist_ok=True)
         self._file = self._dir / f"{user_id}.json"
 

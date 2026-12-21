@@ -1,6 +1,7 @@
 # AgenticX v1.1.0 修复缺口报告（Gap Report）
 
-Status: **纯逻辑缺陷已修复并实测；真实基础设施/安装/启动/签出/发布仍 gated（未验收）**
+Status: **纯逻辑缺陷已修复并实测；本地构建/安装已实测（§7）；真实基础设施/
+容器启动/签出/发布仍 gated（未验收）**
 Date: 2026-12-17 · Owner: Coding Agent · Reviewer: zhansheng.lzs (pending)
 Authority: 分支对照评审（2026-12-16，9 项发现）+ 已批准修复计划
 （范围＝纯逻辑缺陷优先；platform pyproject 仅打包元数据授权，不 install）。
@@ -88,10 +89,13 @@ confirm→audit→recovery 在真基础设施上）仍 gated，需 infra provisi
 - 隔离容器 **PG16 / Keycloak IdP** 集成重跑（RLS 两租户、SKIP LOCKED 队列、真
   UoW 原子性、OIDC 登录/新鲜度、Outbox/Sink 投递）——清单 §3–§8 记录的是此前获
   授权执行的 PARTIAL 跑，本轮**未重跑真 infra**。
-- **wheel 构建 + 安装 + 容器启动 smoke**（含 §1.1 入口点/资源）——gated build。
+- **wheel 构建 + 安装 + 容器启动 smoke**（含 §1.1 入口点/资源）——容器启动
+  仍 gated；本地 wheel/sdist 构建 + pip 从构建物安装验证已于 2026-12-18 实测
+  （见 §7）。
 - **signouts.json DRAFT→FROZEN**：gated on delivery-decision.md（F1，待用户首交付
   流程 owner）。本轮**未签出**任何契约。
-- **正式发布 / 版本冻结 / push / PR**：均需用户显式确认；本轮**未执行**，版本仍
+- **正式发布 / 打 tag / push / PR**：均需用户显式确认；**未执行**。树内版本冻结
+  1.1.0 已于 2026-12-18 经 owner 授权完成（见 §7），版本不再停留在
   `1.1.0.dev0`。
 
 ---
@@ -232,3 +236,40 @@ platform pytest 实测 **2148 passed / 78 skipped**（上一轮 2083/78）；pre
 - [ ] 容器启动 smoke（PG16 + Keycloak）、真实迁移与真实 Admin API 启动。
 - [ ] 真实 Worker 纵切（§1.2）——worker 入口当前**故意**非零退出。
 - [ ] B06 重签出 / signouts DRAFT→FROZEN / 发布（需用户显式确认）。
+
+---
+
+## 7. 树内版本冻结 1.1.0 + 本地构建安装验证 · measured(2026-12-18)
+
+经 owner 显式授权，在**树内**冻结 1.1.0 并做本地构建/安装验证。§3/§5/§6 中
+「未 build wheel / 未 pip install / 未版本冻结」等表述均为**该轮**历史口径，本节
+记录其后发生的变化。
+
+| 项 | 内容 |
+| --- | --- |
+| Core 版本 | `src/dashscope_agenticx/_version.py` → `1.1.0` |
+| Platform 版本 | `pyproject.toml` / `__init__.py` → `1.1.0`（原 `1.1.0.dev0`） |
+| 协调更新 | `scripts/release_check.py`、tests/ut 打包契约、tests/e2e 冒烟、platform release 套件硬编码断言 |
+| 许可证 | MIT → Apache-2.0；新增 `LICENSE` / `NOTICE`（根与 platform 各一份），MANIFEST.in 收录 |
+| R05 口径 | `release/version.py` 仍只读：`release_authorized` 恒 False、`freeze_stage=FROZEN_IN_TREE`、`mutated` 恒 False |
+
+本地验证（Python 3.13 干净 venv + pip，产物在 `/tmp/agenticx-1.1.0-verify`）：
+
+- `uv build` 产出 Core/Platform 的 wheel + sdist；wheel `dist-info/licenses/` 含
+  LICENSE、NOTICE，两个 sdist 根目录同样包含。
+- pip 从**构建物**（非 editable）安装 Core wheel：`agenticx --version` → `agenticx 1.1.0`；
+  `import` 落在 site-packages；`sdk.RuntimeBuilder` / `sdk.AgentEventEnvelope` 可用。
+- pip 安装 Platform wheel：`__version__ = 1.1.0`；`Requires-Dist: dashscope-agenticx<2,>=1.1`
+  由已装 1.1.0 满足，未重装。
+- 两个包的 `License-Expression: Apache-2.0`。
+- Core base 依赖未变（无 fastapi/sqlalchemy/asyncpg 泄漏）；`pip check` 干净。
+- sdist 独立构建安装路径同样验证通过。
+- 回归：`scripts/release_check.py` → `release contract ok: 1.1.0`；打包契约 7 项、
+  platform release 132 项、SDK golden 27 项、e2e 冒烟 5 项全绿。
+
+### 7.1 仍 gated（未变）
+
+- [ ] `platform-wheel-smoke` CI 首次实跑（§6.2 口径不变；本节是本机验证，不替代 CI）。
+- [ ] 容器启动 smoke、真实 PG/IdP、真实迁移与 Admin API 启动。
+- [ ] 正式 Changelog / 迁移 / 部署说明定稿；协议冻结签出。
+- [ ] **打 tag / 发布候选 / PyPI 上架 / push / PR / 云市场**——均需显式授权，未执行。

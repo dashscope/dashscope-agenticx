@@ -13,16 +13,22 @@ release during development:
 
 ```bash
 # from repo root
-uv venv --python 3.13 .venv
-uv pip install --python .venv/bin/python -e ".[dev]" -e packages/platform
+uv venv --python 3.13 packages/platform/.venv
+uv pip install --python packages/platform/.venv/bin/python \
+  -e ".[dev]" -e packages/platform
 # or run tests with explicit source paths:
 PYTHONPATH="$(pwd)/src:$(pwd)/packages/platform/src" \
-  .venv/bin/python -m pytest packages/platform/tests -q
+  packages/platform/.venv/bin/python -m pytest packages/platform/tests -q
 ```
 
+`packages/platform/.venv` is the single platform environment: every command in
+this README (tests, Web preview, guided trial, local SQLite Admin API) uses it.
+The Core-only environment from the repository [README](../../README.md) is
+separate, so platform deps (ASGI, DB, SSO, cloud adapters) never enter the
+Core `dashscope-agenticx` base install.
+
 Frozen dependency versions and the CI install matrix are recorded in
-`docs/baseline/` (B06). Platform deps (ASGI, DB, SSO, cloud adapters) must
-not enter the Core `dashscope-agenticx` base install.
+`docs/baseline/` (B06).
 
 ## Local enterprise Web preview
 

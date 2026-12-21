@@ -250,7 +250,7 @@ def load_eval_suite(path: str | Path) -> list[EvalCase]:
         schema_version = data.get("schema_version")
         if schema_version != 1:
             raise ValueError(
-                f"Unsupported eval suite schema_version: {schema_version!r}"
+                f"Unsupported eval suite schema_version: {schema_version!r}",
             )
         items = data.get("cases")
         if not isinstance(items, list):

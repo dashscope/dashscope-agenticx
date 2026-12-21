@@ -1,7 +1,7 @@
-# Migrating to DashScope AgenticX 1.0.2
+# Migrating to DashScope AgenticX 1.1.0
 
 This guide describes migration from legacy AgenticCLI versions to
-DashScope AgenticX `1.0.2`.
+DashScope AgenticX `1.1.0`.
 
 ## Current identities
 
