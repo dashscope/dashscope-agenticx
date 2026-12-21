@@ -127,4 +127,4 @@ DashScope AgenticX Runtime 的首个稳定版本。
 
 ## 升级
 
-旧版命名、单向目录迁移与凭据处理参见[迁移到 1.0](migration.md)。
+旧版命名、单向目录迁移与凭据处理参见[迁移到 1.1](migration.md)。

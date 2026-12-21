@@ -1,4 +1,4 @@
-# AgenticX 1.0 使用手册
+# AgenticX 1.1 使用手册
 
 [English](user-guide.md) | [中文](user-guide_zh.md) | [README](README_zh.md)
 

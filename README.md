@@ -244,7 +244,7 @@ for the versioned App installation contract.
   or overwritten. Imports and environment variables need an explicit update.
 
 Read the [security policy](SECURITY.md) and
-[1.0 migration guide](migration-to-1.0.md) before upgrading or installing
+[migration guide](migration-to-1.0.md) before upgrading or installing
 third-party applications.
 
 ## Development

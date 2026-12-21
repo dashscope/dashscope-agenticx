@@ -225,7 +225,7 @@ Expert 下载不会登记为 App，不能用 `app list` 或 `app update` 管理�
 - 旧目录迁移是单向的，不合并或覆盖已有目标目录；Python 导入和环境变量需显式更新。
 
 升级及安装第三方应用前，请阅读[安全策略](SECURITY.md)和
-[1.0 迁移指南](migration-to-1.0.md)。
+[迁移指南](migration-to-1.0.md)。
 
 ## 开发
 

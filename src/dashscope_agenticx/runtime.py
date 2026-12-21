@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Runtime construction and instance-local state for Agent entrypoints.
 
-``RuntimeBuilder`` is the 1.0 migration seam: CLI, TUI, SDK and embedded hosts
+``RuntimeBuilder`` is the migration seam: CLI, TUI, SDK and embedded hosts
 will progressively move behind it. The first increment isolates the tool and
 skill registries while preserving the existing module-level facade for legacy
 callers and decorators.

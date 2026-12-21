@@ -146,5 +146,5 @@ The first stable release of the DashScope AgenticX Runtime.
 
 ## Upgrading
 
-See [Migrating to 1.0](migration.md) for legacy naming, one-way directory
+See [Migrating to 1.1](migration.md) for legacy naming, one-way directory
 migration, and credential handling.
