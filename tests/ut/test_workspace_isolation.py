@@ -77,11 +77,12 @@ def test_two_contexts_do_not_share_directories(tmp_path):
 
 
 def test_write_confinement_follows_bound_tool_root(tmp_path, monkeypatch):
-    import tempfile
+    from dashscope_agenticx.utils import paths
 
     # tmp_path lives under the system temp dir, which is an allowed write root;
-    # neutralize it so confinement is exercised against the bound tool root only.
-    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "nope"))
+    # neutralize every temp root so confinement is exercised against the bound
+    # tool root only.
+    monkeypatch.setattr(paths, "_temp_write_roots", lambda: ())
     root_a = tmp_path / "a"
     root_b = tmp_path / "b"
     root_a.mkdir()
