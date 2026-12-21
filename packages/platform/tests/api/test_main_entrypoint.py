@@ -44,7 +44,30 @@ events = []
 scenario = os.environ["SCENARIO"]
 
 
+class _Conn:
+    async def fetchrow(self, query, *args):
+        events.append(["role_check", id(asyncio.get_running_loop())])
+        if scenario == "superuser":
+            return {"superuser": True, "bypassrls": False, "owned_tables": 0}
+        if scenario == "bypassrls":
+            return {"superuser": False, "bypassrls": True, "owned_tables": 0}
+        if scenario == "owner":
+            return {"superuser": False, "bypassrls": False, "owned_tables": 2}
+        return {"superuser": False, "bypassrls": False, "owned_tables": 0}
+
+
+class _Acquire:
+    async def __aenter__(self):
+        return _Conn()
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
 class _Pool:
+    def acquire(self):
+        return _Acquire()
+
     async def close(self):
         events.append(["close", id(asyncio.get_running_loop())])
 
@@ -187,10 +210,27 @@ def test_pool_is_created_served_and_closed_on_one_loop():
     assert captured["code"] == 0
     assert captured["error"] is None
     events = captured["events"]
-    assert [event[0] for event in events] == ["create", "serve", "close"]
+    assert [event[0] for event in events] == [
+        "create",
+        "role_check",
+        "serve",
+        "close",
+    ]
     assert {event[1] for event in events} == {events[0][1]}
     assert events[0][2] == APP_DSN
-    assert events[1][2:] == ["127.0.0.1", 8000]
+    serve = next(event for event in events if event[0] == "serve")
+    assert serve[2:] == ["127.0.0.1", 8000]
+
+
+@pytest.mark.parametrize("scenario", ["superuser", "bypassrls", "owner"])
+def test_a_privileged_role_never_serves(scenario):
+    captured = _run_serve(scenario)
+    assert captured["error"] == "PrivilegeRejected"
+    assert [event[0] for event in captured["events"]] == [
+        "create",
+        "role_check",
+        "close",
+    ]
 
 
 def test_a_pool_that_cannot_be_created_never_starts_a_server():
@@ -203,7 +243,12 @@ def test_a_failing_server_still_closes_the_pool():
     captured = _run_serve("serve_fails")
     assert captured["error"] == "RuntimeError"
     events = captured["events"]
-    assert [event[0] for event in events] == ["create", "serve", "close"]
+    assert [event[0] for event in events] == [
+        "create",
+        "role_check",
+        "serve",
+        "close",
+    ]
     assert {event[1] for event in events} == {events[0][1]}
 
 

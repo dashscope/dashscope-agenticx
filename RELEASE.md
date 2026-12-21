@@ -28,6 +28,12 @@ checksums to a draft GitHub Release. Use the version's CHANGELOG entry as its
 release notes and publish the draft only after reviewing the build results and
 assets.
 
+Publication is gated by the `verify` job, not by the draft Release: it checks
+the tag against the Core and platform versions, re-verifies every recorded
+SHA-256 sum, smoke-installs exactly the wheel pair that will be uploaded, and
+records their digests in a receipt. The `pypi` and `pypi-platform` jobs
+publish only artifacts whose digests match that receipt.
+
 PyPI publication uses the tag workflow's `pypi` and `pypi-platform` jobs with
 trusted publishing (OIDC), so no API token is stored in the repository.
 One-time setup: on PyPI, add a trusted publisher for

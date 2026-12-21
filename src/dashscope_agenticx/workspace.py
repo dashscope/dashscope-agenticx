@@ -36,6 +36,7 @@ class WorkspacePaths:
     hooks_file: Path
     checkpoint_dir: Path
     tool_root: Path
+    temp_dir: Path
 
     @classmethod
     def from_root(
@@ -53,6 +54,7 @@ class WorkspacePaths:
             hooks_file=root / "hooks.toml",
             checkpoint_dir=root / "checkpoints",
             tool_root=Path(tool_root) if tool_root is not None else Path.cwd(),
+            temp_dir=root / "tmp",
         )
 
 

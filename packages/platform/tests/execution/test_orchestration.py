@@ -581,6 +581,114 @@ async def test_dispatch_binding_not_allowlisted_rejected(
     assert claims.get_claim("c-1") is None
 
 
+async def test_dispatch_grant_for_another_run_rejected(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _prepare_action(actions, tx)
+    with pytest.raises(GrantRejected):
+        async with tx() as uow:
+            sender.dispatch(
+                uow,
+                "a-1",
+                fencing_token=1,
+                claim_id="c-1",
+                attempt_id="at-1",
+                grant=grant(run_id="run-2"),
+                sender_binding="worker-1",
+                now=NOW,
+                generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
+            )
+    assert actions.get_action("a-1")["state"] == "PREPARED"
+    assert claims.get_claim("c-1") is None
+
+
+async def test_dispatch_grant_for_another_root_task_rejected(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _prepare_action(actions, tx)
+    with pytest.raises(GrantRejected):
+        async with tx() as uow:
+            sender.dispatch(
+                uow,
+                "a-1",
+                fencing_token=1,
+                claim_id="c-1",
+                attempt_id="at-1",
+                grant=grant(root_task_id="task-2"),
+                sender_binding="worker-1",
+                now=NOW,
+                generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
+            )
+    assert actions.get_action("a-1")["state"] == "PREPARED"
+    assert claims.get_claim("c-1") is None
+
+
+async def test_dispatch_grant_for_another_lease_generation_rejected(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _prepare_action(actions, tx)
+    with pytest.raises(GrantRejected):
+        async with tx() as uow:
+            sender.dispatch(
+                uow,
+                "a-1",
+                fencing_token=1,
+                claim_id="c-1",
+                attempt_id="at-1",
+                grant=grant(fencing_token=2),
+                sender_binding="worker-1",
+                now=NOW,
+                generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
+            )
+    assert actions.get_action("a-1")["state"] == "PREPARED"
+    assert claims.get_claim("c-1") is None
+
+
+async def test_dispatch_stale_claim_fencing_token_never_claims(
+    actions,
+    claims,
+    sender,
+    tx,
+    grant,
+):
+    await _prepare_action(actions, tx)
+    with pytest.raises(FencingConflict):
+        async with tx() as uow:
+            sender.dispatch(
+                uow,
+                "a-1",
+                fencing_token=2,
+                claim_id="c-1",
+                attempt_id="at-1",
+                grant=grant(),
+                sender_binding="worker-1",
+                now=NOW,
+                generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
+            )
+    assert actions.get_action("a-1")["state"] == "PREPARED"
+    assert claims.get_claim("c-1") is None
+
+
 # --- §4.3.7 cross-Run retry ------------------------------------------------
 
 

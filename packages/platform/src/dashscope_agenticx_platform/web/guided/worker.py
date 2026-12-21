@@ -646,7 +646,9 @@ class GuidedWorker:
             },
             expires_at=_later(GRANT_TTL_SECONDS),
             environment_generation=0,
-            fencing_token=run["fencing_token"],
+            # The sender checks the grant against the action it dispatches,
+            # so the grant carries that action's lease generation.
+            fencing_token=action["fencing_token"],
             deployment_recovery_generation=ctx.recovery.current_generation(
                 ctx.scope,
             ),

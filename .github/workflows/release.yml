@@ -41,6 +41,126 @@ jobs:
           name: python-platform-distribution
           path: dist/*
 
+  verify:
+    needs: [package, package-platform]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v7
+        with:
+          name: python-distribution
+          path: artifacts/core
+      - uses: actions/download-artifact@v7
+        with:
+          name: python-platform-distribution
+          path: artifacts/platform
+
+      - name: Verify tag, package versions and checksums
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          tag = os.environ["TAG"]
+          version = tag[1:] if tag.startswith("v") else tag
+          core_version = re.search(
+              r'__version__\s*=\s*"([^"]+)"',
+              Path("src/dashscope_agenticx/_version.py").read_text(),
+          ).group(1)
+          platform_version = tomllib.loads(
+              Path("packages/platform/pyproject.toml").read_text(),
+          )["project"]["version"]
+          if core_version != version or platform_version != version:
+              sys.exit(
+                  f"tag {tag} does not match core {core_version} and "
+                  f"platform {platform_version}"
+              )
+
+          def built_version(name, project):
+              if name.endswith(".whl"):
+                  return name.split("-")[1]
+              if name.endswith(".tar.gz"):
+                  return name[len(project) + 1 : -len(".tar.gz")]
+              return None
+
+          files = {}
+          for directory, project, sums in (
+              ("artifacts/core", "dashscope_agenticx", "SHA256SUMS-python"),
+              (
+                  "artifacts/platform",
+                  "dashscope_agenticx_platform",
+                  "SHA256SUMS-platform",
+              ),
+          ):
+              base = Path(directory)
+              recorded = {}
+              for line in (base / sums).read_text().splitlines():
+                  digest, name = line.split(None, 1)
+                  recorded[Path(name.strip()).name] = digest
+              found = 0
+              for path in sorted(base.iterdir()):
+                  if path.name == sums:
+                      continue
+                  digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                  if recorded.get(path.name) != digest:
+                      sys.exit(f"checksum mismatch for {path.name}")
+                  if built_version(path.name, project) != version:
+                      sys.exit(f"{path.name} is not {project} {version}")
+                  files[path.name] = digest
+                  found += 1
+              if not found:
+                  sys.exit(f"no distributions in {directory}")
+          Path("release-receipt.json").write_text(
+              json.dumps(
+                  {"tag": tag, "version": version, "files": files},
+                  indent=2,
+              )
+              + "\n",
+          )
+          PY
+
+      - name: Smoke install the exact wheels
+        run: |
+          python -m venv .smoke
+          .smoke/bin/python -m pip install --upgrade pip
+          .smoke/bin/python -m pip install \
+            artifacts/core/*.whl artifacts/platform/*.whl
+          .smoke/bin/agenticx --version
+          .smoke/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+
+          import dashscope_agenticx
+          import dashscope_agenticx_platform
+
+          receipt_path = Path("release-receipt.json")
+          receipt = json.loads(receipt_path.read_text())
+          expected = receipt["version"]
+          installed = {
+              "core": dashscope_agenticx.__version__,
+              "platform": dashscope_agenticx_platform.__version__,
+          }
+          if installed != {"core": expected, "platform": expected}:
+              raise SystemExit(f"installed {installed}, expected {expected}")
+          receipt["smoke"] = installed
+          receipt_path.write_text(json.dumps(receipt, indent=2) + "\n")
+          PY
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-receipt
+          path: release-receipt.json
+
   build:
     strategy:
       fail-fast: false
@@ -117,7 +237,7 @@ jobs:
             dist/SHA256SUMS-${{ matrix.platform }}
 
   pypi:
-    needs: [package]
+    needs: [package, verify]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -129,6 +249,32 @@ jobs:
         with:
           name: python-distribution
           path: dist/
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-receipt
+          path: receipt/
+      - name: Match the artifacts against the verified receipt
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import sys
+          from pathlib import Path
+
+          receipt = json.loads(Path("receipt/release-receipt.json").read_text())
+          if "smoke" not in receipt:
+              sys.exit("receipt carries no smoke result")
+          checked = 0
+          for path in sorted(Path("dist").iterdir()):
+              if path.name.startswith("SHA256SUMS"):
+                  continue
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              if receipt["files"].get(path.name) != digest:
+                  sys.exit(f"{path.name} is not the verified artifact")
+              checked += 1
+          if not checked:
+              sys.exit("no distributions to publish")
+          PY
       - name: Keep only Python distributions
         run: rm dist/SHA256SUMS-python
       - name: Publish to PyPI
@@ -137,7 +283,7 @@ jobs:
   pypi-platform:
     # The platform wheel requires dashscope-agenticx>=1.1,<2, so the Core
     # distribution must be on PyPI before the platform one is published.
-    needs: [package-platform, pypi]
+    needs: [package-platform, verify, pypi]
     runs-on: ubuntu-latest
     environment:
       name: pypi-platform
@@ -149,6 +295,32 @@ jobs:
         with:
           name: python-platform-distribution
           path: dist/
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-receipt
+          path: receipt/
+      - name: Match the artifacts against the verified receipt
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import sys
+          from pathlib import Path
+
+          receipt = json.loads(Path("receipt/release-receipt.json").read_text())
+          if "smoke" not in receipt:
+              sys.exit("receipt carries no smoke result")
+          checked = 0
+          for path in sorted(Path("dist").iterdir()):
+              if path.name.startswith("SHA256SUMS"):
+                  continue
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              if receipt["files"].get(path.name) != digest:
+                  sys.exit(f"{path.name} is not the verified artifact")
+              checked += 1
+          if not checked:
+              sys.exit("no distributions to publish")
+          PY
       - name: Keep only Python distributions
         run: rm dist/SHA256SUMS-platform
       - name: Publish to PyPI

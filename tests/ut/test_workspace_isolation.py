@@ -76,13 +76,9 @@ def test_two_contexts_do_not_share_directories(tmp_path):
     assert workspace.bound_workspace_paths() is None
 
 
-def test_write_confinement_follows_bound_tool_root(tmp_path, monkeypatch):
-    from dashscope_agenticx.utils import paths
-
-    # tmp_path lives under the system temp dir, which is an allowed write root;
-    # neutralize every temp root so confinement is exercised against the bound
-    # tool root only.
-    monkeypatch.setattr(paths, "_temp_write_roots", lambda: ())
+def test_write_confinement_follows_bound_tool_root(tmp_path):
+    # Both workspaces live under the shared system temp dir; a bound context
+    # must still refuse the other one's paths.
     root_a = tmp_path / "a"
     root_b = tmp_path / "b"
     root_a.mkdir()
@@ -97,6 +93,20 @@ def test_write_confinement_follows_bound_tool_root(tmp_path, monkeypatch):
         assert validate_write_path(str(root_b / "ok.txt"))
         with pytest.raises(ValueError):
             validate_write_path(str(root_a / "leak.txt"))
+
+
+def test_bound_context_refuses_the_shared_system_temp_dir(tmp_path):
+    import tempfile
+
+    root = tmp_path / "root"
+    root.mkdir()
+    paths = workspace.WorkspacePaths.from_root(root, tool_root=root)
+    with workspace.bind_workspace_paths(paths):
+        assert validate_write_path(str(paths.temp_dir / "scratch.txt"))
+        with pytest.raises(ValueError):
+            validate_write_path(
+                str(Path(tempfile.gettempdir()) / "leak.txt"),
+            )
 
 
 def test_relative_paths_resolve_against_bound_root(tmp_path):

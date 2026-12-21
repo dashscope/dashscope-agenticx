@@ -45,6 +45,31 @@ def test_stale_epoch_blocked(authority, egress_binding, envelope, scope):
         _release(guard, binding, envelope())
 
 
+def test_cross_scope_envelope_blocked(authority, egress_binding, envelope):
+    guard = EgressGuard(authority)
+    other = {
+        "deployment_id": "dep-1",
+        "tenant_id": "t-2",
+        "workspace_id": "ws-1",
+    }
+    with pytest.raises(EgressBlocked):
+        _release(guard, egress_binding(), envelope(scope=other))
+
+
+def test_envelope_issued_before_revocation_blocked(
+    authority,
+    egress_binding,
+    envelope,
+    scope,
+):
+    guard = EgressGuard(authority)
+    env = envelope()
+    authority.revoke(scope)
+    binding = egress_binding(revocation_epoch=1)
+    with pytest.raises(EgressBlocked):
+        _release(guard, binding, env)
+
+
 def test_destination_not_allowlisted(authority, egress_binding, envelope):
     guard = EgressGuard(authority)
     with pytest.raises(EgressBlocked):

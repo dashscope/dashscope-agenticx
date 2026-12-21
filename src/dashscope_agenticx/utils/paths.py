@@ -112,15 +112,31 @@ def validate_write_path(path: str) -> str:
     """Validate a path for write operations (stricter than read).
 
     In addition to sensitive-path blocking, confines writes to the working
-    directory and the system temp dir.
+    directory and the system temp dir. An explicitly bound run context is
+    stricter: only its own tool root and private temp dir, never the shared
+    system temp dir — another context's workspace may live there.
     """
     path = validate_path(path)
     # Resolve both sides with realpath: abspath doesn't follow symlinks, so
     # a symlink inside cwd pointing outside would otherwise pass the check.
     abs_path = os.path.realpath(path)
-    from dashscope_agenticx.workspace import effective_tool_root
+    from dashscope_agenticx.workspace import (
+        bound_workspace_paths,
+        effective_tool_root,
+    )
 
-    roots = (os.path.realpath(effective_tool_root()),) + _temp_write_roots()
+    bound = bound_workspace_paths()
+    if bound is not None:
+        roots = (
+            os.path.realpath(effective_tool_root()),
+            os.path.realpath(str(bound.temp_dir)),
+        )
+        allowed = "the bound workspace and its private temp dir"
+    else:
+        roots = (
+            os.path.realpath(effective_tool_root()),
+        ) + _temp_write_roots()
+        allowed = "the working directory and the system temp dir"
     inside = any(
         abs_path == root or abs_path.startswith(root + os.sep)
         for root in roots
@@ -128,8 +144,8 @@ def validate_write_path(path: str) -> str:
     if inside:
         return path
     raise ValueError(
-        f"Write path '{path}' is outside the writable roots: the working "
-        "directory and the system temp dir (path traversal guard)",
+        f"Write path '{path}' is outside the writable roots: {allowed} "
+        "(path traversal guard)",
     )
 
 

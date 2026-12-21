@@ -3,7 +3,10 @@
 
 One DispatchClaim per logical send: admission + grant re-verification run
 BEFORE the claim commits, so a revoked epoch / stale generation / missing
-approval never dispatches. A lost success response or failed DB commit goes
+approval never dispatches. The grant is bound to the dispatched action's
+Run, root task and lease generation; a grant issued for another Run is
+rejected before its jti is consumed and before any claim is created. A lost
+success response or failed DB commit goes
 UNKNOWN and is reconciled — never blind-redone. Cross-Run retry is only
 RESUME_CONFIRMED or READ_ONLY_REPLAN with an ActionLineageRef to the original
 logical action/result/operation; a partial write without a stable step
@@ -14,8 +17,18 @@ is a new Task/operation.
 from __future__ import annotations
 
 from ..assets._schema import contract_errors
-from ..contracts.errors import ApprovalRequired, ControlUnsupported
-from ..gateway import ALLOW, REQUIRE_APPROVAL, GrantAuthority, ToolGateway
+from ..contracts.errors import (
+    ApprovalRequired,
+    ControlUnsupported,
+    FencingConflict,
+)
+from ..gateway import (
+    ALLOW,
+    REQUIRE_APPROVAL,
+    GrantAuthority,
+    GrantRejected,
+    ToolGateway,
+)
 from ..repositories.actions import (
     DispatchClaimRepository,
     ToolActionRepository,
@@ -77,6 +90,24 @@ class UniqueSender:
         )
         if decision == REQUIRE_APPROVAL:
             raise ApprovalRequired("action requires approval before dispatch")
+        # A grant authorizes ONE Run / root task / lease generation. Check it
+        # against the actual action BEFORE the jti is consumed and before any
+        # claim exists, so a grant issued for another Run can never dispatch.
+        if grant.get("run_id") != action["run_id"]:
+            raise GrantRejected("grant run does not match the action run")
+        if grant.get("root_task_id") != action["task_id"]:
+            raise GrantRejected(
+                "grant root task does not match the action task",
+            )
+        if grant.get("fencing_token") != action["fencing_token"]:
+            raise GrantRejected(
+                "grant fencing token does not match the action lease",
+            )
+        if fencing_token != action["fencing_token"]:
+            raise FencingConflict(
+                f"ToolAction {action_id}: stale or unknown fencing token "
+                f"{fencing_token} != {action['fencing_token']}",
+            )
         self._grants.verify(
             grant,
             sender_binding=sender_binding,

@@ -6,8 +6,10 @@ membership stores, AdminAuthorizer and OidcVerifier — into
 :func:`dashscope_agenticx_platform.api.admin.create_admin_app`. Every required
 setting comes from the environment and a missing one is fatal: there is no
 implicit fallback, no implicit public binding and no authentication bypass.
-An explicit ``--sqlite FILE`` selects the local identity adapter instead of PG;
-OIDC is still required and the server must bind to loopback.
+Once the pool exists the connected role is verified — a superuser, a
+BYPASSRLS role or the owner of the business tables never serves. An explicit
+``--sqlite FILE`` selects the local identity adapter instead of PG; OIDC is
+still required and the server must bind to loopback.
 """
 
 from __future__ import annotations
@@ -29,6 +31,44 @@ _REQUIRED = (
 # to the migration identity and is rejected here rather than failing later
 # inside the driver.
 _APP_SCHEMES = ("postgresql://", "postgres://")
+
+# The DSN string cannot prove which role the pool actually connects as, so the
+# connected role is inspected: RLS only isolates tenants when it is neither a
+# superuser nor BYPASSRLS and owns none of the business tables.
+_ROLE_QUERY = """
+SELECT r.rolsuper AS superuser,
+       r.rolbypassrls AS bypassrls,
+       (SELECT count(*) FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE c.relkind IN ('r', 'p')
+           AND c.relowner = r.oid
+           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+           AND n.nspname NOT LIKE 'pg_toast%') AS owned_tables
+  FROM pg_roles r
+ WHERE r.rolname = current_user
+"""
+
+
+class PrivilegeRejected(RuntimeError):
+    """The connected role is not the low-privilege application identity."""
+
+
+async def _assert_low_privilege(pool) -> None:
+    """Refuse a role that could bypass RLS or own the business tables."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(_ROLE_QUERY)
+    if row is None:
+        raise PrivilegeRejected("cannot resolve the connected database role")
+    if row["superuser"] or row["bypassrls"]:
+        raise PrivilegeRejected(
+            "the application role must not be a superuser or hold "
+            "BYPASSRLS; row-level security would not isolate tenants",
+        )
+    if row["owned_tables"]:
+        raise PrivilegeRejected(
+            "the application role owns business tables; connect with the "
+            "low-privilege identity (migrations own the schema)",
+        )
 
 
 def _missing() -> list[str]:
@@ -96,6 +136,7 @@ async def _serve(host: str, port: int) -> None:
 
     pool = await create_pool(os.environ["AGENTICX_DATABASE_URL"])
     try:
+        await _assert_low_privilege(pool)
         await _serve_stores(
             host,
             port,
