@@ -8,6 +8,7 @@ import shutil
 from dashscope_agenticx.tools.registry import PermissionLevel, tool
 from dashscope_agenticx.utils.paths import (
     SENSITIVE_NAMES,
+    validate_mutation_path,
     validate_path,
     validate_write_path,
 )
@@ -300,7 +301,7 @@ def create_directory(path: str) -> str:
 )
 def delete_file(path: str) -> str:
     try:
-        path = validate_path(path)
+        path = validate_mutation_path(path)
     except ValueError as e:
         return f"Error: {e}"
     if not os.path.isfile(path):
@@ -323,7 +324,7 @@ def delete_file(path: str) -> str:
 )
 def delete_directory(path: str) -> str:
     try:
-        path = validate_path(path)
+        path = validate_mutation_path(path)
     except ValueError as e:
         return f"Error: {e}"
     if not os.path.isdir(path):
@@ -426,7 +427,7 @@ def search_files(pattern: str, path: str | None = None) -> str:
 )
 def move_file(src: str, dst: str) -> str:
     try:
-        src = validate_path(src)
+        src = validate_mutation_path(src)
         dst = validate_write_path(dst)
     except ValueError as e:
         return f"Error: {e}"

@@ -23,7 +23,15 @@ from dashscope_agenticx.skills.manager import (
 )
 from dashscope_agenticx.skills.store import get_skills_dir
 from dashscope_agenticx.tools.checkpoint import _checkpoint_dir
-from dashscope_agenticx.utils.paths import validate_write_path
+from dashscope_agenticx.tools.filesystem import (
+    delete_directory,
+    delete_file,
+    move_file,
+)
+from dashscope_agenticx.utils.paths import (
+    validate_mutation_path,
+    validate_write_path,
+)
 from dashscope_agenticx.utils.secret_store import _backend, bind_secret_backend
 
 
@@ -107,6 +115,70 @@ def test_bound_context_refuses_the_shared_system_temp_dir(tmp_path):
             validate_write_path(
                 str(Path(tempfile.gettempdir()) / "leak.txt"),
             )
+
+
+def test_mutation_confinement_follows_bound_tool_root(tmp_path):
+    root_a = tmp_path / "a"
+    root_b = tmp_path / "b"
+    root_a.mkdir()
+    root_b.mkdir()
+    a = workspace.WorkspacePaths.from_root(root_a, tool_root=root_a)
+    b = workspace.WorkspacePaths.from_root(root_b, tool_root=root_b)
+    with workspace.bind_workspace_paths(a):
+        assert validate_mutation_path(str(root_a / "ok.txt"))
+        with pytest.raises(ValueError):
+            validate_mutation_path(str(root_b / "leak.txt"))
+    with workspace.bind_workspace_paths(b):
+        assert validate_mutation_path(str(root_b / "ok.txt"))
+        with pytest.raises(ValueError):
+            validate_mutation_path(str(root_a / "leak.txt"))
+    # Unbound keeps the prompt-behind behaviour: no confinement, only the
+    # sensitive-name guard.
+    assert validate_mutation_path(str(root_b / "leak.txt"))
+
+
+def test_bound_context_refuses_mutating_the_shared_system_temp_dir(tmp_path):
+    import tempfile
+
+    root = tmp_path / "root"
+    root.mkdir()
+    paths = workspace.WorkspacePaths.from_root(root, tool_root=root)
+    with workspace.bind_workspace_paths(paths):
+        assert validate_mutation_path(str(paths.temp_dir / "scratch.txt"))
+        with pytest.raises(ValueError):
+            validate_mutation_path(
+                str(Path(tempfile.gettempdir()) / "leak.txt"),
+            )
+
+
+def test_bound_tools_refuse_to_delete_or_move_across_workspaces(tmp_path):
+    """A bound context may not delete or relocate another context's files."""
+    root_a = tmp_path / "a"
+    root_b = tmp_path / "b"
+    root_a.mkdir()
+    root_b.mkdir()
+    a = workspace.WorkspacePaths.from_root(root_a, tool_root=root_a)
+    victim_file = root_b / "leak.txt"
+    victim_file.write_text("other context")
+    victim_dir = root_b / "tree"
+    victim_dir.mkdir()
+    (victim_dir / "keep.txt").write_text("other context")
+
+    with workspace.bind_workspace_paths(a):
+        assert delete_file(str(victim_file)).startswith("Error:")
+        assert delete_directory(str(victim_dir)).startswith("Error:")
+        assert move_file(
+            str(victim_file),
+            str(root_a / "stolen.txt"),
+        ).startswith("Error:")
+        own = root_a / "own.txt"
+        own.write_text("mine")
+        assert delete_file(str(own)).startswith("Deleted")
+
+    assert victim_file.read_text() == "other context"
+    assert (victim_dir / "keep.txt").read_text() == "other context"
+    assert not (root_a / "stolen.txt").exists()
+    assert not own.exists()
 
 
 def test_relative_paths_resolve_against_bound_root(tmp_path):
