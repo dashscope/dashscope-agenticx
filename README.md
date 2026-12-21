@@ -4,15 +4,33 @@
 
 [English](README.md) | [中文](README_zh.md)
 
-**Enterprise AI experts, built to act.**
+**AgenticX 1.1: enterprise AI experts, built to act.**
 
 AgenticX 1.1 is a Python Agent Runtime for building and running domain experts.
 It connects models, tools, Skills, permissions, and persistent sessions through
 one runtime, with a terminal interface and APIs for embedded applications.
 
 Use it directly as a local assistant, embed it in a Python application, or
-package a domain expert as a versioned App Bundle. DashScope SDK Expert and
-Bailian Expert are bundled Expert templates illustrating this application layer.
+package a domain expert as a versioned App Bundle. Version 1.1 adds isolated
+run contexts and procedural path assets to Core, plus a Platform local preview
+for enterprise governance and guided workflows.
+
+## Enterprise Capabilities in 1.1
+
+| Capability | What it provides |
+|---|---|
+| **Identity & tenant isolation** | Instance-owned runtime state, injected workspace paths, deployment/tenant/workspace scopes, and authenticated Platform principals |
+| **Authorization & safe dispatch** | Permission policy, scoped grants, approvals, revocation, Run leases, fencing tokens, and unique business-operation dispatch |
+| **Orchestration & recovery** | Task/Run lifecycles, bounded child execution, checkpoints, lease takeover, guarded retry, and business reconciliation |
+| **Process assets & governance** | Opt-in procedural traces, host-approved immutable path cards, metering, audit events, and evidence-backed acceptance |
+
+[Explore Enterprise 1.1](https://dashscope.github.io/dashscope-agenticx/enterprise/)
+for the capability model, typical scenarios, and Guided local preview.
+
+> **Release scope:** Core `dashscope-agenticx` **1.1.0** is the Runtime release.
+> Platform `dashscope-agenticx-platform` **1.1.0** is **for local preview only,
+> not an enterprise production release**. Platform contracts remain DRAFT, and
+> real-infrastructure acceptance is not part of this release.
 
 ## What AgenticX Provides
 

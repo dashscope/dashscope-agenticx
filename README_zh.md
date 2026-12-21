@@ -4,15 +4,31 @@
 
 [English](README.md) | [中文](README_zh.md)
 
-**面向企业的大模型专家与工具运行平台。**
+**AgenticX 1.1：面向企业场景的 AI 专家运行时。**
 *Enterprise AI experts, built to act.*
 
 AgenticX 1.1 是用于构建和运行领域专家的 Python Agent Runtime。它通过统一运行时
 连接模型、工具、Skill、权限和持久化会话，并提供终端界面与嵌入式 API。
 
 你可以直接把它作为本地助手使用，也可以嵌入 Python 应用，或将领域专家打包为
-版本化 App Bundle。随源码提供的 DashScope SDK Expert 和 Bailian Expert
-是这一应用层的 Expert 模板。
+版本化 App Bundle。1.1 为 Core 增加隔离运行上下文和过程路径资产，并通过
+Platform 本地预览展示企业治理与引导式工作流。
+
+## 1.1 企业能力
+
+| 能力 | 主要内容 |
+|---|---|
+| **身份与多租户隔离** | 实例独立的运行时状态、可注入工作区路径、deployment/tenant/workspace 作用域与 Platform 认证主体 |
+| **授权审批与安全派发** | 权限策略、作用域授权、审批、撤销、Run 租约、fencing token 与业务操作唯一派发 |
+| **执行编排与恢复** | Task/Run 生命周期、有界子任务、Checkpoint、租约接管、受控重试与业务对账 |
+| **过程资产与运营治理** | 可选过程轨迹、宿主审批的不可变路径卡片、计量、审计事件与基于证据的验收 |
+
+查看 [Enterprise 1.1 专页](https://dashscope.github.io/dashscope-agenticx/zh/enterprise/)，
+了解能力模型、典型场景与 Guided 本地预览。
+
+> **发布范围：** Core `dashscope-agenticx` **1.1.0** 是正式 Runtime 版本；
+> Platform `dashscope-agenticx-platform` **1.1.0 仅供本地预览，不是企业生产版**。
+> Platform 契约仍为 DRAFT，真实基础设施验收不属于本次发布范围。
 
 ## 核心能力
 

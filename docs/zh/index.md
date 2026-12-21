@@ -1,5 +1,5 @@
 ---
-description: "DashScope AgenticX — Python Agent 运行时：终端 CLI、可嵌入 SDK、工具、技能与受治理的执行。"
+description: "DashScope AgenticX 1.1 — 面向企业场景的 AI 专家运行时，提供隔离执行、治理、恢复与运营管控能力。"
 ---
 # DashScope AgenticX
 
@@ -9,18 +9,68 @@ description: "DashScope AgenticX — Python Agent 运行时：终端 CLI、可�
 [**Apache-2.0**](https://github.com/dashscope/dashscope-agenticx/blob/main/pyproject.toml){ .hero-badge }
 </p>
 
-**企业级 AI 专家，为行动而生。** AgenticX 是一个用于构建和运行领域专家的
-Python Agent 运行时。它通过统一的运行时将模型、工具、技能、权限与持久化
-会话连接起来，并提供终端界面以及面向嵌入式应用的 API。
+**AgenticX 1.1：面向企业场景的 AI 专家运行时。** AgenticX 是一个用于构建和
+运行领域专家的 Python Agent 运行时。它通过统一的运行时将模型、工具、技能、
+权限与持久化会话连接起来，并提供终端界面以及面向嵌入式应用的 API。
 
 <div class="hero-cta" markdown>
 [快速开始](quickstart.md){ .md-button .md-button--primary }
-[嵌入 SDK](guides/sdk.md){ .md-button }
+[了解 1.1 企业能力](enterprise.md){ .md-button }
+[Guided 本地预览](enterprise.md#local-guided-preview){ .md-button }
 </div>
 
 你可以直接把它当作本地助手使用，嵌入到 Python 应用中，或将领域专家打包为
-带版本的 App Bundle。DashScope SDK Expert 与 Bailian Expert 是内置的专家
-模板，展示了这一应用层的用法。
+带版本的 App Bundle。1.1 为 Core 增加隔离运行上下文内核与过程路径资产，
+并通过 Platform 本地预览展示企业治理与引导式工作流。
+
+## 1.1 新增企业能力
+
+<div class="grid cards" markdown>
+
+-   :material-account-group:{ .lg .middle } **身份与多租户隔离**
+
+    ---
+
+    实例独立的运行时状态、可注入的工作区路径，以及
+    deployment/tenant/workspace 作用域。Platform 将认证身份与客户端
+    提交的请求严格区分。
+
+    [了解隔离模型](enterprise.md#identity-and-tenant-isolation)
+
+-   :material-shield-check:{ .lg .middle } **授权审批与安全派发**
+
+    ---
+
+    权限策略、作用域工具授权、审批流、撤销、Run 租约与 fencing token。
+    派发事务提交前重新校验当前租约和授权上下文。
+
+    [了解执行管控](enterprise.md#authorization-approval-and-safe-dispatch)
+
+-   :material-refresh:{ .lg .middle } **执行编排与恢复**
+
+    ---
+
+    Task/Run 生命周期、Checkpoint 恢复、租约接管、子任务编排与受控的
+    跨 Run 重试。业务对账处理不确定写入，而不是盲目重复业务操作。
+
+    [了解恢复边界](enterprise.md#execution-orchestration-and-recovery)
+
+-   :material-clipboard-check:{ .lg .middle } **过程资产与运营治理**
+
+    ---
+
+    可选过程轨迹、宿主审批的不可变路径卡片、计量、审计事件与基于证据的
+    验收，用于复核执行结果和成本。
+
+    [了解运营治理](enterprise.md#process-assets-and-operational-governance)
+
+</div>
+
+!!! warning "Platform 1.1.0 仅供本地预览"
+    **Core `dashscope-agenticx` 1.1.0 是正式 Runtime 版本；Platform
+    `dashscope-agenticx-platform` 1.1.0 仅供本地预览，不是企业生产版。**
+    Platform 契约仍为 DRAFT，真实基础设施验收不属于本次发布范围。准确边界见
+    [Enterprise 1.1](enterprise.md#release-scope)。
 
 ## 特性
 
@@ -130,6 +180,7 @@ asyncio.run(main())
 
 ## 下一步
 
+- [Enterprise 1.1](enterprise.md) — 企业能力、架构、典型场景与 Guided 本地预览。
 - [快速开始](quickstart.md) — 安装、首次运行、首次 SDK 调用。
 - [配置](configuration.md) — 配置层级、Provider、密钥。
 - [命令行与斜杠命令](cli.md) — 所有斜杠命令与 CLI 选项。

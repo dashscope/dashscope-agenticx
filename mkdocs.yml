@@ -106,6 +106,7 @@ plugins:
             Configuration: 配置
             CLI & Commands: 命令行与斜杠命令
             Migrating to 1.1: 迁移到 1.1
+            Enterprise 1.1: 1.1 企业能力
             Guides: 专题指南
             Embedding the SDK: 嵌入式 SDK
             Tools, Skills & Experts: 工具、技能与专家
@@ -164,6 +165,7 @@ plugins:
 
 nav:
   - AgenticX: index.md
+  - Enterprise 1.1: enterprise.md
   - Learn:
       - Quickstart: quickstart.md
       - Configuration: configuration.md

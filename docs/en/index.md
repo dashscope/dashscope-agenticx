@@ -1,5 +1,5 @@
 ---
-description: "DashScope AgenticX — Python agent runtime: terminal CLI, embeddable SDK, tools, skills, and governed execution."
+description: "DashScope AgenticX 1.1 — enterprise AI expert runtime with isolated execution, governance, recovery, and operational controls."
 ---
 # DashScope AgenticX
 
@@ -9,20 +9,74 @@ description: "DashScope AgenticX — Python agent runtime: terminal CLI, embedda
 [**Apache-2.0**](https://github.com/dashscope/dashscope-agenticx/blob/main/pyproject.toml){ .hero-badge }
 </p>
 
-**Enterprise AI experts, built to act.** AgenticX is a Python agent
-runtime for building and running domain experts. It connects models,
-tools, skills, permissions, and persistent sessions through one runtime,
-with a terminal interface and APIs for embedded applications.
+**AgenticX 1.1: enterprise AI experts, built to act.** AgenticX is a
+Python agent runtime for building and running domain experts. It connects
+models, tools, skills, permissions, and persistent sessions through one
+runtime, with a terminal interface and APIs for embedded applications.
 
 <div class="hero-cta" markdown>
 [Quickstart](quickstart.md){ .md-button .md-button--primary }
-[Embed the SDK](guides/sdk.md){ .md-button }
+[Explore Enterprise 1.1](enterprise.md){ .md-button }
+[Guided local preview](enterprise.md#local-guided-preview){ .md-button }
 </div>
 
 Use it directly as a local assistant, embed it in a Python application,
-or package a domain expert as a versioned App Bundle. DashScope SDK
-Expert and Bailian Expert are bundled expert templates illustrating this
-application layer.
+or package a domain expert as a versioned App Bundle. Version 1.1 adds an
+isolated run-context kernel and procedural path assets to Core, plus a
+Platform preview for enterprise governance and guided workflows.
+
+## New in 1.1: enterprise capabilities
+
+<div class="grid cards" markdown>
+
+-   :material-account-group:{ .lg .middle } **Identity & tenant isolation**
+
+    ---
+
+    Instance-owned runtime state, injected workspace paths, and
+    deployment/tenant/workspace scopes. Platform keeps authenticated
+    identity separate from client-supplied requests.
+
+    [Isolation model](enterprise.md#identity-and-tenant-isolation)
+
+-   :material-shield-check:{ .lg .middle } **Authorization & safe dispatch**
+
+    ---
+
+    Permission policy, scoped tool grants, approval flows, revocation,
+    Run leases, and fencing tokens. Dispatch re-checks the current lease
+    and authorization context before its claim can commit.
+
+    [Execution controls](enterprise.md#authorization-approval-and-safe-dispatch)
+
+-   :material-refresh:{ .lg .middle } **Orchestration & recovery**
+
+    ---
+
+    Task/Run lifecycles, checkpoint recovery, lease takeover, child
+    orchestration, and guarded cross-Run retry. Reconciliation resolves
+    uncertain writes instead of blindly repeating business operations.
+
+    [Recovery boundaries](enterprise.md#execution-orchestration-and-recovery)
+
+-   :material-clipboard-check:{ .lg .middle } **Process assets & governance**
+
+    ---
+
+    Opt-in procedural traces, host-approved immutable path cards,
+    metering, audit events, and evidence-backed acceptance for reviewing
+    outcomes and cost.
+
+    [Operational governance](enterprise.md#process-assets-and-operational-governance)
+
+</div>
+
+!!! warning "Platform 1.1.0 is a local preview"
+    **Core `dashscope-agenticx` 1.1.0 is the Runtime release. Platform
+    `dashscope-agenticx-platform` 1.1.0 is for local preview only; it is
+    not an enterprise production release.** Platform contracts remain
+    DRAFT, and real-infrastructure acceptance is not part of this release.
+    See [Enterprise 1.1](enterprise.md#release-scope) for the exact boundary.
 
 ## Features
 
@@ -132,6 +186,8 @@ suitable workspace and choose permissions appropriate to the task.
 
 ## Where to go next
 
+- [Enterprise 1.1](enterprise.md) — capabilities, architecture, use cases,
+  and the local Guided Preview.
 - [Quickstart](quickstart.md) — install, first run, first SDK call.
 - [Configuration](configuration.md) — config layers, providers, keys.
 - [CLI & Commands](cli.md) — every slash command and CLI option.
