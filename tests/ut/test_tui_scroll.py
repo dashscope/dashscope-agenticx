@@ -2681,7 +2681,7 @@ class TestSelectionActions:
                 native_candidates=(visible,),
             )
             app.set_timer(delay, lambda: macos_clipboard.native_copy(visible))
-            await pilot.pause(delay + 0.2)
+            assert await _wait_for(lambda: len(macos_clipboard.writes) == 2)
             assert macos_clipboard.text == full_selection
             assert macos_clipboard.writes == [full_selection, full_selection]
 
