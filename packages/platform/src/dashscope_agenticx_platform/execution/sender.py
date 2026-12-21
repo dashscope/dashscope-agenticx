@@ -5,8 +5,11 @@ One DispatchClaim per logical send: admission + grant re-verification run
 BEFORE the claim commits, so a revoked epoch / stale generation / missing
 approval never dispatches. The grant is bound to the dispatched action's
 Run, root task and lease generation; a grant issued for another Run is
-rejected before its jti is consumed and before any claim is created. A lost
-success response or failed DB commit goes
+rejected before its jti is consumed and before any claim is created. The
+action record only remembers the lease it was proposed under, so the Run's
+CURRENT lease is read in the same transaction and before the grant is
+consumed: a worker whose lease was taken over can never create a claim. A
+lost success response or failed DB commit goes
 UNKNOWN and is reconciled — never blind-redone. Cross-Run retry is only
 RESUME_CONFIRMED or READ_ONLY_REPLAN with an ActionLineageRef to the original
 logical action/result/operation; a partial write without a stable step
@@ -33,6 +36,7 @@ from ..repositories.actions import (
     DispatchClaimRepository,
     ToolActionRepository,
 )
+from ..repositories.tasks import RunRepository
 from .recovery import RecoveryAuthority
 
 _RETRY_MODES = {"RESUME_CONFIRMED", "READ_ONLY_REPLAN"}
@@ -48,12 +52,14 @@ class UniqueSender:
         gateway: ToolGateway,
         grants: GrantAuthority,
         recovery: RecoveryAuthority,
+        runs: RunRepository,
     ) -> None:
         self._actions = actions
         self._claims = claims
         self._gateway = gateway
         self._grants = grants
         self._recovery = recovery
+        self._runs = runs
 
     @property
     def scope(self) -> dict:
@@ -108,6 +114,14 @@ class UniqueSender:
                 f"ToolAction {action_id}: stale or unknown fencing token "
                 f"{fencing_token} != {action['fencing_token']}",
             )
+        # The action keeps the lease it was proposed under; only the Run
+        # knows the current one. Check it here, in the transaction that
+        # creates the claim and before the grant jti is consumed, so a
+        # worker whose lease was taken over never gets a DispatchClaim.
+        self._runs.assert_current_lease(
+            action["run_id"],
+            fencing_token=fencing_token,
+        )
         self._grants.verify(
             grant,
             sender_binding=sender_binding,

@@ -196,6 +196,23 @@ class RunRepository(ScopedRepository):
     def get_run(self, run_id: str) -> dict | None:
         return self._get(run_id)
 
+    def assert_current_lease(self, run_id: str, *, fencing_token: int) -> dict:
+        """Reject a caller whose lease is not the Run's current one.
+
+        A Run with no record in this scope has no lease at all, so it is
+        denied the same way a stale token is: only the holder of the current
+        lease may act on the Run.
+        """
+        record = self._get(run_id)
+        if record is None:
+            raise FencingConflict(f"Run {run_id}: no current lease in scope")
+        if record["fencing_token"] != fencing_token:
+            raise FencingConflict(
+                f"Run {run_id}: revived old worker fencing {fencing_token} "
+                f"!= {record['fencing_token']}",
+            )
+        return record
+
     def claim(
         self,
         uow: InMemoryUnitOfWork,

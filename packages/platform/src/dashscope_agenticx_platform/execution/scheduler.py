@@ -11,7 +11,7 @@ liveness is deferred to infra; the fencing/lease kernel here is authoritative.
 
 from __future__ import annotations
 
-from ..contracts.errors import ContractError, FencingConflict
+from ..contracts.errors import ContractError
 from ..repositories.tasks import RunRepository, TaskRepository
 from .recovery import RecoveryAuthority
 
@@ -108,15 +108,10 @@ class RunScheduler:
         )
 
     def assert_fencing(self, run_id: str, fencing_token: int) -> dict:
-        run = self._runs.get_run(run_id)
-        if run is None:
-            raise KeyError(f"Run {run_id} not found in scope")
-        if run["fencing_token"] != fencing_token:
-            raise FencingConflict(
-                f"Run {run_id}: revived old worker fencing {fencing_token} "
-                f"!= {run['fencing_token']}",
-            )
-        return run
+        return self._runs.assert_current_lease(
+            run_id,
+            fencing_token=fencing_token,
+        )
 
     def release_to_waiting(
         self,

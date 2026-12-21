@@ -220,8 +220,46 @@ def scheduler(tasks, runs, recovery) -> RunScheduler:
 
 
 @pytest.fixture
-def sender(actions, claims, gateway, grants, recovery) -> UniqueSender:
-    return UniqueSender(actions, claims, gateway, grants, recovery)
+async def sender(
+    actions,
+    claims,
+    gateway,
+    grants,
+    recovery,
+    runs,
+    tasks,
+    scheduler,
+    tx,
+    seed_ref,
+    principal,
+) -> UniqueSender:
+    """UniqueSender over a Run that is actually leased.
+
+    Dispatch is conditional on the Run's current lease, so the fixture
+    claims task-1/run-1 for worker-1 (fencing token 1) before handing the
+    sender over.
+    """
+    async with tx() as uow:
+        tasks.submit(
+            uow,
+            task_id="task-1",
+            run_id="run-1",
+            idempotency_key="key-1",
+            expert_ref=seed_ref,
+            authenticated_principal=principal,
+        )
+    async with tx() as uow:
+        scheduler.admit_and_claim(
+            uow,
+            task_id="task-1",
+            run_id="run-1",
+            worker_id="worker-1",
+            now="2026-12-16T00:00:00Z",
+            lease_seconds=60,
+            expected_task_revision=0,
+            expected_run_revision=0,
+        )
+    return UniqueSender(actions, claims, gateway, grants, recovery, runs)
 
 
 @pytest.fixture

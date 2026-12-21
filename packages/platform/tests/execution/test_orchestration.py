@@ -14,6 +14,7 @@ from dashscope_agenticx_platform.contracts.errors import (
     FencingConflict,
     RecoveryLocked,
 )
+from dashscope_agenticx_platform.execution import UniqueSender
 from dashscope_agenticx_platform.gateway import DENY, REQUIRE_APPROVAL
 from dashscope_agenticx_platform.gateway.errors import (
     GrantRejected,
@@ -676,6 +677,101 @@ async def test_dispatch_stale_claim_fencing_token_never_claims(
                 uow,
                 "a-1",
                 fencing_token=2,
+                claim_id="c-1",
+                attempt_id="at-1",
+                grant=grant(),
+                sender_binding="worker-1",
+                now=NOW,
+                generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
+            )
+    assert actions.get_action("a-1")["state"] == "PREPARED"
+    assert claims.get_claim("c-1") is None
+
+
+async def test_takeover_blocks_old_worker_claim(
+    actions,
+    claims,
+    sender,
+    scheduler,
+    runs,
+    tx,
+    grant,
+):
+    """A taken-over lease must not be able to create a DispatchClaim."""
+    await _prepare_action(actions, tx)
+    run = runs.get_run("run-1")
+    async with tx() as uow:
+        taken = scheduler.takeover(
+            uow,
+            "run-1",
+            worker_id="worker-2",
+            now=LATER,
+            lease_seconds=60,
+            expected_revision=run["revision"],
+        )
+    assert taken["fencing_token"] == 2
+    with pytest.raises(FencingConflict):
+        async with tx() as uow:
+            sender.dispatch(
+                uow,
+                "a-1",
+                fencing_token=1,
+                claim_id="c-1",
+                attempt_id="at-1",
+                grant=grant(),
+                sender_binding="worker-1",
+                now=NOW,
+                generation=0,
+                binding_ref="binding-1",
+                environment_generation=0,
+            )
+    assert actions.get_action("a-1")["state"] == "PREPARED"
+    assert claims.get_claim("c-1") is None
+    # The current lease holder adopts the action and dispatches.
+    async with tx() as uow:
+        actions.adopt_lease(uow, "a-1", fencing_token=2)
+    async with tx() as uow:
+        sender.dispatch(
+            uow,
+            "a-1",
+            fencing_token=2,
+            claim_id="c-2",
+            attempt_id="at-2",
+            grant=grant(
+                jti="jti-2",
+                sender_binding="worker-2",
+                fencing_token=2,
+            ),
+            sender_binding="worker-2",
+            now=NOW,
+            generation=0,
+            binding_ref="binding-1",
+            environment_generation=0,
+        )
+    assert claims.get_claim("c-2")["state"] == "CLAIMED"
+
+
+async def test_dispatch_without_a_run_lease_never_claims(
+    actions,
+    claims,
+    gateway,
+    grants,
+    recovery,
+    runs,
+    tx,
+    grant,
+):
+    """No Run record means no current lease, so no claim may be created."""
+    bare = UniqueSender(actions, claims, gateway, grants, recovery, runs)
+    await _prepare_action(actions, tx)
+    with pytest.raises(FencingConflict):
+        async with tx() as uow:
+            bare.dispatch(
+                uow,
+                "a-1",
+                fencing_token=1,
                 claim_id="c-1",
                 attempt_id="at-1",
                 grant=grant(),

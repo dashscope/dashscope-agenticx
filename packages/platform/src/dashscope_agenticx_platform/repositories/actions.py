@@ -19,7 +19,11 @@ from __future__ import annotations
 
 from ..contracts.errors import IllegalTransition
 from ..contracts.uow import InMemoryUnitOfWork
-from .base import MemoryStore, ScopedRepository, new_record
+from .base import MemoryStore, ScopedRepository, _now, new_record
+
+# States in which an action still belongs to no attempt, so it may be moved
+# onto the lease its Run currently has.
+_PRE_DISPATCH_STATES = frozenset({"PROPOSED", "WAITING_APPROVAL", "PREPARED"})
 
 
 class ToolActionRepository(ScopedRepository):
@@ -138,6 +142,39 @@ class ToolActionRepository(ScopedRepository):
             "CANCELLED",
             fencing_token=fencing_token,
         )
+
+    def adopt_lease(
+        self,
+        uow: InMemoryUnitOfWork,
+        action_id: str,
+        *,
+        fencing_token: int,
+    ) -> dict:
+        """Re-stamp a not-yet-dispatched action onto its Run's current lease.
+
+        An action proposed while its Run was still queued keeps the lease
+        generation it was proposed under, and dispatch requires the current
+        one. Only a pre-dispatch action may be re-stamped: an action that
+        already has an attempt is never moved onto another lease.
+        """
+        record = self._get_required(action_id)
+        if record["state"] not in _PRE_DISPATCH_STATES:
+            raise IllegalTransition(
+                f"ToolAction {action_id}: lease adoption requires a "
+                f"not-yet-dispatched action, got {record['state']}",
+            )
+        new = dict(record)
+        new["fencing_token"] = fencing_token
+        new["updated_at"] = _now()
+        uow.stage(
+            lambda: self._store.put(
+                self._scope,
+                self.entity,
+                action_id,
+                new,
+            ),
+        )
+        return new
 
     def sender_claim(
         self,

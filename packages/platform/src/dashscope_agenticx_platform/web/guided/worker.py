@@ -625,6 +625,30 @@ class GuidedWorker:
         intent: dict,
     ) -> None:
         action = must_exist(ctx.actions.get_action(intent["action_id"]))
+        try:
+            # The action was proposed before this worker held the lease, so
+            # it is re-stamped onto the lease this worker holds — and only
+            # while that lease is still the Run's current one.
+            ctx.runs.assert_current_lease(
+                run["run_id"],
+                fencing_token=run["fencing_token"],
+            )
+            if action["fencing_token"] != run["fencing_token"]:
+                async with Tx(ctx.scope) as uow:
+                    action = ctx.actions.adopt_lease(
+                        uow,
+                        action["action_id"],
+                        fencing_token=run["fencing_token"],
+                    )
+        except ContractError:
+            await self._cancel_write(
+                ctx,
+                task["task_id"],
+                run["run_id"],
+                intent["suspension_id"],
+                reason="dispatch_denied",
+            )
+            return
         grant = ctx.grants.issue(
             jti=f"jti-{run['run_id']}-{run['fencing_token']}",
             scope=ctx.scope,

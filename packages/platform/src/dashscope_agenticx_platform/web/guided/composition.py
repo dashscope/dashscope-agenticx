@@ -177,7 +177,7 @@ def _build_tenant(store: MemoryStore, tenant_id: str) -> TenantContext:
     gateway = ToolGateway(authority)
     scheduler = RunScheduler(tasks, runs, recovery, max_concurrent=2)
     flow = ApprovalFlow(approvals, suspensions, actions, authority)
-    sender = UniqueSender(actions, claims, gateway, grants, recovery)
+    sender = UniqueSender(actions, claims, gateway, grants, recovery, runs)
     ledger = OperationLedger()
     business = BusinessReconciliation(ledger, actions)
     tickets = fresh_parcels(tenant_id)
