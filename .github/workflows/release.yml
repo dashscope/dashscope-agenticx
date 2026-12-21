@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - run: python -m pip install build twine
+      - run: python -m pip install --upgrade "pip>=26.2.2" build twine
       - run: python -m build
       - run: twine check dist/*
       - run: sha256sum dist/* > dist/SHA256SUMS-python
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - run: python -m pip install build twine
+      - run: python -m pip install --upgrade "pip>=26.2.2" build twine
       - run: python -m build --outdir dist packages/platform
       - run: twine check dist/*
       - run: sha256sum dist/* > dist/SHA256SUMS-platform
@@ -132,7 +132,7 @@ jobs:
       - name: Smoke install the exact wheels
         run: |
           python -m venv .smoke
-          .smoke/bin/python -m pip install --upgrade pip
+          .smoke/bin/python -m pip install --upgrade "pip>=26.2.2"
           .smoke/bin/python -m pip install \
             artifacts/core/*.whl artifacts/platform/*.whl
           .smoke/bin/agenticx --version
@@ -197,7 +197,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libportaudio2
 
       - name: Install dependencies
-        run: pip install -e ".[build,all]"
+        run: |
+          python -m pip install --upgrade "pip>=26.2.2"
+          pip install -e ".[build,all]"
 
       - name: Build binary
         run: |

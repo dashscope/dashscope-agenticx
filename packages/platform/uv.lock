@@ -646,7 +646,7 @@ requires-dist = [
     { name = "anthropic", marker = "extra == 'all'", specifier = ">=0.40,<2" },
     { name = "anthropic", marker = "extra == 'provider-anthropic'", specifier = ">=0.40,<2" },
     { name = "black", marker = "extra == 'dev'", specifier = ">=24.0" },
-    { name = "certifi", specifier = ">=2026.10.18" },
+    { name = "certifi", specifier = ">=2026.10.19" },
     { name = "dashscope", marker = "extra == 'all'", specifier = ">=1.20" },
     { name = "dashscope", marker = "extra == 'media'", specifier = ">=1.20" },
     { name = "dashscope", marker = "extra == 'voice'", specifier = ">=1.20" },

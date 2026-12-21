@@ -64,7 +64,7 @@ def test_security_job_installs_built_runtime_before_auditing():
     )
     assert installation < audit
     assert "audit-env/bin/python" in commands[installation]
-    assert 'install --upgrade "pip>=26.2"' in commands[installation]
+    assert 'install --upgrade "pip>=26.2.2"' in commands[installation]
     assert "pip-audit" not in commands[installation]
     assert 'pip-audit --path "$packages"' in commands[audit]
 
