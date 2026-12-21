@@ -213,6 +213,27 @@ class RunRepository(ScopedRepository):
             )
         return record
 
+    def assert_current_lease_staged(
+        self,
+        uow: InMemoryUnitOfWork,
+        run_id: str,
+        *,
+        fencing_token: int,
+    ) -> None:
+        """Re-check the lease at commit time, ahead of the staged writes.
+
+        The immediate check only sees the state when the transaction
+        started; a takeover can commit while the claim is still staged.
+        Staging the same check before the writes makes the commit itself
+        fail instead of leaving a CLAIMED record under an old lease.
+        """
+        uow.stage(
+            lambda: self.assert_current_lease(
+                run_id,
+                fencing_token=fencing_token,
+            ),
+        )
+
     def claim(
         self,
         uow: InMemoryUnitOfWork,

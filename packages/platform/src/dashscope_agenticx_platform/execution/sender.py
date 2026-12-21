@@ -7,9 +7,10 @@ approval never dispatches. The grant is bound to the dispatched action's
 Run, root task and lease generation; a grant issued for another Run is
 rejected before its jti is consumed and before any claim is created. The
 action record only remembers the lease it was proposed under, so the Run's
-CURRENT lease is read in the same transaction and before the grant is
-consumed: a worker whose lease was taken over can never create a claim. A
-lost success response or failed DB commit goes
+CURRENT lease is read before the grant is consumed and re-checked at commit
+ahead of the staged action/claim writes: a worker whose lease was taken over
+can never create a claim, not even when the takeover commits while its own
+transaction is still open. A lost success response or failed DB commit goes
 UNKNOWN and is reconciled — never blind-redone. Cross-Run retry is only
 RESUME_CONFIRMED or READ_ONLY_REPLAN with an ActionLineageRef to the original
 logical action/result/operation; a partial write without a stable step
@@ -115,9 +116,10 @@ class UniqueSender:
                 f"{fencing_token} != {action['fencing_token']}",
             )
         # The action keeps the lease it was proposed under; only the Run
-        # knows the current one. Check it here, in the transaction that
-        # creates the claim and before the grant jti is consumed, so a
-        # worker whose lease was taken over never gets a DispatchClaim.
+        # knows the current one. Check it here, before the grant jti is
+        # consumed, and stage the same check ahead of the action/claim
+        # writes so a takeover that commits while this transaction is open
+        # makes the commit fail instead of leaving a stale CLAIMED record.
         self._runs.assert_current_lease(
             action["run_id"],
             fencing_token=fencing_token,
@@ -131,6 +133,11 @@ class UniqueSender:
             binding_ref=binding_ref,
             current_generation=generation,
             current_environment_generation=environment_generation,
+        )
+        self._runs.assert_current_lease_staged(
+            uow,
+            action["run_id"],
+            fencing_token=fencing_token,
         )
         return self._actions.sender_claim(
             uow,

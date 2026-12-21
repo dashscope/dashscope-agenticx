@@ -14,6 +14,7 @@ from dashscope_agenticx_platform.contracts.errors import (
     FencingConflict,
     RecoveryLocked,
 )
+from dashscope_agenticx_platform.contracts.uow import InMemoryUnitOfWork
 from dashscope_agenticx_platform.execution import UniqueSender
 from dashscope_agenticx_platform.gateway import DENY, REQUIRE_APPROVAL
 from dashscope_agenticx_platform.gateway.errors import (
@@ -751,6 +752,55 @@ async def test_takeover_blocks_old_worker_claim(
             environment_generation=0,
         )
     assert claims.get_claim("c-2")["state"] == "CLAIMED"
+
+
+async def test_staged_claim_commit_rejected_after_takeover(
+    actions,
+    claims,
+    sender,
+    scheduler,
+    runs,
+    tx,
+    grant,
+    scope,
+):
+    """A takeover that lands while the claim is staged fails its commit."""
+    await _prepare_action(actions, tx)
+    staged = InMemoryUnitOfWork()
+    await staged.begin(scope)
+    sender.dispatch(
+        staged,
+        "a-1",
+        fencing_token=1,
+        claim_id="c-1",
+        attempt_id="at-1",
+        grant=grant(),
+        sender_binding="worker-1",
+        now=NOW,
+        generation=0,
+        binding_ref="binding-1",
+        environment_generation=0,
+    )
+    # The lease was current when the old worker dispatched, but nothing has
+    # committed yet.
+    assert claims.get_claim("c-1") is None
+    run = runs.get_run("run-1")
+    async with tx() as uow:
+        taken = scheduler.takeover(
+            uow,
+            "run-1",
+            worker_id="worker-2",
+            now=LATER,
+            lease_seconds=60,
+            expected_revision=run["revision"],
+        )
+    assert taken["fencing_token"] == 2
+    with pytest.raises(FencingConflict):
+        await staged.commit()
+    await staged.close()
+    assert runs.get_run("run-1")["fencing_token"] == 2
+    assert claims.get_claim("c-1") is None
+    assert actions.get_action("a-1")["state"] == "PREPARED"
 
 
 async def test_dispatch_without_a_run_lease_never_claims(
